@@ -68,6 +68,11 @@ class ProgressSyncWorker(
             childIds.forEach { workManager.cancelUniqueWork(periodicWorkName(it)) }
         }
 
+        /** Startup entry point; keeps WorkManager on this module's classpath. */
+        fun cancelLegacySyncWork(context: Context, childIds: Collection<String>) {
+            cancelLegacySyncWork(childIds, WorkManager.getInstance(context))
+        }
+
         fun schedulePeriodicSync(context: Context, childId: String) {
             val syncRequest = periodicRequestOrNull(childId) ?: return
 
