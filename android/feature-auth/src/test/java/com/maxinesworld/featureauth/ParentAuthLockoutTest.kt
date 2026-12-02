@@ -22,16 +22,16 @@ import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
 
 /**
- * Brute-force protection regression tests (handoff follow-up):
- * - 5 consecutive failures trigger a lockout with a countdown message
- * - a correct PIN is rejected while locked
- * - a correct PIN after lockout expiry authenticates and resets the counter
- * - persistent counter state survives (ViewModel is re-created from DataStore values)
+ * Parent-gate regressions:
+ * - a fresh install must choose a PIN; nothing ships with a working default
+ * - setup only stores the PIN when both entries match
+ * - brute-force lockout still applies, persisted across restarts
  */
 @OptIn(ExperimentalCoroutinesApi::class)
 class ParentAuthLockoutTest {
@@ -40,7 +40,6 @@ class ParentAuthLockoutTest {
     private lateinit var authManager: ParentAuthManager
     private lateinit var parentAccountDao: ParentAccountDao
     private lateinit var childProfileDao: ChildProfileDao
-    private lateinit var viewModel: ParentAuthViewModel
 
     @Before
     fun setUp() {
@@ -49,12 +48,12 @@ class ParentAuthLockoutTest {
         parentAccountDao = mockk(relaxed = true)
         childProfileDao = mockk(relaxed = true)
         every { authManager.displayName } returns flowOf(null)
-        coEvery { authManager.getPinHash() } returns "hash"
+        coEvery { authManager.requiresSetup() } returns false
+        coEvery { authManager.hasPin() } returns true
         coEvery { authManager.verifyPin(any()) } returns false
-        coEvery { authManager.verifyPin("421988") } returns true
+        coEvery { authManager.verifyPin("123456") } returns true
         coEvery { authManager.getFailedAttempts() } returns 0
         coEvery { authManager.getLockedUntilEpochMillis() } returns 0L
-        // Parent with a child profile so init lands on PIN_LOGIN (auto-verify active).
         coEvery { parentAccountDao.getParent() } returns ParentAccountEntity(
             id = "p1", displayName = "Parent", pinHash = ""
         )
@@ -70,7 +69,7 @@ class ParentAuthLockoutTest {
 
     private fun TestScope.createViewModel(): ParentAuthViewModel {
         val vm = ParentAuthViewModel(authManager, parentAccountDao, childProfileDao)
-        runCurrent() // let init collect displayName and land on PIN_LOGIN
+        runCurrent()
         return vm
     }
 
@@ -78,19 +77,69 @@ class ParentAuthLockoutTest {
         pin.forEach { vm.onPinDigit(it.toString()) }
     }
 
+    /** Types [pin] twice, as the setup screen does. */
+    private fun completeSetup(vm: ParentAuthViewModel, pin: String, confirmation: String = pin) {
+        enterPin(vm, pin)
+        enterPin(vm, confirmation)
+    }
+
     @Test
-    fun `fresh install uses the fixed default PIN and skips PIN setup`() = runTest(dispatcher) {
+    fun `fresh install requires the caregiver to choose a PIN`() = runTest(dispatcher) {
+        coEvery { authManager.requiresSetup() } returns true
+        coEvery { authManager.hasPin() } returns false
         coEvery { parentAccountDao.getParent() } returns null
         coEvery { childProfileDao.getByParent("parent") } returns emptyList()
 
-        viewModel = createViewModel()
+        val vm = createViewModel()
 
-        assertEquals("421988", ParentAuthManager.DEFAULT_PIN)
-        assertTrue(viewModel.state.value.hasPin)
-        assertEquals(AuthScreen.CREATE_PROFILE, viewModel.state.value.currentScreen)
-        coVerify {
-            parentAccountDao.upsert(match { it.id == "parent" && it.displayName == ParentAuthManager.DEFAULT_PARENT_NAME })
-        }
+        assertFalse(vm.state.value.hasPin)
+        assertEquals(AuthScreen.PIN_SETUP, vm.state.value.currentScreen)
+        coVerify(exactly = 0) { authManager.verifyPin(any()) }
+    }
+
+    @Test
+    fun `setup stores the PIN only after both entries match`() = runTest(dispatcher) {
+        coEvery { authManager.requiresSetup() } returns true
+        coEvery { authManager.hasPin() } returns false
+        coEvery { parentAccountDao.getParent() } returns null
+        coEvery { childProfileDao.getByParent("parent") } returns emptyList()
+        val vm = createViewModel()
+
+        completeSetup(vm, "246810", "246811")
+        advanceUntilIdle()
+
+        assertTrue(vm.state.value.setupConfirming)
+        assertNotNull(vm.state.value.pinError)
+        assertTrue(vm.state.value.pinError!!.contains("match", ignoreCase = true))
+        coVerify(exactly = 0) { authManager.setPin(any(), any()) }
+
+        vm.onRestartSetup()
+        completeSetup(vm, "246810")
+        advanceUntilIdle()
+
+        coVerify(exactly = 1) { authManager.setPin("246810", any()) }
+        assertTrue(vm.state.value.hasPin)
+        assertEquals(AuthScreen.CREATE_PROFILE, vm.state.value.currentScreen)
+        assertNull(vm.state.value.pinError)
+    }
+
+    @Test
+    fun `setup advances to confirmation after six digits and start over clears both entries`() = runTest(dispatcher) {
+        coEvery { authManager.requiresSetup() } returns true
+        coEvery { authManager.hasPin() } returns false
+        val vm = createViewModel()
+
+        enterPin(vm, "246810")
+        assertTrue(vm.state.value.setupConfirming)
+        assertEquals("", vm.state.value.pinConfirmInput)
+
+        enterPin(vm, "77")
+        assertEquals("77", vm.state.value.pinConfirmInput)
+        vm.onRestartSetup()
+
+        assertFalse(vm.state.value.setupConfirming)
+        assertEquals("", vm.state.value.pinInput)
+        assertEquals("", vm.state.value.pinConfirmInput)
     }
 
     @Test
@@ -98,12 +147,12 @@ class ParentAuthLockoutTest {
         var attempts = 0
         coEvery { authManager.recordFailedAttempt(any()) } answers { attempts += 1; 0L }
         coEvery { authManager.getFailedAttempts() } answers { attempts }
-        viewModel = createViewModel()
-        for (i in 1..4) {
-            enterPin(viewModel, "000000")
+        val vm = createViewModel()
+        repeat(4) {
+            enterPin(vm, "000000")
             advanceUntilIdle()
         }
-        val state = viewModel.state.value
+        val state = vm.state.value
         assertEquals(4, state.failedAttempts)
         assertEquals(0L, state.lockedUntilEpochMillis)
         assertNotNull(state.pinError)
@@ -116,14 +165,15 @@ class ParentAuthLockoutTest {
         val now = System.currentTimeMillis()
         var attempts = 0
         coEvery { authManager.recordFailedAttempt(any()) } answers {
-            attempts = 5; now + 30_000L
+            attempts = 5
+            now + 30_000L
         }
         coEvery { authManager.getFailedAttempts() } answers { attempts }
-        viewModel = createViewModel()
-        enterPin(viewModel, "000000")
+        val vm = createViewModel()
+        enterPin(vm, "000000")
         runCurrent()
 
-        val state = viewModel.state.value
+        val state = vm.state.value
         assertEquals(5, state.failedAttempts)
         assertTrue(state.lockedUntilEpochMillis > now)
         assertTrue(state.lockRemainingSeconds in 29..31)
@@ -134,13 +184,13 @@ class ParentAuthLockoutTest {
     fun `correct PIN is rejected while lockout is active`() = runTest(dispatcher) {
         val now = System.currentTimeMillis()
         coEvery { authManager.getLockedUntilEpochMillis() } returns (now + 60_000L)
-        viewModel = createViewModel()
+        val vm = createViewModel()
 
-        enterPin(viewModel, "421988")
+        enterPin(vm, "123456")
         runCurrent()
 
-        assertFalse(viewModel.state.value.isAuthenticated)
-        assertTrue(viewModel.state.value.lockRemainingSeconds in 59..61)
+        assertFalse(vm.state.value.isAuthenticated)
+        assertTrue(vm.state.value.lockRemainingSeconds in 59..61)
         coVerify(exactly = 0) { authManager.verifyPin(any()) }
         coVerify(exactly = 0) { authManager.resetFailedAttempts() }
     }
@@ -149,39 +199,29 @@ class ParentAuthLockoutTest {
     fun `correct PIN after lockout expiry authenticates and resets counter`() = runTest(dispatcher) {
         val now = System.currentTimeMillis()
         coEvery { authManager.getLockedUntilEpochMillis() } returns (now - 1_000L)
-        viewModel = createViewModel()
+        val vm = createViewModel()
 
-        enterPin(viewModel, "421988")
+        enterPin(vm, "123456")
         advanceUntilIdle()
 
-        assertTrue(viewModel.state.value.isAuthenticated)
+        assertTrue(vm.state.value.isAuthenticated)
         coVerify(exactly = 1) { authManager.resetFailedAttempts() }
-        assertEquals(0, viewModel.state.value.failedAttempts)
+        assertEquals(0, vm.state.value.failedAttempts)
     }
 
     @Test
-    fun `lockout escalation follows attempt count`() {
-        // Policy sanity: 30s base, doubles per block of 5, capped at 300s.
-        val base = ParentAuthManager.BASE_LOCKOUT_MILLIS
-        val cap = ParentAuthManager.MAX_LOCKOUT_MILLIS
-        assertEquals(30_000L, base)
-        fun durationFor(attempts: Int): Long {
-            if (attempts < ParentAuthManager.MAX_ATTEMPTS_BEFORE_LOCK) return 0L
-            val level = attempts / ParentAuthManager.MAX_ATTEMPTS_BEFORE_LOCK
-            return (base shl (level - 1)).coerceAtMost(cap)
-        }
-        assertEquals(0L, durationFor(4))
-        assertEquals(30_000L, durationFor(5))
-        assertEquals(60_000L, durationFor(10))
-        assertEquals(120_000L, durationFor(15))
-        assertEquals(300_000L, durationFor(40))
-    }
+    fun `while setup is required the PIN pad feeds setup and never verification`() = runTest(dispatcher) {
+        coEvery { authManager.requiresSetup() } returns true
+        coEvery { authManager.hasPin() } returns false
+        val vm = createViewModel()
 
-    @Test
-    fun `remaining lockout seconds round up and reach zero at the deadline`() {
-        assertEquals(30, lockRemainingSeconds(130_000L, 100_001L))
-        assertEquals(1, lockRemainingSeconds(130_000L, 129_999L))
-        assertEquals(0, lockRemainingSeconds(130_000L, 130_000L))
+        enterPin(vm, "123456")
+        runCurrent()
+
+        assertEquals(AuthScreen.PIN_SETUP, vm.state.value.currentScreen)
+        assertTrue("Six digits advance to confirmation", vm.state.value.setupConfirming)
+        assertFalse(vm.state.value.isAuthenticated)
+        coVerify(exactly = 0) { authManager.verifyPin(any()) }
     }
 
     @Test
@@ -190,40 +230,29 @@ class ParentAuthLockoutTest {
             kotlinx.coroutines.delay(1)
             false
         }
-        viewModel = createViewModel()
+        val vm = createViewModel()
 
-        enterPin(viewModel, "000000")
-        viewModel.onPinDigit("9")
+        enterPin(vm, "000000")
+        vm.onPinDigit("9")
         advanceUntilIdle()
 
         coVerify(exactly = 1) { authManager.verifyPin(any()) }
     }
 
     @Test
-    fun `parent verification challenge correctly verifies answers`() {
-        val challenge = ParentVerificationChallenge(factorA = 14, factorB = 7)
-        assertEquals(98, challenge.expectedAnswer)
-        assertTrue(challenge.verify("98"))
-        assertTrue(challenge.verify(" 98 "))
-        assertFalse(challenge.verify("97"))
-        assertFalse(challenge.verify("abc"))
+    fun `lockout escalation follows attempt count`() {
+        assertEquals(0L, LockoutPolicy.lockoutMillisFor(4))
+        assertEquals(30_000L, LockoutPolicy.lockoutMillisFor(5))
+        assertEquals(60_000L, LockoutPolicy.lockoutMillisFor(10))
+        assertEquals(120_000L, LockoutPolicy.lockoutMillisFor(15))
+        assertEquals(300_000L, LockoutPolicy.lockoutMillisFor(40))
+        assertEquals(300_000L, LockoutPolicy.lockoutMillisFor(Int.MAX_VALUE))
     }
 
     @Test
-    fun `restoring default PIN clears lockout and preserves child profiles`() = runTest(dispatcher) {
-        coEvery { authManager.resetPinOnly() } coAnswers { }
-        viewModel = createViewModel()
-
-        viewModel.onResetPin()
-        advanceUntilIdle()
-
-        coVerify(exactly = 1) { authManager.resetPinOnly() }
-        val state = viewModel.state.value
-        assertEquals(AuthScreen.PIN_LOGIN, state.currentScreen)
-        assertTrue(state.hasPin)
-        assertEquals(0, state.failedAttempts)
-        assertEquals(0L, state.lockedUntilEpochMillis)
-        assertEquals(0, state.lockRemainingSeconds)
-        assertEquals(1, state.childProfiles.size)
+    fun `remaining lockout seconds round up and reach zero at the deadline`() {
+        assertEquals(30, lockRemainingSeconds(130_000L, 100_001L))
+        assertEquals(1, lockRemainingSeconds(130_000L, 129_999L))
+        assertEquals(0, lockRemainingSeconds(130_000L, 130_000L))
     }
 }

@@ -7,13 +7,13 @@ import com.maxinesworld.coredatabase.ChildProfileEntity
 import com.maxinesworld.coredatabase.ParentAccountDao
 import com.maxinesworld.coredatabase.ParentAccountEntity
 import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.update
-import kotlinx.coroutines.Job
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import java.util.UUID
@@ -24,6 +24,9 @@ data class AuthUiState(
     val hasPin: Boolean = false,
     val displayName: String = "",
     val pinInput: String = "",
+    /** Second entry during first-run setup; the PIN is only stored when both entries match. */
+    val pinConfirmInput: String = "",
+    val setupConfirming: Boolean = false,
     val pinError: String? = null,
     val isAuthenticated: Boolean = false,
     val childProfiles: List<ChildProfileEntity> = emptyList(),
@@ -57,7 +60,6 @@ class ParentAuthViewModel @Inject constructor(
 
     init {
         viewModelScope.launch {
-            authManager.getPinHash()
             var parent = parentAccountDao.getParent()
             if (parent == null) {
                 val name = authManager.displayName.first()
@@ -71,7 +73,9 @@ class ParentAuthViewModel @Inject constructor(
                 )
                 parentAccountDao.upsert(parent)
             }
-            val children = parent?.let { childProfileDao.getByParent(it.id) } ?: emptyList()
+            val parentName = parent.displayName
+            val children = childProfileDao.getByParent(parent.id)
+            val requiresSetup = authManager.requiresSetup()
 
             val lockedUntil = authManager.getLockedUntilEpochMillis()
             if (lockedUntil > System.currentTimeMillis()) {
@@ -88,10 +92,13 @@ class ParentAuthViewModel @Inject constructor(
                 _state.update {
                     it.copy(
                         isLoading = false,
-                        hasPin = true,
-                        displayName = name ?: parent?.displayName ?: ParentAuthManager.DEFAULT_PARENT_NAME,
+                        hasPin = !requiresSetup,
+                        displayName = name ?: parentName,
                         childProfiles = children,
                         currentScreen = when {
+                            // A shipped default PIN or no credential at all: the caregiver must
+                            // choose one before any parent surface opens.
+                            requiresSetup -> AuthScreen.PIN_SETUP
                             children.isEmpty() -> AuthScreen.CREATE_PROFILE
                             else -> AuthScreen.PIN_LOGIN
                         }
@@ -103,19 +110,55 @@ class ParentAuthViewModel @Inject constructor(
 
     fun onPinDigit(digit: String) {
         if (_state.value.lockRemainingSeconds > 0) return
-        _state.update {
-            val newInput = (it.pinInput + digit).take(6)
-            it.copy(pinInput = newInput, pinError = null)
+        if (_state.value.currentScreen == AuthScreen.PIN_SETUP) {
+            _state.update { state ->
+                if (state.setupConfirming) {
+                    state.copy(pinConfirmInput = (state.pinConfirmInput + digit).take(PinHasher.PIN_LENGTH), pinError = null)
+                } else {
+                    state.copy(pinInput = (state.pinInput + digit).take(PinHasher.PIN_LENGTH), pinError = null)
+                }
+            }
+            maybeAdvanceSetup()
+            return
         }
-        // Auto-verify only during PIN login, not during setup
-        if (_state.value.pinInput.length == 6 && _state.value.currentScreen == AuthScreen.PIN_LOGIN) {
+        _state.update {
+            it.copy(pinInput = (it.pinInput + digit).take(PinHasher.PIN_LENGTH), pinError = null)
+        }
+        // Auto-verify only during PIN login, never during setup.
+        if (_state.value.pinInput.length == PinHasher.PIN_LENGTH &&
+            _state.value.currentScreen == AuthScreen.PIN_LOGIN
+        ) {
             verifyPin()
         }
     }
 
     fun onPinDelete() {
         if (_state.value.lockRemainingSeconds > 0) return
-        _state.update { it.copy(pinInput = it.pinInput.dropLast(1), pinError = null) }
+        _state.update { state ->
+            if (state.currentScreen == AuthScreen.PIN_SETUP && state.setupConfirming) {
+                state.copy(pinConfirmInput = state.pinConfirmInput.dropLast(1), pinError = null)
+            } else {
+                state.copy(pinInput = state.pinInput.dropLast(1), pinError = null)
+            }
+        }
+    }
+
+    private fun maybeAdvanceSetup() {
+        val state = _state.value
+        when {
+            !state.setupConfirming && state.pinInput.length == PinHasher.PIN_LENGTH ->
+                _state.update { it.copy(setupConfirming = true, pinConfirmInput = "", pinError = null) }
+
+            state.setupConfirming && state.pinConfirmInput.length == PinHasher.PIN_LENGTH ->
+                onSetupPin()
+        }
+    }
+
+    /** Abandons a mistyped first entry without leaving setup. */
+    fun onRestartSetup() {
+        _state.update {
+            it.copy(pinInput = "", pinConfirmInput = "", setupConfirming = false, pinError = null)
+        }
     }
 
     private var verificationInFlight = false
@@ -125,7 +168,17 @@ class ParentAuthViewModel @Inject constructor(
         verificationInFlight = true
         viewModelScope.launch {
             try {
-                authManager.getPinHash()
+                if (authManager.requiresSetup()) {
+                    _state.update {
+                        it.copy(
+                            hasPin = false,
+                            pinInput = "",
+                            pinError = null,
+                            currentScreen = AuthScreen.PIN_SETUP,
+                        )
+                    }
+                    return@launch
+                }
                 val input = _state.value.pinInput
                 val now = System.currentTimeMillis()
                 val lockedUntil = authManager.getLockedUntilEpochMillis()
@@ -217,15 +270,43 @@ class ParentAuthViewModel @Inject constructor(
         super.onCleared()
     }
 
+    /**
+     * Stores the first-run PIN once both entries match. This is the only path that creates a
+     * credential: there is no default to fall back to and no recovery that grants access.
+     */
     fun onSetupPin() {
         viewModelScope.launch {
-            val pin = _state.value.pinInput
-            if (pin.length != 6) {
-                _state.update { it.copy(pinError = "PIN must be exactly 6 digits") }
+            val state = _state.value
+            if (!PinHasher.isAcceptablePin(state.pinInput)) {
+                _state.update { it.copy(pinError = "PIN must be exactly ${PinHasher.PIN_LENGTH} digits") }
                 return@launch
             }
-            val name = _state.value.displayName.ifBlank { "Parent" }
-            authManager.setPin(pin, name)
+            if (state.pinConfirmInput != state.pinInput) {
+                _state.update {
+                    it.copy(
+                        pinConfirmInput = "",
+                        pinError = "Those PINs don't match. Try again."
+                    )
+                }
+                return@launch
+            }
+            // A stale setup screen must never overwrite an existing credential.
+            if (authManager.hasPin()) {
+                _state.update {
+                    it.copy(
+                        hasPin = true,
+                        pinInput = "",
+                        pinConfirmInput = "",
+                        setupConfirming = false,
+                        pinError = null,
+                        currentScreen = AuthScreen.PIN_LOGIN,
+                    )
+                }
+                return@launch
+            }
+
+            val name = state.displayName.trim().ifBlank { ParentAuthManager.DEFAULT_PARENT_NAME }
+            authManager.setPin(state.pinInput, name)
 
             // Single-row invariant (audit F1, 2026-08-06): a fresh UUID here
             // could INSERT a second parent row while DataStore was temporarily
@@ -243,32 +324,13 @@ class ParentAuthViewModel @Inject constructor(
             _state.update {
                 it.copy(
                     hasPin = true,
+                    displayName = name,
                     pinInput = "",
+                    pinConfirmInput = "",
+                    setupConfirming = false,
                     pinError = null,
+                    childProfiles = children,
                     currentScreen = if (children.isEmpty()) AuthScreen.CREATE_PROFILE else AuthScreen.CHILD_SELECT
-                )
-            }
-        }
-    }
-
-    /**
-     * Resets the parent PIN safely without deleting existing child profiles
-     * or learning progress in Room.
-     */
-    fun onResetPin() {
-        viewModelScope.launch {
-            lockCountdownJob?.cancel()
-            authManager.resetPinOnly()
-            _state.update {
-                it.copy(
-                    hasPin = true,
-                    pinInput = "",
-                    pinError = null,
-                    failedAttempts = 0,
-                    lockedUntilEpochMillis = 0L,
-                    lockRemainingSeconds = 0,
-                    currentScreen = if (it.childProfiles.isEmpty()) AuthScreen.CREATE_PROFILE
-                    else AuthScreen.PIN_LOGIN
                 )
             }
         }
@@ -363,30 +425,3 @@ internal fun lockRemainingSeconds(lockedUntilEpochMillis: Long, nowEpochMillis: 
     } else {
         ((lockedUntilEpochMillis - nowEpochMillis) / 1_000L + 1L).toInt()
     }
-
-/**
- * Child-resistant verification challenge to prevent learners from accidentally
- * or deliberately resetting the parent PIN. Uses adult-level mental multiplication.
- */
-data class ParentVerificationChallenge(
-    val factorA: Int,
-    val factorB: Int,
-) {
-    val questionPromptEn: String
-        get() = "Parent Verification: What is $factorA × $factorB?"
-
-    val questionPromptFil: String
-        get() = "Pagpapatunay ng Magulang: Ano ang $factorA × $factorB?"
-
-    val expectedAnswer: Int
-        get() = factorA * factorB
-
-    fun verify(input: String): Boolean =
-        input.trim().toIntOrNull() == expectedAnswer
-}
-
-fun generateParentChallenge(random: java.util.Random = java.util.Random()): ParentVerificationChallenge {
-    val a = 12 + random.nextInt(8) // 12..19
-    val b = 6 + random.nextInt(7)  // 6..12
-    return ParentVerificationChallenge(a, b)
-}

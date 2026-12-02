@@ -18,6 +18,8 @@ object RangerJournalExporter {
         takenLabel: String = "Taken",
         noteLabel: String = "Note",
         favoriteLabel: String = "Favorite",
+        /** Captions are the child's own words; the caregiver opts in per export. */
+        includeCaptions: Boolean = true,
     ): String {
         val formatter = SimpleDateFormat("MMMM d, yyyy h:mm a", locale)
         val sorted = entries.sortedByDescending { it.takenAtEpochMillis }
@@ -30,7 +32,7 @@ object RangerJournalExporter {
             lines += ""
             lines += "## ${sceneName(entry.sceneId)}"
             lines += "- $takenLabel: ${formatter.format(Date(entry.takenAtEpochMillis))}"
-            if (entry.caption.isNotBlank()) {
+            if (includeCaptions && entry.caption.isNotBlank()) {
                 lines += "- $noteLabel: ${entry.caption}"
             }
             if (entry.isFavorite) {

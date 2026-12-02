@@ -290,7 +290,17 @@ jobs:
             rm -rf "${GRADLE_USER_HOME}/caches/build-cache-1"
             sudo rm -rf /opt/ghc /usr/share/dotnet /usr/local/share/powershell /opt/hostedtoolcache/CodeQL
             df -h /usr/local/lib/android/sdk "${HOME}"
-          script: ./gradlew :core-database:connectedDebugAndroidTest :app:connectedDebugAndroidTest :feature-auth:connectedDebugAndroidTest :feature-child-home:connectedDebugAndroidTest :feature-rewards:connectedDebugAndroidTest :feature-lesson-player:connectedDebugAndroidTest --stacktrace --no-daemon --max-workers=1
+          # Maxine's World is a tablet app (the reference device is a Xiaomi
+          # Pad). The runner's default AVD is ~320x480dp, which is smaller than
+          # anything the product ships on, and PlayroomHomeScreenTest is
+          # viewport-dependent: 9 failures at 320x640dp, 3 at 411x731dp, 0 at
+          # the 667x1067dp that maps to this size. The device list on the
+          # runner has no `pixel_tablet` profile, so set the geometry directly
+          # instead of using `profile:`.
+          script: |
+            adb shell wm size 1600x2560
+            adb shell wm density 240
+            ./gradlew :core-database:connectedDebugAndroidTest :app:connectedDebugAndroidTest :feature-auth:connectedDebugAndroidTest :feature-child-home:connectedDebugAndroidTest :feature-rewards:connectedDebugAndroidTest :feature-lesson-player:connectedDebugAndroidTest --stacktrace --no-daemon --max-workers=1
 
       - name: Upload migration test report
         if: always()

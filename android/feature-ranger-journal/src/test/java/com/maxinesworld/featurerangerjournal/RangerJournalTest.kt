@@ -147,6 +147,48 @@ class RangerJournalTest {
     }
 
     @Test
+    fun `export includes only the entries handed to it`() {
+        val all = listOf(
+            JournalEntry("a", "c1", "tarsier", 1_600_000_000_000L, caption = "A"),
+            JournalEntry("b", "c1", "eagle", 1_500_000_000_000L, caption = "B"),
+            JournalEntry("c", "c1", "tamaraw", 1_400_000_000_000L, caption = "C"),
+        )
+        val selected = all.filter { it.id == "b" }
+
+        val markdown = RangerJournalExporter.exportMarkdown(
+            entries = selected,
+            sceneName = { it },
+            locale = Locale.US,
+        )
+
+        assertTrue(markdown.contains("Total photos: 1"))
+        assertTrue(markdown.contains("eagle"))
+        assertFalse("Unselected entries must never leak", markdown.contains("tarsier"))
+        assertFalse(markdown.contains("tamaraw"))
+    }
+
+    @Test
+    fun `captions are omitted unless the caregiver opts in`() {
+        val entry = JournalEntry("a", "c1", "tarsier", 1_600_000_000_000L, caption = "My secret note")
+
+        val withoutCaptions = RangerJournalExporter.exportMarkdown(
+            entries = listOf(entry),
+            sceneName = { it },
+            locale = Locale.US,
+            includeCaptions = false,
+        )
+        val withCaptions = RangerJournalExporter.exportMarkdown(
+            entries = listOf(entry),
+            sceneName = { it },
+            locale = Locale.US,
+            includeCaptions = true,
+        )
+
+        assertFalse(withoutCaptions.contains("My secret note"))
+        assertTrue(withCaptions.contains("My secret note"))
+    }
+
+    @Test
     fun `export filename embeds child id and timestamp`() {
         val name = RangerJournalExporter.exportFilename("c1", 123L)
         assertTrue(name.startsWith("ranger-journal-c1-123"))

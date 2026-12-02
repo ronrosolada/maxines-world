@@ -1,6 +1,7 @@
 package com.maxinesworld.featureparent
 
 import com.maxinesworld.featureauth.ParentAuthManager
+import com.maxinesworld.featureauth.ParentSession
 import io.mockk.coEvery
 import io.mockk.coVerify
 import io.mockk.mockk
@@ -13,6 +14,8 @@ import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
@@ -26,6 +29,8 @@ class ParentGateLockoutTest {
     fun setUp() {
         Dispatchers.setMain(dispatcher)
         authManager = mockk(relaxed = true)
+        coEvery { authManager.requiresSetup() } returns false
+        coEvery { authManager.verifyPin(any()) } returns false
     }
 
     @After
@@ -38,7 +43,7 @@ class ParentGateLockoutTest {
         val lockedUntil = System.currentTimeMillis() + 30_000L
         coEvery { authManager.getLockedUntilEpochMillis() } returns lockedUntil
 
-        val viewModel = ParentGateViewModel(authManager)
+        val viewModel = ParentGateViewModel(authManager, ParentSession())
         runCurrent()
 
         assertEquals(lockedUntil, viewModel.state.value.lockedUntilEpochMillis)
@@ -55,18 +60,32 @@ class ParentGateLockoutTest {
     }
 
     @Test
-    fun `onResetPin resets PIN and invokes callback`() = runTest(dispatcher) {
-        coEvery { authManager.resetPinOnly() } coAnswers { }
-        val viewModel = ParentGateViewModel(authManager)
+    fun `gate cannot open before a caregiver PIN exists`() = runTest(dispatcher) {
+        coEvery { authManager.requiresSetup() } returns true
+
+        val viewModel = ParentGateViewModel(authManager, ParentSession())
+        runCurrent()
+        repeat(6) { viewModel.onPinDigit("1") }
         runCurrent()
 
-        var callbackCalled = false
-        viewModel.onResetPin { callbackCalled = true }
+        coVerify(exactly = 0) { authManager.verifyPin(any()) }
+        assertFalse(viewModel.state.value.isAuthenticated)
+        assertNotNull(viewModel.state.value.pinError)
+        assertTrue(viewModel.state.value.pinError!!.contains("Set up", ignoreCase = true))
+    }
+
+    @Test
+    fun `wrong PIN counts a failure and never authenticates`() = runTest(dispatcher) {
+        coEvery { authManager.recordFailedAttempt(any()) } returns 0L
+        coEvery { authManager.getFailedAttempts() } returns 1
+
+        val viewModel = ParentGateViewModel(authManager, ParentSession())
+        runCurrent()
+        repeat(6) { viewModel.onPinDigit("9") }
         runCurrent()
 
-        coVerify(exactly = 1) { authManager.resetPinOnly() }
-        assertTrue(callbackCalled)
-        assertEquals(0, viewModel.state.value.attempts)
-        assertEquals(0, viewModel.state.value.lockRemainingSeconds)
+        coVerify(exactly = 1) { authManager.recordFailedAttempt(any()) }
+        assertFalse(viewModel.state.value.isAuthenticated)
+        assertEquals(1, viewModel.state.value.attempts)
     }
 }

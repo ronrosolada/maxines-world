@@ -33,13 +33,13 @@ class AuthImeLayoutTest {
                     onUpdateName = {},
                     onPinDigit = {},
                     onPinDelete = {},
-                    onSetupPin = {},
+                    onRestartSetup = {},
                     onPinPadInteraction = { pinPadInteraction = true },
                 )
             }
         }
 
-        composeRule.onNodeWithText("Set PIN").assertIsDisplayed()
+        composeRule.onNodeWithText("Choose a 6-digit PIN").assertIsDisplayed()
         composeRule.onNode(hasSetTextAction()).performClick()
         composeRule.onNodeWithContentDescription("Digit 1").performClick()
         composeRule.waitForIdle()
@@ -56,7 +56,7 @@ class AuthImeLayoutTest {
                     onUpdateName = {},
                     onPinDigit = {},
                     onPinDelete = {},
-                    onSetupPin = {},
+                    onRestartSetup = {},
                     onPinPadInteraction = {},
                 )
             }
@@ -85,7 +85,7 @@ class AuthImeLayoutTest {
                     onUpdateName = {},
                     onPinDigit = {},
                     onPinDelete = {},
-                    onSetupPin = {},
+                    onRestartSetup = {},
                     onPinPadInteraction = {},
                 )
             }
@@ -118,12 +118,15 @@ class AuthImeLayoutTest {
         }
 
         assertAboveIme("Digit 0")
-        composeRule.onNodeWithText("Delete").assertIsDisplayed()
-        val setPin = composeRule.onNodeWithText("Set PIN")
-        setPin.assertIsDisplayed()
+        val delete = composeRule.onNodeWithText("Delete")
+        delete.assertIsDisplayed()
         assertTrue(
-            "Set PIN bottom=${setPin.fetchSemanticsNode().boundsInRoot.bottom} must be above IME top=$imeTop",
-            setPin.fetchSemanticsNode().boundsInRoot.bottom <= imeTop.toFloat(),
+            "Delete bottom=${delete.fetchSemanticsNode().boundsInRoot.bottom} must be above IME top=$imeTop",
+            delete.fetchSemanticsNode().boundsInRoot.bottom <= imeTop.toFloat(),
         )
+        val resetNote = composeRule.onNodeWithText(
+            "If you forget this PIN, the only reset is clearing this app's data in Android settings."
+        )
+        resetNote.assertIsDisplayed()
     }
 }

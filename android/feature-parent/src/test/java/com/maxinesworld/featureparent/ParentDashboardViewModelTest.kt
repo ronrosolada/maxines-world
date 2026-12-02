@@ -6,6 +6,7 @@ import com.maxinesworld.coremodel.CollectibleBadge
 import com.maxinesworld.corenetwork.AppUpdateManager
 import com.maxinesworld.corenetwork.VideoPrefetchManager
 import com.maxinesworld.featurerewards.BadgeLoader
+import com.maxinesworld.featureauth.ParentSession
 import io.mockk.coEvery
 import io.mockk.coVerify
 import io.mockk.every
@@ -40,6 +41,7 @@ class ParentDashboardViewModelTest {
     private val videoWatchLedgerDao = mockk<VideoWatchLedgerDao>(relaxed = true)
     private val videoPrefetchManager = mockk<VideoPrefetchManager>(relaxed = true)
     private val appUpdateManager = mockk<AppUpdateManager>(relaxed = true)
+    private lateinit var parentSession: ParentSession
 
     /** Hot flows standing in for Room's reactive streams. */
     private val childFlow = MutableStateFlow<ChildProfileEntity?>(null)
@@ -67,6 +69,9 @@ class ParentDashboardViewModelTest {
         every { collectedBadgeDao.observeBadgeIdsByChild(any()) } returns badgeIdsFlow
         coEvery { godModeManager.isEnabledNow(any()) } returns false
 
+        // Caregiver actions require a live session; start one for the duration of each test.
+        parentSession = ParentSession().apply { begin() }
+
         viewModel = ParentDashboardViewModel(
             childProfileDao = childProfileDao,
             rewardDao = rewardDao,
@@ -80,6 +85,7 @@ class ParentDashboardViewModelTest {
             videoWatchLedgerDao = videoWatchLedgerDao,
             videoPrefetchManager = videoPrefetchManager,
             appUpdateManager = appUpdateManager,
+            parentSession = parentSession,
         )
     }
 
@@ -272,5 +278,32 @@ class ParentDashboardViewModelTest {
         coVerify { videoPrefetchManager.clearStorage() }
         assertEquals(0f, viewModel.state.value.storageUsedMb, 0.01f)
         assertEquals("Storage cleared", viewModel.state.value.prefetchStatusMessage)
+    }
+
+    @Test
+    fun `expired session rejects every caregiver action`() = runTest {
+        loadAndWait("child_maxine")
+        parentSession.revoke()
+
+        viewModel.revokeSticker("child_maxine", "badge_mammal_tarsier")
+        viewModel.awardSticker("child_maxine", CollectibleBadge("badge_bird_eagle", "sky", "Eagle", "Sky King", "Fun fact"))
+        viewModel.setGodModeEnabled("child_maxine", true)
+        viewModel.clearMediaCache()
+        viewModel.prefetchMedia(3)
+        viewModel.downloadAndInstallUpdate()
+        viewModel.onUpdateProficiency("INTERMEDIATE")
+        testDispatcher.scheduler.advanceUntilIdle()
+
+        coVerify(exactly = 0) { collectedBadgeDao.deleteByChildAndBadgeId(any(), any()) }
+        coVerify(exactly = 0) { collectedBadgeDao.insert(any()) }
+        coVerify(exactly = 0) { godModeManager.setEnabled(any(), any()) }
+        coVerify(exactly = 0) { videoPrefetchManager.clearStorage() }
+        coVerify(exactly = 0) { videoPrefetchManager.prefetchNextVideos(any()) }
+        coVerify(exactly = 0) { appUpdateManager.downloadVerifiedApk(any(), any(), any()) }
+        coVerify(exactly = 0) { childProfileDao.upsert(any()) }
+        assertTrue(
+            "No update may start without a live session",
+            viewModel.state.value.updateStatusMessage?.contains("Unlock") == true
+        )
     }
 }

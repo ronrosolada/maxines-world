@@ -105,7 +105,7 @@ class RewardBreakFlowTest {
                     name = "Maxine",
                 )
             )
-            authManager.setPin("1234", "UI Smoke Parent")
+            authManager.setPin("123456", "UI Smoke Parent")
 
             val dayKey = LocalDate.now(ZoneId.systemDefault()).toString()
             val dailyQuestCompletionId = RewardBreakPolicy.dailyQuestCompletionId(childId, dayKey)

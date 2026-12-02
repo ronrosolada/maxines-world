@@ -1,6 +1,8 @@
 package com.maxinesworld.featureauth
 
 import android.content.Context
+import android.os.SystemClock
+import androidx.annotation.VisibleForTesting
 import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.edit
@@ -9,88 +11,162 @@ import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import dagger.hilt.android.qualifiers.ApplicationContext
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
-import java.security.MessageDigest
-import java.security.SecureRandom
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
 import javax.inject.Inject
 import javax.inject.Singleton
 
-private val Context.authDataStore: DataStore<Preferences> by preferencesDataStore(name = "auth_prefs")
+internal val Context.authDataStore: DataStore<Preferences> by preferencesDataStore(name = "auth_prefs")
 
+/**
+ * Single-owner parent credential.
+ *
+ * There is no enrolment of additional caregivers and no in-app recovery: the caregiver sets a
+ * 6-digit PIN on first run, and the only reset is clearing the app's data from Android settings.
+ * A build that still carries the old shipped PIN is treated as unconfigured.
+ */
 @Singleton
 class ParentAuthManager @Inject constructor(
     @ApplicationContext private val context: Context
 ) {
     companion object {
-        private val KEY_PIN_HASH = stringPreferencesKey("parent_pin_hash")
-        private val KEY_PIN_SALT = stringPreferencesKey("parent_pin_salt")
-        private val KEY_DISPLAY_NAME = stringPreferencesKey("parent_display_name")
-        private val KEY_FAILED_ATTEMPTS = intPreferencesKey("pin_failed_attempts")
-        private val KEY_LOCKED_UNTIL = longPreferencesKey("pin_locked_until_epoch_millis")
+        @VisibleForTesting
+        internal val KEY_PIN_HASH = stringPreferencesKey("parent_pin_hash")
 
-        /** Fixed offline parent PIN requested for the shipped child-first build. */
-        const val DEFAULT_PIN = "421988"
+        @VisibleForTesting
+        internal val KEY_PIN_SALT = stringPreferencesKey("parent_pin_salt")
+
+        @VisibleForTesting
+        internal val KEY_DISPLAY_NAME = stringPreferencesKey("parent_display_name")
+
+        @VisibleForTesting
+        internal val KEY_FAILED_ATTEMPTS = intPreferencesKey("pin_failed_attempts")
+
+        @VisibleForTesting
+        internal val KEY_LOCKED_UNTIL = longPreferencesKey("pin_locked_until_epoch_millis")
+
+        @VisibleForTesting
+        internal val KEY_LOCK_DURATION = longPreferencesKey("pin_lock_duration_millis")
+
+        @VisibleForTesting
+        internal val KEY_LOCK_ANCHOR = longPreferencesKey("pin_lock_anchor_elapsed_realtime")
+
         const val DEFAULT_PARENT_NAME = "Parent"
 
         /** Brute-force policy: lock after 5 consecutive failures, escalate. */
-        const val MAX_ATTEMPTS_BEFORE_LOCK = 5
-        const val BASE_LOCKOUT_MILLIS = 30_000L
-        const val MAX_LOCKOUT_MILLIS = 300_000L
+        const val MAX_ATTEMPTS_BEFORE_LOCK = LockoutPolicy.MAX_ATTEMPTS_BEFORE_LOCK
+        const val BASE_LOCKOUT_MILLIS = LockoutPolicy.BASE_LOCKOUT_MILLIS
+        const val MAX_LOCKOUT_MILLIS = LockoutPolicy.MAX_LOCKOUT_MILLIS
     }
+
+    private val attemptMutex = Mutex()
 
     val displayName: Flow<String?> = context.authDataStore.data.map { it[KEY_DISPLAY_NAME] }
 
+    /** True only when a caregiver-chosen PIN exists; the old shared PIN does not count. */
+    suspend fun hasPin(): Boolean {
+        val prefs = context.authDataStore.data.first()
+        val stored = prefs[KEY_PIN_HASH] ?: return false
+        val salt = prefs[KEY_PIN_SALT] ?: return false
+        return !PinHasher.isSharedLegacyPin(stored, salt)
+    }
+
+    suspend fun requiresSetup(): Boolean = !hasPin()
+
     /**
-     * Returns the stored PIN hash, initializing the requested offline default
-     * on a fresh install or after an explicit preferences reset.
-     *
-     * The PIN is never stored in plaintext: only a salted hash is persisted.
+     * Stores a caregiver-chosen PIN. Also clears any lockout, because choosing a credential is
+     * itself proof of caregiver presence.
      */
-    suspend fun getPinHash(): String = ensureDefaultPin()
-
-    suspend fun ensureDefaultPin(): String {
-        val current = context.authDataStore.data.first()
-        current[KEY_PIN_HASH]?.let { return it }
-
-        val salt = current[KEY_PIN_SALT] ?: createSalt()
-        val hash = hashPin(DEFAULT_PIN, salt)
+    suspend fun setPin(pin: String, displayName: String) {
+        require(PinHasher.isAcceptablePin(pin)) { "PIN must be ${PinHasher.PIN_LENGTH} digits" }
+        val salt = context.authDataStore.data.first()[KEY_PIN_SALT] ?: PinHasher.createSalt()
+        val hash = withContext(Dispatchers.Default) { PinHasher.hash(pin, salt) }
         context.authDataStore.edit { prefs ->
-            if (prefs[KEY_PIN_SALT] == null) prefs[KEY_PIN_SALT] = salt
-            if (prefs[KEY_PIN_HASH] == null) prefs[KEY_PIN_HASH] = hash
-            if (prefs[KEY_DISPLAY_NAME] == null) prefs[KEY_DISPLAY_NAME] = DEFAULT_PARENT_NAME
+            prefs[KEY_PIN_SALT] = salt
+            prefs[KEY_PIN_HASH] = hash
+            prefs[KEY_DISPLAY_NAME] = displayName
+            prefs.remove(KEY_FAILED_ATTEMPTS)
+            prefs.remove(KEY_LOCKED_UNTIL)
+            prefs.remove(KEY_LOCK_DURATION)
+            prefs.remove(KEY_LOCK_ANCHOR)
         }
-        return context.authDataStore.data.first()[KEY_PIN_HASH] ?: hash
+    }
+
+    /**
+     * Verifies [input]. Returns false when no caregiver PIN exists yet, so the shipped default can
+     * never authenticate. A legacy (v1) hash is upgraded to v2 after the first successful match.
+     */
+    suspend fun verifyPin(input: String): Boolean {
+        if (!PinHasher.isAcceptablePin(input)) return false
+        val prefs = context.authDataStore.data.first()
+        val stored = prefs[KEY_PIN_HASH] ?: return false
+        val salt = prefs[KEY_PIN_SALT] ?: return false
+        if (PinHasher.isSharedLegacyPin(stored, salt)) return false
+
+        val matches = withContext(Dispatchers.Default) { PinHasher.verify(input, stored, salt) }
+        if (matches && PinHasher.isLegacyHash(stored)) {
+            val upgraded = withContext(Dispatchers.Default) { PinHasher.hash(input, salt) }
+            context.authDataStore.edit { current ->
+                // Only replace the exact credential that was verified.
+                if (current[KEY_PIN_HASH] == stored) current[KEY_PIN_HASH] = upgraded
+            }
+        }
+        return matches
     }
 
     /** Consecutive failed PIN attempts, persisted across process restarts. */
     suspend fun getFailedAttempts(): Int =
         context.authDataStore.data.first()[KEY_FAILED_ATTEMPTS] ?: 0
 
-    /** Epoch millis until which PIN entry is locked, 0 when not locked. */
-    suspend fun getLockedUntilEpochMillis(): Long =
-        context.authDataStore.data.first()[KEY_LOCKED_UNTIL] ?: 0L
+    /**
+     * Epoch millis until which PIN entry is locked, 0 when not locked. Derived from the monotonic
+     * anchor, so a wall-clock change cannot unlock early.
+     */
+    suspend fun getLockedUntilEpochMillis(): Long {
+        val remaining = getLockRemainingMillis()
+        return if (remaining <= 0L) 0L else System.currentTimeMillis() + remaining
+    }
+
+    suspend fun getLockRemainingMillis(): Long {
+        val prefs = context.authDataStore.data.first()
+        val until = prefs[KEY_LOCKED_UNTIL] ?: return 0L
+        if (until <= 0L) return 0L
+        return LockoutPolicy.remainingMillis(
+            anchorElapsedRealtime = prefs[KEY_LOCK_ANCHOR] ?: 0L,
+            durationMillis = prefs[KEY_LOCK_DURATION] ?: 0L,
+            untilWallClock = until,
+            nowWallClock = System.currentTimeMillis(),
+            nowElapsedRealtime = SystemClock.elapsedRealtime(),
+        )
+    }
 
     /**
-     * Records one failed attempt and applies the lockout policy.
-     * Returns the new lockout deadline (epoch millis), or 0 if still unlocked.
-     * Lockout escalates: 30s, 60s, 120s, 240s, capped at 300s per 5 failures.
+     * Records one failed attempt and applies the lockout policy. Serialized so two gates failing
+     * concurrently cannot both read the same counter value. Returns the new lockout deadline
+     * (epoch millis), or 0 if still unlocked.
      */
-    suspend fun recordFailedAttempt(now: Long = System.currentTimeMillis()): Long {
-        val attempts = getFailedAttempts() + 1
-        var lockedUntil = 0L
-        if (attempts >= MAX_ATTEMPTS_BEFORE_LOCK) {
-            val lockLevel = attempts / MAX_ATTEMPTS_BEFORE_LOCK
-            val duration = (BASE_LOCKOUT_MILLIS shl (lockLevel - 1))
-                .coerceAtMost(MAX_LOCKOUT_MILLIS)
-            lockedUntil = now + duration
+    suspend fun recordFailedAttempt(now: Long = System.currentTimeMillis()): Long = attemptMutex.withLock {
+        val prefs = context.authDataStore.data.first()
+        val attempts = LockoutPolicy.nextAttempts(prefs[KEY_FAILED_ATTEMPTS] ?: 0)
+        val duration = LockoutPolicy.lockoutMillisFor(attempts)
+        val lockedUntil = if (duration > 0L) now + duration else 0L
+        val anchor = if (duration > 0L) SystemClock.elapsedRealtime() else 0L
+
+        context.authDataStore.edit { edit ->
+            edit[KEY_FAILED_ATTEMPTS] = attempts
+            if (duration > 0L) {
+                edit[KEY_LOCKED_UNTIL] = lockedUntil
+                edit[KEY_LOCK_DURATION] = duration
+                edit[KEY_LOCK_ANCHOR] = anchor
+            }
         }
-        context.authDataStore.edit { prefs ->
-            prefs[KEY_FAILED_ATTEMPTS] = attempts
-            if (lockedUntil > 0) prefs[KEY_LOCKED_UNTIL] = lockedUntil
-        }
-        return lockedUntil
+
+        if (duration <= 0L) 0L else System.currentTimeMillis() + getLockRemainingMillis()
     }
 
     /** Clears the failure counter and any active lockout (successful login). */
@@ -98,71 +174,12 @@ class ParentAuthManager @Inject constructor(
         context.authDataStore.edit { prefs ->
             prefs.remove(KEY_FAILED_ATTEMPTS)
             prefs.remove(KEY_LOCKED_UNTIL)
+            prefs.remove(KEY_LOCK_DURATION)
+            prefs.remove(KEY_LOCK_ANCHOR)
         }
     }
 
-    /**
-     * Resets the parent PIN and lockout counters without deleting
-     * parent display name or Room database child profiles.
-     */
-    suspend fun resetPinOnly() {
-        restoreDefaultPin()
-    }
-
-    /** Restores the shipped fixed PIN without touching parent or child data. */
-    suspend fun restoreDefaultPin() {
-        val current = context.authDataStore.data.first()
-        val salt = current[KEY_PIN_SALT] ?: createSalt()
-        val hash = hashPin(DEFAULT_PIN, salt)
-        context.authDataStore.edit { prefs ->
-            prefs[KEY_PIN_SALT] = salt
-            prefs[KEY_PIN_HASH] = hash
-            if (prefs[KEY_DISPLAY_NAME] == null) prefs[KEY_DISPLAY_NAME] = DEFAULT_PARENT_NAME
-            prefs.remove(KEY_FAILED_ATTEMPTS)
-            prefs.remove(KEY_LOCKED_UNTIL)
-        }
-    }
-
-    private fun createSalt(): String = ByteArray(16).also { SecureRandom().nextBytes(it) }
-        .joinToString("") { "%02x".format(it) }
-
-    private suspend fun getOrCreateSalt(): String {
-        context.authDataStore.data.first()[KEY_PIN_SALT]?.let { return it }
-        val salt = createSalt()
-        context.authDataStore.edit { it[KEY_PIN_SALT] = salt }
-        return salt
-    }
-
-    suspend fun setPin(pin: String, displayName: String) {
-        val salt = getOrCreateSalt()
-        val hash = hashPin(pin, salt)
-        context.authDataStore.edit { prefs ->
-            prefs[KEY_PIN_HASH] = hash
-            prefs[KEY_DISPLAY_NAME] = displayName
-        }
-    }
-
-    suspend fun verifyPin(input: String): Boolean {
-        val storedHash = getPinHash()
-        val salt = try { getOrCreateSalt() } catch (_: Exception) { return false }
-        val inputHash = try { hashPin(input, salt) } catch (_: Exception) { return false }
-        return MessageDigest.isEqual(
-            inputHash.toByteArray(Charsets.UTF_8),
-            storedHash.toByteArray(Charsets.UTF_8)
-        )
-    }
-
-    private fun hashPin(pin: String, saltHex: String): String {
-        val digest = MessageDigest.getInstance("SHA-256")
-        val salt = saltHex.toByteArray(Charsets.UTF_8)
-        digest.update(salt)
-        digest.update(pin.toByteArray(Charsets.UTF_8))
-        // Double-hash for basic stretching
-        val first = digest.digest()
-        val second = MessageDigest.getInstance("SHA-256").digest(first)
-        return second.joinToString("") { "%02x".format(it) }
-    }
-
+    /** Wipes every credential and counter. Used by instrumented tests and settings reset. */
     suspend fun clearAll() {
         context.authDataStore.edit { it.clear() }
     }

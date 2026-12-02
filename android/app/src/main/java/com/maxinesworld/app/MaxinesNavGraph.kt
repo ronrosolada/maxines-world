@@ -110,10 +110,12 @@ fun MaxinesNavGraph(navController: NavHostController) {
         val childDao = entryPoint.childProfileDao()
         val authManager = entryPoint.authManager()
 
-        authManager.getPinHash()
+        val requiresSetup = authManager.requiresSetup()
         val parent = parentDao.getParent()
         val children = parent?.let { childDao.getByParent(it.id) } ?: emptyList()
-        startDest = if (children.isNotEmpty()) {
+        // A fresh install — or one still carrying the old shared PIN — must choose a
+        // caregiver PIN before any child or parent surface opens.
+        startDest = if (!requiresSetup && children.isNotEmpty()) {
             Routes.childHome(children.first().id)
         } else {
             Routes.PARENT_AUTH
@@ -260,10 +262,16 @@ fun MaxinesNavGraph(navController: NavHostController) {
             arguments = listOf(navArgument("childId") { type = NavType.StringType })
         ) { backStackEntry ->
             val childId = backStackEntry.arguments?.getString("childId") ?: return@composable
+            val parentSession = entryPoint.parentSession()
+            val sessionExpiresAt by parentSession.expiresAtEpochMillis.collectAsStateWithLifecycle()
             RangerJournalScreen(
                 childId = childId,
                 onBack = { navController.popBackStack() },
                 onTakePhoto = { navController.navigate(Routes.rangerCamera(childId)) },
+                // Export exists only while a caregiver session is live, and the screen
+                // re-checks at dispatch so an expiry cannot open the share chooser.
+                exportAvailable = sessionExpiresAt > System.currentTimeMillis(),
+                isExportAuthorized = { parentSession.isAuthorized() },
             )
         }
 
@@ -380,10 +388,25 @@ fun MaxinesNavGraph(navController: NavHostController) {
             arguments = listOf(navArgument("childId") { type = NavType.StringType })
         ) { backStackEntry ->
             val childId = backStackEntry.arguments?.getString("childId") ?: return@composable
-            ParentDashboardScreen(
-                childId = childId,
-                onBack = { navController.popBackStack() }
-            )
+            val parentSession = entryPoint.parentSession()
+            val sessionExpiresAt by parentSession.expiresAtEpochMillis.collectAsStateWithLifecycle()
+            val authorized = sessionExpiresAt > System.currentTimeMillis()
+
+            // The dashboard is a parent surface: without a live session it must not render,
+            // even if a stale back-stack entry points here.
+            LaunchedEffect(authorized) {
+                if (!authorized) {
+                    navController.navigate(Routes.PARENT_AUTH) {
+                        popUpTo(Routes.PARENT_DASHBOARD) { inclusive = true }
+                    }
+                }
+            }
+            if (authorized) {
+                ParentDashboardScreen(
+                    childId = childId,
+                    onBack = { navController.popBackStack() }
+                )
+            }
         }
 
         // ─── Mini-Game Routes ───
