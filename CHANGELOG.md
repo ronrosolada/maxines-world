@@ -4,6 +4,22 @@ All notable changes to Maxine's World. Format loosely follows
 [Keep a Changelog](https://keepachangelog.com/); versions track the
 Android `versionName`.
 
+## [0.83.0] - 2026-12-02
+
+### Caregiver Gate Hardening & Resilient Progress Sync
+
+- **Caregiver-chosen PIN:** first launch requires the caregiver to choose a 6-digit PIN. No default PIN ships, the in-app recovery challenge is gone, and the only documented reset is clearing this app's data in Android settings — which leaves Maxine's learning progress untouched.
+- **Escalating lockout:** failed attempts raise a cooldown from 30 s at five tries to a 300 s cap, attempt counters saturate instead of overflowing, and the timer is anchored to `elapsedRealtime` so changing the device clock cannot bypass it.
+- **Live caregiver session:** unlocking grants an in-memory 10-minute session that ends when the app leaves the foreground. Nothing is persisted, so a restored route or a recreated process has to unlock again. The parent dashboard's privileged actions and the journal export both disappear and reject calls without it.
+- **Journal export consent:** the share surface is only composed while a session is live, and Maxine's own captions are excluded unless the caregiver opts in for that export.
+- **Progress ledger:** ledger pulls now merge monotonically and the legacy sync path is inert, with cancellation moved behind a Hilt entry point, so a device holding stale progress can no longer roll back mastery.
+
+### Internal
+- Connected-test gate runs the emulator at a tablet viewport (1600×2560 @ 240 dpi). The previous ~320×480 AVD failed nine Playroom home tests that had nothing to do with the diff.
+- 144 connected tests green locally and in CI.
+
+> Changelog entries for 0.65.0–0.82.0 were never recorded; those releases are tracked by their Git tags.
+
 ## [0.64.0] - 2026-08-22
 
 ### Resilient Daily Mission Fallback & Arena Audio Read-Aloud
