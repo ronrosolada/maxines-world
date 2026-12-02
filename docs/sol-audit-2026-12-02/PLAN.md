@@ -24,18 +24,18 @@ Goal: Preserve a locally recorded first pass even if an old pull is applied, and
 
 **Refs:** `01/F-01` · **Effort:** S · **Risk:** med  
 **Files:** `android/feature-progress/src/main/java/com/maxinesworld/featureprogress/ProgressSyncRepository.kt`, `android/core-database/src/main/java/com/maxinesworld/coredatabase/Daos.kt`  
-**Change:** After fetching the pull, run each video row’s read, merge, and write in one short Room transaction, preserving the existing local pass flag, score, and first-pass timestamp when merging an unpassed remote row.  
-**Tests:** `core-database` Room-backed test for merge-into-existing and insert-if-missing; `feature-progress` regression that holds a stale unpassed response, commits a local first pass, then lets the pull apply, plus the reverse serialization order. Do not wait for a local write while holding the merge transaction.  
-**Acceptance:** Both orders leave the row passed with its original local score and timestamp, preserve its contribution to passed watch time, and prevent a second first-pass claim; network I/O is outside the transaction and the Room schema version does not change.  
+**Change:** After fetching the pull, run each video row’s lookup, merge, and write in one short Room transaction. Match on `(childId, mediaId)` regardless of the incoming ID. On a match, update the stored row in place rather than using `INSERT OR REPLACE`, preserving the local pass flag, score, and first-pass timestamp when the remote row is unpassed. On a miss, insert with the canonical `id = "${childId}_${mediaId}"`; use that ID for every new ledger row, never the server ID.  
+**Tests:** `core-database` Room-backed tests cover update-in-place and canonical insert-if-missing. `feature-progress` covers both serialization orders between a stale unpassed pull and a local first pass, without waiting for a local write while holding the merge transaction. Add a different-ID regression: pull and replay the same `(childId, mediaId)` with a foreign server ID against both an empty ledger and an existing local row; verify one row, one watch-time contribution, and no second first-pass claim.  
+**Acceptance:** Both serialization orders preserve the recorded local pass, original score and timestamp, and its contribution to passed watch time. A pull with a different server ID does not create a second row, inflate `SUM(accreditedSeconds)`, or leave a second row eligible for a first-pass claim. Existing rows are updated without delete+insert, network I/O stays outside the transaction, and the Room schema version does not change.  
 **Rollback:** Revert only the merge patch before release; if a replacement build must back it out, keep sync disabled and retain all progress rows.
 
 ### P1-T2 — Contain optional sync and legacy work
 
-**Refs:** `01/F-01`, `01/F-02`, `01/F-08`, `03/F-07` (report 03’s open question about persisted sync jobs, not its dashboard finding) · **Effort:** S · **Risk:** med  
+**Refs:** `01/F-01`, `01/F-02`, `01/F-08`, `03/F-07` (report 03’s open question about persisted sync jobs, not its dashboard finding); `ProgressSyncWorker.kt:44` (legacy work name and `KEEP` policy) · **Effort:** S · **Risk:** med  
 **Files:** `android/feature-progress/src/main/java/com/maxinesworld/featureprogress/ProgressSyncWorker.kt`, `android/feature-progress/src/main/java/com/maxinesworld/featureprogress/ProgressSyncRepository.kt`, `android/app/src/main/java/com/maxinesworld/app/MainActivity.kt`  
-**Change:** Make scheduling and pull/push execution no-ops in daily-use builds and cancel previously registered progress work by its existing identity if shipped versions could have scheduled it.  
-**Tests:** `feature-progress` asserts queued legacy input exits without calling the network or modifying local progress; if cancellation is needed, `app` upgrade coverage verifies that only progress-sync work is cancelled.  
-**Acceptance:** A worker already queued at upgrade cannot send child records even if it starts before startup cancellation; unrelated jobs and local progress are unchanged. If release history cannot rule out prior scheduling, keep the worker guard and exercise a seeded queued-job fixture.  
+**Change:** Make scheduling and pull/push execution no-ops in daily-use builds. Before wiring startup cancellation, trace `ProgressSyncWorker.schedulePeriodicSync` to its caller and cite the caller and the persistent source of the `childId` it passes. The supplied excerpt verifies the work name, not the caller or its storage source; if the current tree has no caller, check the shipped revision that could have queued the work. At startup, enumerate the stored child IDs from that source, not just the active child, and call `cancelUniqueWork("maxines_progress_periodic_sync:<childId>")` for each. Legacy work has no tag, and WorkManager cannot enumerate unique names by prefix. Add the stable tag `maxines_progress_periodic_sync` to future periodic requests, and keep the execution guard for work that starts before cancellation. With `ExistingPeriodicWorkPolicy.KEEP`, re-enqueueing with new input or a new tag leaves the existing request unchanged.  
+**Tests:** `feature-progress` verifies a worker with queued legacy input exits without network calls or local progress changes. An `app` upgrade fixture seeds untagged legacy requests for multiple stored children, including a non-active child, and verifies startup cancels their exact unique names while unrelated work remains scheduled.  
+**Acceptance:** Startup cancels the legacy request for each stored child, and a worker that starts before cancellation cannot transfer child records or modify local progress. Unrelated work is unchanged. The implementation cites the scheduling caller and the persisted ID source used for cancellation; it does not rely on tags or re-enqueueing to retire legacy requests.  
 **Rollback:** The cancellation hook can be reverted independently; do not remove the execution guard until the deferred sync criteria are met.
 
 ## Phase 2 — Establish Caregiver Authorization
@@ -76,19 +76,19 @@ Goal: Give CI and the signing workstation the same release identity, and make th
 ### P3-T1 — Assign a monotonic release code
 
 **Refs:** `03/F-12` · **Effort:** M · **Risk:** med  
-**Files:** `android/app/build.gradle.kts`, `.github/workflows/release-gate.yml`  
-**Change:** Replace release-time Git-derived version codes with explicit checked-in release metadata in the app build configuration, using the same values for tag CI and the locally signed build.  
-**Tests:** `app` build gate compares packaged application ID, version code, and version name from shallow and full checkouts of the same release commit and verifies missing or invalid release metadata fails the release build.  
-**Acceptance:** Both builds have identical release identity; the published code exceeds the installed and last published codes; CI remains a test gate without signing credentials.  
+**Files:** `android/app/build.gradle.kts`, `.github/workflows/release-gate.yml`, `scripts/check-local.sh`  
+**Change:** Replace release-time Git-derived version codes with explicit checked-in release metadata in the app build configuration, using the same values for the gate build and the locally signed build. Run the release identity check through `scripts/check-local.sh` on the workstation’s `runs-on: [self-hosted, fleet-local]` runner, with direct workstation execution as the fallback; do not rely on `ubuntu-latest`. Once P3-T2 lands, the gate consumes the reviewed, committed verification metadata and lockfiles without regenerating them.  
+**Tests:** The workstation gate compares packaged application ID, version code, and version name from shallow and full checkouts of the same release commit and verifies missing or invalid release metadata fails the release build.  
+**Acceptance:** The check runs on the workstation without GitHub-hosted Actions. Both builds have identical release identity; the published code exceeds the installed and last published codes; the gate runs without signing credentials.  
 **Rollback:** Hold publication if metadata is wrong; correct it in a new candidate without reusing a published version code or returning to Git-derived numbering.
 
 ### P3-T2 — Verify and lock build inputs
 
 **Refs:** `03/F-11` · **Effort:** M · **Risk:** med  
-**Files:** `android/gradle/wrapper/gradle-wrapper.properties`, `android/settings.gradle.kts`, `android/gradle/libs.versions.toml`, `android/gradle/verification-metadata.xml`, `.github/workflows/release-gate.yml`; Gradle-generated dependency lockfiles for the release and gate configurations.  
-**Change:** Pin the official Gradle distribution checksum and reviewed CI action commits, and enable strict dependency verification and transitive locking.  
-**Tests:** Project-wide Gradle gate exercises debug tests, lint, and release assembly with strict verification; in a disposable checkout, confirm unapproved artifact bytes and dependency drift fail resolution.  
-**Acceptance:** Both the signing workstation and clean CI resolve the reviewed inputs with strict checks enabled; new or changed verification entries and locks are reviewed rather than regenerated automatically by CI.  
+**Files:** `android/gradle/wrapper/gradle-wrapper.properties`, `android/settings.gradle.kts`, `android/gradle/libs.versions.toml`, `android/gradle/verification-metadata.xml` (new), `.github/workflows/release-gate.yml`, `scripts/check-local.sh`; Gradle-generated dependency lockfiles for the release and gate configurations.  
+**Change:** Pin the official Gradle distribution checksum and reviewed CI action commits, and enable strict dependency verification and transitive locking. Generate the initial verification metadata and lockfiles once on the workstation, review them, and commit them. Run strict checks through `scripts/check-local.sh` on `runs-on: [self-hosted, fleet-local]` or directly on the workstation; do not rely on `ubuntu-latest`. CI only consumes the checked-in files and never generates or regenerates them.  
+**Tests:** From a clean checkout on the workstation runner or via the local script, run debug tests, lint, and release assembly with strict verification. In a disposable checkout, confirm unapproved artifact bytes and dependency drift fail resolution.  
+**Acceptance:** A clean checkout on the workstation runner and the local signing build both resolve the reviewed inputs with strict checks enabled. Verification metadata and lockfiles are present in version control; subsequent changes are reviewed and committed, never generated by CI.  
 **Rollback:** Revert a problematic pin to its last reviewed value; if no verified set builds, hold the release rather than disabling checks on the signing workstation.
 
 ### P3-T3 — Authenticate OTA or keep it disabled
@@ -156,10 +156,10 @@ Goal: Make assessment, mastery and quest decisions depend on the recorded eviden
 ### P5-T1 — Score first submissions, not eventual corrections
 
 **Refs:** `01/F-03` · **Effort:** M · **Risk:** med  
-**Files:** `android/core-model/src/main/java/com/maxinesworld/coremodel/Models.kt`, `android/engine-activity/src/main/java/com/maxinesworld/engineactivity/renderers/MultipleChoiceRenderer.kt`, `android/engine-assessment/src/main/java/com/maxinesworld/engineassessment/Scorer.kt`  
-**Change:** Carry first-submission correctness separately from eventual completion through the scored-item contract and use it for the documented passage threshold.  
-**Tests:** `engine-activity` covers correct first try, wrong then correct, and correction shown; `engine-assessment` checks that three first-try successes out of five fail even if the other two are corrected, while four out of five meet the accuracy threshold.  
-**Acceptance:** Feedback and practice retries remain available, each scored item contributes its first result only, and recorded historical passes are not rewritten.  
+**Files:** `android/engine-assessment/src/main/java/com/maxinesworld/engineassessment/Scorer.kt`; `engine-activity` and `engine-assessment` test sources.  
+**Change:** In `Scorer.computeAccuracy`, count an item as first-try correct only when the existing `ActivityResult` has `correct == true` and `attempts == 1`. Keep retried and failed items in the denominator. Leave the renderer, result contract, and `core-model/Models.kt` unchanged; the scorer fix needs no stored-history distinction.  
+**Tests:** `engine-activity` covers correct first try, wrong then correct, and correction shown using the existing `attempts` field. At a `0.8` threshold, `engine-assessment` verifies that three first-try successes out of five fail even if the other two are corrected, and that four out of five pass.  
+**Acceptance:** Feedback and practice retries remain available, eventual corrections do not count as first-try successes, and recorded historical passes are not rewritten.  
 **Rollback:** Keep historical passes intact and withhold the candidate if the new scorer misclassifies items; do not silently return to counting corrections.
 
 ### P5-T2 — Make mastery evidence explicit and deterministic
@@ -246,6 +246,14 @@ Goal: Confirm saves before leaving screens, make playback and recovery predictab
 **Tests:** `core-design-system` checks every category pair including fallback meets 4.5:1; `feature-lesson-player` verifies zero and small catalogs and pending size after a partial download.  
 **Acceptance:** No minimum display count or fixed `253 MB` label remains; the estimate describes pending items, not the entire catalog, and category names are readable at large text sizes.  
 **Rollback:** Use a verified neutral foreground/background pair and omit the estimate if it cannot be calculated; do not restore hard-coded values.
+
+## Revision log
+
+**Revision 2 — 2026-12-02 (pre-implementation review).** Five tasks revised after checking their assumptions against the tree:
+- `P1-T1`: the ledger's primary key is `"{childId}_{mediaId}"` and there is **no unique index on (childId, mediaId)**, while pulled rows carry the server's id — so the merge now keys on `(childId, mediaId)`, inserts canonically, and updates in place instead of `INSERT OR REPLACE`.
+- `P1-T2`: measured fact — `ProgressSyncWorker.schedulePeriodicSync` has **no caller in this tree**, so nothing can have queued work from this revision; startup cancellation stays as defence for shipped builds, and the worker guard is the primary control.
+- `P3-T1`/`P3-T2`: GitHub-hosted Actions are unavailable on this account (`ubuntu-latest` never runs); the gate moves to the workstation runner (`self-hosted, fleet-local` / `scripts/check-local.sh`), and verification metadata is generated once, reviewed, and committed.
+- `P5-T1`: `ActivityResult` already carries `attempts` and the renderer already reports it; the defect is `Scorer.computeAccuracy` ignoring it, so no contract change is needed.
 
 ## Deferred / Will Not Fix
 
