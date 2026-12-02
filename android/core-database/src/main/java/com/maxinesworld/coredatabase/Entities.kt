@@ -302,6 +302,14 @@ data class ContentSyncRunEntity(
 
 // ─── Video Watch Time & Assessment Ledger ───
 
+/**
+ * Canonical primary key for [VideoWatchLedgerEntity].
+ * Server-supplied ids must never be written to the local table: with
+ * `INSERT OR REPLACE` and the unique (childId, mediaId) index, a foreign id
+ * deletes the local row instead of updating it.
+ */
+fun canonicalVideoLedgerId(childId: String, mediaId: String): String = "${childId}_${mediaId}"
+
 @Entity(
     tableName = "video_watch_ledger",
     indices = [Index(value = ["childId", "mediaId"], unique = true)]

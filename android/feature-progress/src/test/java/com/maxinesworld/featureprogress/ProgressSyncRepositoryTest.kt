@@ -6,7 +6,6 @@ import com.maxinesworld.coredatabase.LessonCompletionDao
 import com.maxinesworld.coredatabase.ProgressEventDao
 import com.maxinesworld.coredatabase.RewardLedgerDao
 import com.maxinesworld.coredatabase.VideoWatchLedgerDao
-import com.maxinesworld.coredatabase.VideoWatchLedgerEntity
 import com.maxinesworld.corenetwork.ApiClient
 import com.maxinesworld.corenetwork.SyncApiService
 import com.maxinesworld.corenetwork.SyncPullResponse
@@ -48,19 +47,24 @@ class ProgressSyncRepositoryTest {
         )
     }
 
-    @Test
-    fun `sync pushes local data and merges pulled remote data correctly`() = runTest {
-        val childId = "child_123"
-
-        // Mock empty local state
+    private fun stubEmptyLocalState(childId: String) {
         coEvery { progressEventDao.getPendingSyncByChild(childId) } returns emptyList()
         coEvery { videoWatchLedgerDao.getAllByChild(childId) } returns emptyList()
         coEvery { lessonCompletionDao.getRecentByChild(childId, any()) } returns emptyList()
         coEvery { collectedBadgeDao.getAllByChild(childId) } returns emptyList()
         coEvery { rewardLedgerDao.getAllByChild(childId) } returns emptyList()
         coEvery { inventoryDao.getAllByChild(childId) } returns emptyList()
+        coEvery { syncService.pushSync(any()) } returns SyncPushResponse(
+            success = true,
+            processedCount = 0,
+            serverTimestamp = 1000L
+        )
+    }
 
-        // Mock syncService responses
+    @Test
+    fun `sync pushes local data and merges pulled remote data correctly`() = runTest {
+        val childId = "child_123"
+        stubEmptyLocalState(childId)
         coEvery { syncService.pushSync(any()) } returns SyncPushResponse(
             success = true,
             processedCount = 5,
@@ -85,8 +89,6 @@ class ProgressSyncRepositoryTest {
             videoWatchRecords = listOf(remoteVideoRecord)
         )
 
-        coEvery { videoWatchLedgerDao.getEntry(childId, "vid1") } returns null
-
         val result = repository.sync(childId, 0L)
 
         assertTrue(result is SyncResult.Success)
@@ -95,78 +97,99 @@ class ProgressSyncRepositoryTest {
         assertEquals(1, success.pulledCount)
 
         coVerify(exactly = 1) {
-            videoWatchLedgerDao.insertOrUpdate(
+            videoWatchLedgerDao.insertIgnoring(
                 match {
-                    it.mediaId == "vid1" &&
-                    it.accreditedSeconds == 300 &&
-                    it.quizPassed &&
-                    it.bestQuizScore == 0.95f
+                    it.id == "child_123_vid1" &&
+                        it.mediaId == "vid1" &&
+                        it.accreditedSeconds == 300 &&
+                        it.quizPassed &&
+                        it.bestQuizScore == 0.95f
                 }
             )
         }
+        coVerify(exactly = 1) {
+            videoWatchLedgerDao.mergeRemoteValues(
+                childId = childId,
+                mediaId = "vid1",
+                accreditedSeconds = 300,
+                quizPassed = true,
+                bestQuizScore = 0.95f,
+                firstPassedAt = 500L,
+                lastWatchedAt = 900L,
+            )
+        }
+        coVerify(exactly = 0) { videoWatchLedgerDao.insertOrUpdate(any()) }
+        coVerify(exactly = 0) { videoWatchLedgerDao.getEntry(any(), any()) }
     }
 
     @Test
-    fun `sync merges existing video watch ledger with MAX values`() = runTest {
+    fun `pull sends remote values to the SQL merge instead of computing a merge in memory`() = runTest {
         val childId = "child_123"
-
-        coEvery { progressEventDao.getPendingSyncByChild(childId) } returns emptyList()
-        coEvery { videoWatchLedgerDao.getAllByChild(childId) } returns emptyList()
-        coEvery { lessonCompletionDao.getRecentByChild(childId, any()) } returns emptyList()
-        coEvery { collectedBadgeDao.getAllByChild(childId) } returns emptyList()
-        coEvery { rewardLedgerDao.getAllByChild(childId) } returns emptyList()
-        coEvery { inventoryDao.getAllByChild(childId) } returns emptyList()
-
-        coEvery { syncService.pushSync(any()) } returns SyncPushResponse(
-            success = true,
-            processedCount = 0,
-            serverTimestamp = 1000L
-        )
+        stubEmptyLocalState(childId)
 
         val remoteVideoRecord = VideoWatchLedgerDto(
             id = "child_123_vid1",
             childId = childId,
             mediaId = "vid1",
             subjectId = "science",
-            accreditedSeconds = 100, // Less than local (200)
-            quizPassed = true,       // Remote passed, local not
-            bestQuizScore = 1.0f,    // Higher than local (0.5)
+            accreditedSeconds = 100,
+            quizPassed = true,
+            bestQuizScore = 1.0f,
             firstPassedAtEpochMillis = 600L,
             lastWatchedAtEpochMillis = 800L
         )
-
         coEvery { syncService.pullSync(childId, 0L) } returns SyncPullResponse(
             childId = childId,
             serverTimestamp = 1000L,
             videoWatchRecords = listOf(remoteVideoRecord)
         )
 
-        val localExisting = VideoWatchLedgerEntity(
-            id = "child_123_vid1",
-            childId = childId,
-            mediaId = "vid1",
-            subjectId = "science",
-            accreditedSeconds = 200,
-            quizPassed = false,
-            bestQuizScore = 0.5f,
-            firstPassedAtEpochMillis = null,
-            lastWatchedAtEpochMillis = 700L
-        )
-        coEvery { videoWatchLedgerDao.getEntry(childId, "vid1") } returns localExisting
-
         val result = repository.sync(childId, 0L)
 
         assertTrue(result is SyncResult.Success)
+        coVerify(exactly = 1) {
+            videoWatchLedgerDao.mergeRemoteValues(
+                childId = childId,
+                mediaId = "vid1",
+                accreditedSeconds = 100,
+                quizPassed = true,
+                bestQuizScore = 1.0f,
+                firstPassedAt = 600L,
+                lastWatchedAt = 800L,
+            )
+        }
+        // The old path read the row, merged in Kotlin, then wrote it back with REPLACE.
+        coVerify(exactly = 0) { videoWatchLedgerDao.getEntry(any(), any()) }
+        coVerify(exactly = 0) { videoWatchLedgerDao.insertOrUpdate(any()) }
+    }
+
+    @Test
+    fun `pull rewrites a foreign server id to the canonical ledger key`() = runTest {
+        val childId = "child_123"
+        stubEmptyLocalState(childId)
+
+        val remoteVideoRecord = VideoWatchLedgerDto(
+            id = "server-side-uuid-9f2c",
+            childId = childId,
+            mediaId = "vid42",
+            subjectId = "math",
+            accreditedSeconds = 240,
+            quizPassed = false,
+            bestQuizScore = 0.4f,
+            firstPassedAtEpochMillis = null,
+            lastWatchedAtEpochMillis = 1200L
+        )
+        coEvery { syncService.pullSync(childId, 0L) } returns SyncPullResponse(
+            childId = childId,
+            serverTimestamp = 1000L,
+            videoWatchRecords = listOf(remoteVideoRecord)
+        )
+
+        repository.sync(childId, 0L)
 
         coVerify(exactly = 1) {
-            videoWatchLedgerDao.insertOrUpdate(
-                match {
-                    it.accreditedSeconds == 200 && // MAX of 200 and 100
-                    it.quizPassed &&              // OR of false and true
-                    it.bestQuizScore == 1.0f &&   // MAX of 0.5 and 1.0
-                    it.firstPassedAtEpochMillis == 600L &&
-                    it.lastWatchedAtEpochMillis == 800L
-                }
+            videoWatchLedgerDao.insertIgnoring(
+                match { it.id == "${childId}_vid42" && it.mediaId == "vid42" }
             )
         }
     }

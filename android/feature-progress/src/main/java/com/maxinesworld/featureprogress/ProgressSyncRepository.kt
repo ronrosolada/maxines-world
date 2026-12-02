@@ -12,6 +12,7 @@ import com.maxinesworld.coredatabase.RewardLedgerDao
 import com.maxinesworld.coredatabase.RewardLedgerEntity
 import com.maxinesworld.coredatabase.VideoWatchLedgerDao
 import com.maxinesworld.coredatabase.VideoWatchLedgerEntity
+import com.maxinesworld.coredatabase.canonicalVideoLedgerId
 import com.maxinesworld.corenetwork.ApiClient
 import com.maxinesworld.corenetwork.CollectedBadgeDto
 import com.maxinesworld.corenetwork.InventoryDto
@@ -96,33 +97,24 @@ class ProgressSyncRepository @Inject constructor(
             count++
         }
 
-        // 2. Video Watch Ledger (Additive merge)
+        // 2. Video Watch Ledger (monotonic merge, keyed on (childId, mediaId))
         for (vw in pull.videoWatchRecords) {
-            val existing = videoWatchLedgerDao.getEntry(vw.childId, vw.mediaId)
-            if (existing != null) {
-                val mergedAccredited = maxOf(existing.accreditedSeconds, vw.accreditedSeconds)
-                val mergedQuizPassed = existing.quizPassed || vw.quizPassed
-                val mergedBestScore = maxOf(existing.bestQuizScore, vw.bestQuizScore)
-                val localFirst = existing.firstPassedAtEpochMillis
-                val remoteFirst = vw.firstPassedAtEpochMillis
-                val firstPassed = when {
-                    localFirst != null && remoteFirst != null -> minOf(localFirst, remoteFirst)
-                    else -> localFirst ?: remoteFirst
-                }
-                val lastWatched = maxOf(existing.lastWatchedAtEpochMillis, vw.lastWatchedAtEpochMillis)
-
-                videoWatchLedgerDao.insertOrUpdate(
-                    existing.copy(
-                        accreditedSeconds = mergedAccredited,
-                        quizPassed = mergedQuizPassed,
-                        bestQuizScore = mergedBestScore,
-                        firstPassedAtEpochMillis = firstPassed,
-                        lastWatchedAtEpochMillis = lastWatched
-                    )
-                )
-            } else {
-                videoWatchLedgerDao.insertOrUpdate(vw.toEntity())
-            }
+            // Never trust the server's id: a foreign id plus REPLACE deletes the local row.
+            videoWatchLedgerDao.insertIgnoring(
+                vw.toEntity().copy(id = canonicalVideoLedgerId(vw.childId, vw.mediaId))
+            )
+            // Single-statement merge: watch time/score take the max, the pass flag is OR'd,
+            // and the earliest first-pass timestamp wins. A concurrent local claim is safe
+            // because this never reads-then-writes the row.
+            videoWatchLedgerDao.mergeRemoteValues(
+                childId = vw.childId,
+                mediaId = vw.mediaId,
+                accreditedSeconds = vw.accreditedSeconds,
+                quizPassed = vw.quizPassed,
+                bestQuizScore = vw.bestQuizScore,
+                firstPassedAt = vw.firstPassedAtEpochMillis,
+                lastWatchedAt = vw.lastWatchedAtEpochMillis,
+            )
             count++
         }
 
