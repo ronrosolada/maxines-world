@@ -45,5 +45,6 @@ dependencies {
     testImplementation(libs.junit)
     testImplementation(libs.mockk)
     testImplementation(libs.coroutines.test)
+    testImplementation(libs.workmanager.testing)
     androidTestImplementation(libs.test.runner)
 }

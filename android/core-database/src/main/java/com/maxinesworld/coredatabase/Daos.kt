@@ -403,6 +403,36 @@ interface VideoWatchLedgerDao {
     suspend fun getPassedMediaIds(childId: String): List<String>
 
     /**
+     * Monotonic merge of a pulled record into the row identified by (childId, mediaId).
+     * One SQL statement, so there is no read-modify-write window in which a local
+     * first-pass claim could be overwritten: watch time and scores take the max,
+     * [quizPassed] is OR'd, and the first-pass timestamp keeps the earliest value.
+     */
+    @Query("""
+        UPDATE video_watch_ledger
+        SET accreditedSeconds = MAX(accreditedSeconds, :accreditedSeconds),
+            quizPassed = CASE WHEN quizPassed = 1 OR :quizPassed = 1 THEN 1 ELSE 0 END,
+            bestQuizScore = MAX(bestQuizScore, :bestQuizScore),
+            firstPassedAtEpochMillis = CASE
+                WHEN firstPassedAtEpochMillis IS NULL THEN :firstPassedAt
+                WHEN :firstPassedAt IS NULL THEN firstPassedAtEpochMillis
+                ELSE MIN(firstPassedAtEpochMillis, :firstPassedAt)
+            END,
+            lastWatchedAtEpochMillis = MAX(lastWatchedAtEpochMillis, :lastWatchedAt)
+        WHERE childId = :childId
+          AND mediaId = :mediaId
+    """)
+    suspend fun mergeRemoteValues(
+        childId: String,
+        mediaId: String,
+        accreditedSeconds: Int,
+        quizPassed: Boolean,
+        bestQuizScore: Float,
+        firstPassedAt: Long?,
+        lastWatchedAt: Long,
+    ): Int
+
+    /**
      * Atomically claims the first passing assessment for a video.
      * Returns 1 only for the first successful claim; replay/concurrent claims return 0.
      */
