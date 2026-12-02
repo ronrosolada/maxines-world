@@ -272,6 +272,11 @@ jobs:
           api-level: ${{ matrix.api-level }}
           target: google_apis
           arch: x86_64
+          # Maxine's World is a tablet app (the reference device is a Xiaomi
+          # Pad). Without an explicit profile the runner creates a 320x480-ish
+          # AVD, which is smaller than anything the product ships on and makes
+          # the Playroom home assertions viewport-dependent.
+          profile: pixel_tablet
           cores: 2
           ram-size: 2048M
           heap-size: 512M
