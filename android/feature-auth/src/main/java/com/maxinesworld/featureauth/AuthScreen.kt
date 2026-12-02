@@ -96,7 +96,7 @@ internal fun PinSetupScreen(state: AuthUiState, viewModel: ParentAuthViewModel) 
         onUpdateName = viewModel::onUpdateName,
         onPinDigit = viewModel::onPinDigit,
         onPinDelete = viewModel::onPinDelete,
-        onSetupPin = viewModel::onSetupPin,
+        onRestartSetup = viewModel::onRestartSetup,
         onPinPadInteraction = {
             keyboardController?.hide()
             focusManager.clearFocus(force = true)
@@ -111,7 +111,7 @@ internal fun PinSetupContent(
     onUpdateName: (String) -> Unit,
     onPinDigit: (String) -> Unit,
     onPinDelete: () -> Unit,
-    onSetupPin: () -> Unit,
+    onRestartSetup: () -> Unit,
     onPinPadInteraction: () -> Unit,
 ) {
     val focusManager = LocalFocusManager.current
@@ -160,30 +160,39 @@ internal fun PinSetupContent(
             )
             Spacer(Modifier.height(32.dp))
 
-            OutlinedTextField(
-                value = state.displayName,
-                onValueChange = onUpdateName,
-                label = { Text("Parent or guardian name (optional)") },
-                leadingIcon = { Icon(Icons.Default.Person, "Name") },
-                modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(16.dp),
-                singleLine = true,
-                keyboardOptions = KeyboardOptions(
-                    keyboardType = KeyboardType.Text,
-                    imeAction = ImeAction.Done,
-                ),
-                keyboardActions = KeyboardActions(onDone = {
-                    keyboardController?.hide()
-                    focusManager.clearFocus(force = true)
-                }),
-            )
-            Spacer(Modifier.height(16.dp))
+            if (!state.setupConfirming) {
+                OutlinedTextField(
+                    value = state.displayName,
+                    onValueChange = onUpdateName,
+                    label = { Text("Parent or guardian name (optional)") },
+                    leadingIcon = { Icon(Icons.Default.Person, "Name") },
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(16.dp),
+                    singleLine = true,
+                    keyboardOptions = KeyboardOptions(
+                        keyboardType = KeyboardType.Text,
+                        imeAction = ImeAction.Done,
+                    ),
+                    keyboardActions = KeyboardActions(onDone = {
+                        keyboardController?.hide()
+                        focusManager.clearFocus(force = true)
+                    }),
+                )
+                Spacer(Modifier.height(16.dp))
+            }
 
-            Text("Choose a 6-digit PIN", fontWeight = FontWeight.Medium)
-            Spacer(Modifier.height(12.dp))
-            PinDots(length = state.pinInput.length)
             Text(
-                "${state.pinInput.length} of 6 digits",
+                if (state.setupConfirming) "Re-enter your PIN" else "Choose a 6-digit PIN",
+                fontWeight = FontWeight.Medium,
+            )
+            Spacer(Modifier.height(12.dp))
+            PinDots(
+                length = if (state.setupConfirming) state.pinConfirmInput.length
+                else state.pinInput.length
+            )
+            Text(
+                if (state.setupConfirming) "${state.pinConfirmInput.length} of 6 digits re-entered"
+                else "${state.pinInput.length} of 6 digits",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
@@ -196,12 +205,20 @@ internal fun PinSetupContent(
 
             // Delete/backspace — a mis-tapped digit must be correctable without
             // restarting the app (adversarial UX review #31).
-            TextButton(
-                onClick = onPinDelete,
-                enabled = state.pinInput.isNotEmpty(),
-                modifier = Modifier.bringIntoViewRequester(deleteRequester),
-            ) {
-                Text("Delete")
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                TextButton(
+                    onClick = onPinDelete,
+                    enabled = if (state.setupConfirming) state.pinConfirmInput.isNotEmpty()
+                    else state.pinInput.isNotEmpty(),
+                    modifier = Modifier.bringIntoViewRequester(deleteRequester),
+                ) {
+                    Text("Delete")
+                }
+                if (state.setupConfirming) {
+                    TextButton(onClick = onRestartSetup) {
+                        Text("Start over")
+                    }
+                }
             }
         }
 
@@ -216,15 +233,14 @@ internal fun PinSetupContent(
                 Spacer(Modifier.height(8.dp))
             }
 
-            Button(
-                onClick = onSetupPin,
-                enabled = state.pinInput.length == 6,
-                modifier = Modifier.fillMaxWidth().height(56.dp),
-                shape = RoundedCornerShape(16.dp),
-                colors = ButtonDefaults.buttonColors(containerColor = Teal40),
-            ) {
-                Text("Set PIN", fontSize = 18.sp)
-            }
+            // No recovery challenge and no default PIN: the PIN is created here, by the
+            // caregiver, and cannot be bypassed from inside the app.
+            Text(
+                "If you forget this PIN, the only reset is clearing this app's data in Android settings.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                textAlign = TextAlign.Center,
+            )
         }
     }
 }
@@ -232,7 +248,6 @@ internal fun PinSetupContent(
 @Composable
 private fun PinLoginScreen(state: AuthUiState, viewModel: ParentAuthViewModel) {
     val locked = state.lockRemainingSeconds > 0
-    var showResetDialog by remember { mutableStateOf(false) }
 
     Column(
         modifier = Modifier
@@ -323,97 +338,17 @@ private fun PinLoginScreen(state: AuthUiState, viewModel: ParentAuthViewModel) {
 
         Spacer(Modifier.height(16.dp))
 
-        TextButton(
-            onClick = { showResetDialog = true },
-            modifier = Modifier.semantics { contentDescription = "Forgot PIN or restore default" }
-        ) {
-            Text("Forgot PIN? Restore default", color = Teal40, fontWeight = FontWeight.Medium)
-        }
+        // No recovery challenge and no default PIN: nothing in the app can hand the parent
+        // area back to someone who does not know this PIN.
+        Text(
+            "Forgotten PIN? Clearing this app's data in Android settings is the only reset.",
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            textAlign = TextAlign.Center,
+        )
 
         Spacer(Modifier.height(16.dp))
     }
-
-    if (showResetDialog) {
-        ParentResetPinDialog(
-            onDismiss = { showResetDialog = false },
-            onConfirmReset = {
-                showResetDialog = false
-                viewModel.onResetPin()
-            }
-        )
-    }
-}
-
-@Composable
-private fun ParentResetPinDialog(
-    onDismiss: () -> Unit,
-    onConfirmReset: () -> Unit,
-) {
-    val challenge = remember { generateParentChallenge() }
-    var answerInput by remember { mutableStateOf("") }
-    var errorText by remember { mutableStateOf<String?>(null) }
-
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = {
-            Text("Restore Default Parent PIN", fontWeight = FontWeight.Bold)
-        },
-        text = {
-            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                Text(
-                    "To restore the default parent PIN without losing Maxine's learning progress and stickers, please answer the parent verification question:",
-                    style = MaterialTheme.typography.bodyMedium
-                )
-                Surface(
-                    shape = RoundedCornerShape(8.dp),
-                    color = Teal90.copy(alpha = 0.5f),
-                    modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp)
-                ) {
-                    Text(
-                        challenge.questionPromptEn,
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.Bold,
-                        color = Teal40,
-                        modifier = Modifier.padding(12.dp),
-                        textAlign = TextAlign.Center
-                    )
-                }
-                OutlinedTextField(
-                    value = answerInput,
-                    onValueChange = {
-                        answerInput = it
-                        errorText = null
-                    },
-                    label = { Text("Answer") },
-                    singleLine = true,
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                    modifier = Modifier.fillMaxWidth()
-                )
-                if (errorText != null) {
-                    Text(errorText!!, color = ErrorRed, style = MaterialTheme.typography.bodySmall)
-                }
-            }
-        },
-        confirmButton = {
-            Button(
-                onClick = {
-                    if (challenge.verify(answerInput)) {
-                        onConfirmReset()
-                    } else {
-                        errorText = "Incorrect answer. Please try again."
-                    }
-                },
-                colors = ButtonDefaults.buttonColors(containerColor = Teal40)
-            ) {
-                Text("Verify & Restore PIN")
-            }
-        },
-        dismissButton = {
-            TextButton(onClick = onDismiss) {
-                Text("Cancel")
-            }
-        }
-    )
 }
 
 @Composable

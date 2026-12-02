@@ -24,6 +24,7 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.maxinesworld.coredatabase.*
+import com.maxinesworld.featureauth.ParentSession
 import com.maxinesworld.corecontent.ModuleCatalog
 import com.maxinesworld.coremodel.CollectibleBadge
 import com.maxinesworld.coremodel.currentLearningStreak
@@ -152,6 +153,7 @@ class ParentDashboardViewModel @Inject constructor(
     private val videoWatchLedgerDao: VideoWatchLedgerDao,
     private val videoPrefetchManager: VideoPrefetchManager,
     private val appUpdateManager: AppUpdateManager,
+    private val parentSession: ParentSession,
 ) : ViewModel() {
 
     /**
@@ -262,6 +264,7 @@ class ParentDashboardViewModel @Inject constructor(
     }
 
     fun onUpdateProficiency(proficiency: String) {
+        if (!parentSession.isAuthorized()) return
         if (proficiency !in setOf("BEGINNER", "INTERMEDIATE", "ADVANCED")) return
         val childId = observedChildId ?: return
         viewModelScope.launch {
@@ -338,6 +341,7 @@ class ParentDashboardViewModel @Inject constructor(
     }
 
     fun awardSticker(childId: String, badge: CollectibleBadge) {
+        if (!parentSession.isAuthorized()) return
         viewModelScope.launch {
             val actualChildId = childId.ifBlank { DEFAULT_CHILD_ID }
             collectedBadgeDao.insert(
@@ -355,6 +359,7 @@ class ParentDashboardViewModel @Inject constructor(
     }
 
     fun revokeSticker(childId: String, badgeId: String) {
+        if (!parentSession.isAuthorized()) return
         viewModelScope.launch {
             val actualChildId = childId.ifBlank { DEFAULT_CHILD_ID }
             // Actually delete the row — previously this only re-read the earned set,
@@ -365,6 +370,7 @@ class ParentDashboardViewModel @Inject constructor(
     }
 
     fun setGodModeEnabled(childId: String, enabled: Boolean) {
+        if (!parentSession.isAuthorized()) return
         viewModelScope.launch {
             godModeManager.setEnabled(childId, enabled)
             extras.update { it.copy(godModeEnabled = enabled) }
@@ -372,6 +378,7 @@ class ParentDashboardViewModel @Inject constructor(
     }
 
     fun clearMediaCache() {
+        if (!parentSession.isAuthorized()) return
         videoPrefetchManager.clearStorage()
         val storageMb = calculateStorageUsedMb()
         extras.update { it.copy(storageUsedMb = storageMb, prefetchStatusMessage = "Storage cleared") }
@@ -379,6 +386,7 @@ class ParentDashboardViewModel @Inject constructor(
 
     fun prefetchMedia(count: Int = 3) {
         if (extras.value.isPreloadingMedia) return
+        if (!parentSession.isAuthorized()) return
         viewModelScope.launch {
             extras.update { it.copy(isPreloadingMedia = true, prefetchStatusMessage = "Prefetching next $count video lessons...") }
             val countPrefetched = videoPrefetchManager.prefetchNextVideos(count)
@@ -409,6 +417,10 @@ class ParentDashboardViewModel @Inject constructor(
      */
     fun downloadAndInstallUpdate() {
         if (extras.value.isUpdatingApp) return
+        if (!parentSession.isAuthorized()) {
+            extras.update { it.copy(updateStatusMessage = "Unlock the parent area again to update.") }
+            return
+        }
         extras.update {
             it.copy(
                 isUpdatingApp = true,

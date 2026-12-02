@@ -10,6 +10,8 @@ import androidx.compose.material3.Surface
 import androidx.compose.ui.Modifier
 import androidx.lifecycle.lifecycleScope
 import com.maxinesworld.app.di.MediaLibraryEntryPoint
+import com.maxinesworld.app.di.StartupCheckEntryPoint
+import com.maxinesworld.featureauth.ParentSession
 import dagger.hilt.android.EntryPointAccessors
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -21,6 +23,14 @@ import dagger.hilt.android.AndroidEntryPoint
 
 @AndroidEntryPoint
 class MainActivity : ComponentActivity() {
+
+    // Resolved through an entry point instead of field injection: Hilt's member-injection
+    // validation cannot read Kotlin 2.1 metadata with this Dagger version.
+    private val parentSession: ParentSession
+        get() = EntryPointAccessors
+            .fromApplication(applicationContext, StartupCheckEntryPoint::class.java)
+            .parentSession()
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         // Warm the singleton catalog while the child is on onboarding/home. A
@@ -46,5 +56,11 @@ class MainActivity : ComponentActivity() {
                 }
             }
         }
+    }
+
+    override fun onStop() {
+        // Leaving the app ends any caregiver session; a resumed process must unlock again.
+        parentSession.revoke()
+        super.onStop()
     }
 }

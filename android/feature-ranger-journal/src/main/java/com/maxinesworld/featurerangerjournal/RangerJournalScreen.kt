@@ -1,7 +1,9 @@
 package com.maxinesworld.featurerangerjournal
 
 import android.content.Intent
+import android.widget.Toast
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -26,8 +28,10 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.CameraAlt
+import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.MenuBook
+import androidx.compose.material.icons.filled.RadioButtonUnchecked
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.filled.StarBorder
@@ -35,6 +39,7 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.Checkbox
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.Surface
@@ -43,6 +48,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -86,14 +92,28 @@ fun RangerJournalScreen(
     onBack: () -> Unit,
     onTakePhoto: () -> Unit,
     modifier: Modifier = Modifier,
+    /** True only while a caregiver session is live; with it false no export surface exists. */
+    exportAvailable: Boolean = false,
+    /** Re-checked at dispatch so an expired session cannot open the share chooser. */
+    isExportAuthorized: () -> Boolean = { false },
     viewModel: RangerJournalViewModel = rangerJournalViewModel(childId),
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     val context = LocalContext.current
     var deleteCandidate by remember { mutableStateOf<JournalEntry?>(null) }
+    var selecting by remember { mutableStateOf(false) }
+    val selected = remember { mutableStateMapOf<String, Boolean>() }
+    var includeCaptions by remember { mutableStateOf(false) }
 
     // Re-sync when the screen re-enters composition (e.g. returning from the camera).
     LaunchedEffect(Unit) { viewModel.refresh() }
+    // A session can expire mid-selection; drop the export UI with it.
+    LaunchedEffect(exportAvailable) {
+        if (!exportAvailable) {
+            selecting = false
+            selected.clear()
+        }
+    }
 
     val sceneNames = JournalScenes.all.associate { scene -> scene.id to sceneDisplayName(scene.id) }
     val totalLabel = stringResource(R.string.ranger_export_section_total)
@@ -103,10 +123,36 @@ fun RangerJournalScreen(
     val shareTitle = stringResource(R.string.ranger_share_intent_title)
     val backLabel = stringResource(R.string.ranger_back)
     val takePhotoLabel = stringResource(R.string.ranger_take_photo)
-    val shareLabel = stringResource(R.string.ranger_share)
     val markFavoriteLabel = stringResource(R.string.ranger_mark_favorite)
     val unmarkFavoriteLabel = stringResource(R.string.ranger_unmark_favorite)
     val removePhotoLabel = stringResource(R.string.ranger_remove_photo)
+
+    fun dispatchExport() {
+        val entries = state.entries.filter { selected[it.id] == true }
+        if (entries.isEmpty()) return
+        if (!isExportAuthorized()) {
+            Toast.makeText(context, R.string.ranger_export_locked, Toast.LENGTH_SHORT).show()
+            selecting = false
+            selected.clear()
+            return
+        }
+        val markdown = RangerJournalExporter.exportMarkdown(
+            entries = entries,
+            sceneName = { sceneNames[it] ?: it },
+            totalLabel = totalLabel,
+            takenLabel = takenLabel,
+            noteLabel = noteLabel,
+            favoriteLabel = favoriteLabel,
+            includeCaptions = includeCaptions,
+        )
+        val send = Intent(Intent.ACTION_SEND).apply {
+            type = "text/markdown"
+            putExtra(Intent.EXTRA_TEXT, markdown)
+        }
+        runCatching { context.startActivity(Intent.createChooser(send, shareTitle)) }
+        selecting = false
+        selected.clear()
+    }
 
     Box(modifier.fillMaxSize().background(Brush.verticalGradient(listOf(Color(0xFFBFE8F5), JournalCream)))) {
         Column(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing)) {
@@ -114,25 +160,27 @@ fun RangerJournalScreen(
                 photoCount = state.entries.size,
                 onBack = onBack,
                 onTakePhoto = onTakePhoto,
-                onShare = {
-                    val markdown = RangerJournalExporter.exportMarkdown(
-                        entries = state.entries,
-                        sceneName = { sceneNames[it] ?: it },
-                        totalLabel = totalLabel,
-                        takenLabel = takenLabel,
-                        noteLabel = noteLabel,
-                        favoriteLabel = favoriteLabel,
-                    )
-                    val send = Intent(Intent.ACTION_SEND).apply {
-                        type = "text/markdown"
-                        putExtra(Intent.EXTRA_TEXT, markdown)
-                    }
-                    runCatching { context.startActivity(Intent.createChooser(send, shareTitle)) }
+                onStartExport = if (exportAvailable) {
+                    { selecting = true }
+                } else {
+                    null
                 },
                 backLabel = backLabel,
                 takePhotoLabel = takePhotoLabel,
-                shareLabel = shareLabel,
+                shareLabel = stringResource(R.string.ranger_share),
             )
+            if (selecting) {
+                ExportSelectionBar(
+                    selectedCount = selected.count { it.value },
+                    includeCaptions = includeCaptions,
+                    onToggleCaptions = { includeCaptions = !includeCaptions },
+                    onCancel = {
+                        selecting = false
+                        selected.clear()
+                    },
+                    onShare = { dispatchExport() },
+                )
+            }
             when {
                 state.loading && state.entries.isEmpty() -> JournalEmptyLoading()
                 state.entries.isEmpty() -> JournalEmptyState(onTakePhoto)
@@ -150,6 +198,9 @@ fun RangerJournalScreen(
                             markFavoriteLabel = markFavoriteLabel,
                             unmarkFavoriteLabel = unmarkFavoriteLabel,
                             removePhotoLabel = removePhotoLabel,
+                            selecting = selecting,
+                            selected = selected[entry.id] == true,
+                            onToggleSelected = { selected[entry.id] = selected[entry.id] != true },
                             onToggleFavorite = { viewModel.toggleFavorite(entry.id) },
                             onDelete = { deleteCandidate = entry },
                         )
@@ -182,7 +233,7 @@ private fun JournalHeader(
     photoCount: Int,
     onBack: () -> Unit,
     onTakePhoto: () -> Unit,
-    onShare: () -> Unit,
+    onStartExport: (() -> Unit)?,
     backLabel: String,
     takePhotoLabel: String,
     shareLabel: String,
@@ -223,11 +274,62 @@ private fun JournalHeader(
                 Icon(Icons.Filled.CameraAlt, takePhotoLabel, tint = JournalWhite)
             }
         }
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-            TextButton(onClick = onShare) {
-                Icon(Icons.Filled.Share, shareLabel, tint = JournalTeal, modifier = Modifier.size(20.dp))
-                Spacer(Modifier.width(6.dp))
-                Text(shareLabel, color = JournalTeal, fontWeight = FontWeight.Bold)
+        if (onStartExport != null) {
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+                TextButton(onClick = onStartExport) {
+                    Icon(Icons.Filled.Share, shareLabel, tint = JournalTeal, modifier = Modifier.size(20.dp))
+                    Spacer(Modifier.width(6.dp))
+                    Text(shareLabel, color = JournalTeal, fontWeight = FontWeight.Bold)
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ExportSelectionBar(
+    selectedCount: Int,
+    includeCaptions: Boolean,
+    onToggleCaptions: () -> Unit,
+    onCancel: () -> Unit,
+    onShare: () -> Unit,
+) {
+    Surface(
+        modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp),
+        shape = RoundedCornerShape(16.dp),
+        color = JournalWhite,
+        tonalElevation = 2.dp,
+    ) {
+        Column(Modifier.padding(horizontal = 12.dp, vertical = 8.dp)) {
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    if (selectedCount == 0) stringResource(R.string.ranger_export_select_prompt)
+                    else stringResource(R.string.ranger_export_selected_count, selectedCount),
+                    color = JournalInk,
+                    fontWeight = FontWeight.Bold,
+                    modifier = Modifier.weight(1f),
+                )
+                TextButton(onClick = onShare, enabled = selectedCount > 0) {
+                    Text(
+                        stringResource(R.string.ranger_export_share_action),
+                        color = if (selectedCount > 0) JournalTeal else JournalInk.copy(alpha = 0.4f),
+                        fontWeight = FontWeight.Bold,
+                    )
+                }
+                TextButton(onClick = onCancel) {
+                    Text(stringResource(R.string.ranger_export_cancel_action), color = JournalInk.copy(alpha = 0.7f))
+                }
+            }
+            Row(
+                Modifier.fillMaxWidth().clickable(onClick = onToggleCaptions),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Checkbox(checked = includeCaptions, onCheckedChange = { onToggleCaptions() })
+                Text(
+                    stringResource(R.string.ranger_export_include_notes),
+                    color = JournalInk.copy(alpha = 0.8f),
+                    fontSize = 14.sp,
+                )
             }
         }
     }
@@ -242,6 +344,9 @@ private fun PolaroidJournalCard(
     removePhotoLabel: String,
     onToggleFavorite: () -> Unit,
     onDelete: () -> Unit,
+    selecting: Boolean = false,
+    selected: Boolean = false,
+    onToggleSelected: () -> Unit = {},
 ) {
     val scene = JournalScenes.byId(entry.sceneId) ?: JournalScenes.tarsier
     val date = remember(entry.takenAtEpochMillis) {
@@ -250,8 +355,15 @@ private fun PolaroidJournalCard(
     Card(
         modifier = Modifier
             .fillMaxWidth()
+            .then(
+                if (selecting) Modifier.clickable(onClick = onToggleSelected) else Modifier
+            )
             .semantics(mergeDescendants = true) {
-                contentDescription = "Polaroid photo of $sceneName, $date${entry.caption.takeIf { it.isNotBlank() }?.let { ". $it" } ?: ""}"
+                contentDescription = if (selecting) {
+                    (if (selected) "Selected" else "Not selected") + ", photo of $sceneName, $date"
+                } else {
+                    "Polaroid photo of $sceneName, $date${entry.caption.takeIf { it.isNotBlank() }?.let { ". $it" } ?: ""}"
+                }
                 role = Role.Image
             },
         shape = RoundedCornerShape(18.dp),
@@ -272,6 +384,22 @@ private fun PolaroidJournalCard(
                         Icon(Icons.Filled.Star, stringResource(R.string.ranger_favorite), tint = JournalWhite, modifier = Modifier.padding(8.dp).size(18.dp))
                     }
                 }
+                if (selecting) {
+                    Surface(
+                        modifier = Modifier
+                            .align(Alignment.TopEnd)
+                            .padding(10.dp),
+                        shape = CircleShape,
+                        color = if (selected) JournalTeal else JournalWhite.copy(alpha = 0.92f),
+                    ) {
+                        Icon(
+                            if (selected) Icons.Filled.CheckCircle else Icons.Filled.RadioButtonUnchecked,
+                            contentDescription = null,
+                            tint = if (selected) JournalWhite else JournalTeal,
+                            modifier = Modifier.padding(6.dp).size(26.dp),
+                        )
+                    }
+                }
             }
             Column(Modifier.padding(12.dp)) {
                 Text(sceneName, color = JournalInk, fontWeight = FontWeight.ExtraBold, fontSize = 17.sp)
@@ -282,7 +410,7 @@ private fun PolaroidJournalCard(
                 }
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
                     IconButton(
-                        onClick = onToggleFavorite,
+                        onClick = { if (!selecting) onToggleFavorite() },
                         modifier = Modifier
                             .size(48.dp)
                             .semantics {
@@ -296,7 +424,7 @@ private fun PolaroidJournalCard(
                         )
                     }
                     IconButton(
-                        onClick = onDelete,
+                        onClick = { if (!selecting) onDelete() },
                         modifier = Modifier
                             .size(48.dp)
                             .semantics { contentDescription = removePhotoLabel },
