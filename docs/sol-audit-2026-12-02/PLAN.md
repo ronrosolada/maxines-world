@@ -250,7 +250,7 @@ Goal: Confirm saves before leaving screens, make playback and recovery predictab
 ## Revision log
 
 **Revision 2 — 2026-12-02 (pre-implementation review).** Five tasks revised after checking their assumptions against the tree:
-- `P1-T1`: the ledger's primary key is `"{childId}_{mediaId}"` and there is **no unique index on (childId, mediaId)**, while pulled rows carry the server's id — so the merge now keys on `(childId, mediaId)`, inserts canonically, and updates in place instead of `INSERT OR REPLACE`.
+- `P1-T1`: the ledger has a **unique index on (childId, mediaId)** and a primary key of `"{childId}_{mediaId}"`, but pulled rows carry the server's id; with `INSERT OR REPLACE` a conflicting unique index makes SQLite **delete the local row** and insert the server's, which is how a claimed pass disappears. The merge now keys on `(childId, mediaId)`, inserts canonically, and updates in place.
 - `P1-T2`: measured fact — `ProgressSyncWorker.schedulePeriodicSync` has **no caller in this tree**, so nothing can have queued work from this revision; startup cancellation stays as defence for shipped builds, and the worker guard is the primary control.
 - `P3-T1`/`P3-T2`: GitHub-hosted Actions are unavailable on this account (`ubuntu-latest` never runs); the gate moves to the workstation runner (`self-hosted, fleet-local` / `scripts/check-local.sh`), and verification metadata is generated once, reviewed, and committed.
 - `P5-T1`: `ActivityResult` already carries `attempts` and the renderer already reports it; the defect is `Scorer.computeAccuracy` ignoring it, so no contract change is needed.
