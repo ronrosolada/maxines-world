@@ -8,9 +8,14 @@ import javax.inject.Singleton
 @Singleton
 class Scorer @Inject constructor() {
 
+    /**
+     * An item counts as correct only when it was answered correctly on the
+     * first attempt. Retried items stay in the denominator but never earn
+     * credit, so the score measures knowledge rather than persistence.
+     */
     fun computeAccuracy(results: List<ActivityResult>): Double {
         if (results.isEmpty()) return 0.0
-        return results.count { it.correct }.toDouble() / results.size
+        return results.count { it.correct && it.attempts == 1 }.toDouble() / results.size
     }
 
     fun hasPassed(results: List<ActivityResult>, threshold: Double): Boolean {
