@@ -66,4 +66,40 @@ class PinHasherTest {
             PinHasher.legacyHash(pin, PinHasher.createSalt()),
         )
     }
+
+    // M-AUTH4: the stored work factor is authoritative.
+
+    @Test
+    fun `verify honours the iteration count carried by the hash`() {
+        val salt = PinHasher.createSalt()
+        val stored = PinHasher.hash("246810", salt, iterations = 2_000)
+
+        assertTrue(stored.startsWith("v2\$2000\$"))
+        assertTrue(PinHasher.verify("246810", stored, salt))
+        assertFalse(PinHasher.verify("246811", stored, salt))
+    }
+
+    @Test
+    fun `verify rejects out-of-range or malformed work factors`() {
+        val salt = PinHasher.createSalt()
+        val digest = "a".repeat(64)
+
+        assertFalse(PinHasher.verify("246810", "v2\$0\$$digest", salt))
+        assertFalse(PinHasher.verify("246810", "v2\$99999999\$$digest", salt))
+        assertFalse(PinHasher.verify("246810", "v2\$abc\$$digest", salt))
+        assertFalse(PinHasher.verify("246810", "v2\$120000\$deadbeef", salt))
+        assertFalse(PinHasher.verify("246810", "v2\$120000\$${"g".repeat(64)}", salt))
+        assertFalse(PinHasher.verify("246810", "v2\$120000", salt))
+    }
+
+    @Test
+    fun `hash refuses an out-of-range work factor`() {
+        val salt = PinHasher.createSalt()
+        try {
+            PinHasher.hash("246810", salt, iterations = 10)
+            throw AssertionError("expected IllegalArgumentException")
+        } catch (expected: IllegalArgumentException) {
+            // expected
+        }
+    }
 }
