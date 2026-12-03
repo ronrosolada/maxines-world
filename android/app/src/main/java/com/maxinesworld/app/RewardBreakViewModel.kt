@@ -147,6 +147,11 @@ class RewardBreakViewModel @Inject constructor(
         return remaining
     }
 
+    private companion object {
+        /** Games finish their round after the timer ends (H1). */
+        const val RESULT_GRACE_MILLIS = 2 * 60 * 1000L
+    }
+
     suspend fun saveResult(result: MiniGameResult): Boolean {
         if (godModeManager.isEnabledNow(result.childId)) return true
         // Playground day-pass: allow results for the whole local day without
@@ -157,15 +162,25 @@ class RewardBreakViewModel @Inject constructor(
         }
         val entitlement = rewardBreakDao.getById(result.rewardBreakId)
         val now = System.currentTimeMillis()
+        if (entitlement == null || entitlement.childId != result.childId) return false
+        // H1: the guard consumes the break the moment the 5-minute timer hits
+        // zero, but every game finishes its current round 1.2-1.6 s later. A
+        // result that ends inside the grace window is legitimate; anything later
+        // is still rejected.
+        val sessionStart = entitlement.startedAtEpochMillis
+        val endedInGrace = sessionStart != null &&
+            entitlement.state != RewardBreakPolicy.CREATED &&
+            result.startedAtEpochMillis >= sessionStart &&
+            result.endedAtEpochMillis >= result.startedAtEpochMillis &&
+            result.endedAtEpochMillis <= now &&
+            result.endedAtEpochMillis <= sessionStart + entitlement.durationMillis + RESULT_GRACE_MILLIS
         if (
-            entitlement == null ||
-            entitlement.childId != result.childId ||
             !RewardBreakPolicy.isValidResultWindow(
                 entitlement = entitlement,
                 resultStartedAtEpochMillis = result.startedAtEpochMillis,
                 resultEndedAtEpochMillis = result.endedAtEpochMillis,
                 nowEpochMillis = now,
-            )
+            ) && !endedInGrace
         ) {
             return false
         }

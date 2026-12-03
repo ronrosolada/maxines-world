@@ -14,6 +14,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
@@ -112,6 +113,61 @@ class RewardBreakViewModelTest {
         val state = awaitUnavailable()
         assertEquals("This reward break is not available.", state.message)
     }
+
+    @Test
+    fun resultEndingJustAfterTheTimerStillSavesTheCollectible() = runBlocking {
+        val start = System.currentTimeMillis() - 400_000
+        seedConsumedBreak(start)
+
+        val saved = viewModel.saveResult(
+            result(start + 1_000, start + 301_500),
+        )
+
+        assertTrue(saved)
+        assertEquals(
+            "cat-cafe-apron-teal",
+            database.inventoryDao().getAllByChild("child-1").single().itemId,
+        )
+    }
+
+    @Test
+    fun resultEndingBeyondTheGraceWindowIsRejected() = runBlocking {
+        val start = System.currentTimeMillis() - 1_000_000
+        seedConsumedBreak(start)
+
+        val saved = viewModel.saveResult(
+            result(start + 1_000, start + 300_000 + 2 * 60 * 1000L + 1),
+        )
+
+        assertFalse(saved)
+    }
+
+    private suspend fun seedConsumedBreak(startedAt: Long) {
+        database.rewardBreakDao().insertIgnoring(
+            RewardBreakPolicy.newEntitlement(
+                id = "reward-break:child-1:2026-12-03",
+                childId = "child-1",
+                dailyQuestCompletionId = "child-1:2026-12-03",
+                nowEpochMillis = startedAt,
+            ).copy(
+                state = RewardBreakPolicy.CONSUMED,
+                startedAtEpochMillis = startedAt,
+                remainingMillis = 0,
+            )
+        )
+    }
+
+    private fun result(startedAt: Long, endedAt: Long) = MiniGameResult(
+        rewardBreakId = "reward-break:child-1:2026-12-03",
+        gameId = "cat-cafe",
+        childId = "child-1",
+        startedAtEpochMillis = startedAt,
+        endedAtEpochMillis = endedAt,
+        roundsCompleted = 1,
+        correctOrders = 1,
+        pawTokensEarned = 0,
+        collectibleId = "cat-cafe-apron-teal",
+    )
 
     private fun writerBreakId(): String =
         "reward-break:child-1:${LocalDate.now(ZoneId.systemDefault())}"
