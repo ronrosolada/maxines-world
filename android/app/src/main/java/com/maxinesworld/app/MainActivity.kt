@@ -60,7 +60,12 @@ class MainActivity : ComponentActivity() {
 
     override fun onStop() {
         // Leaving the app ends any caregiver session; a resumed process must unlock again.
-        parentSession.revoke()
+        // A configuration change is not leaving: the activity is recreated against the same
+        // singleton, which would come back already revoked and bounce the caregiver to the PIN
+        // screen mid-task (M-AUTH3).
+        if (!isChangingConfigurations) {
+            parentSession.revoke()
+        }
         super.onStop()
     }
 }
