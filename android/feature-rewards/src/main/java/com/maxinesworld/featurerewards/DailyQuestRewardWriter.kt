@@ -26,6 +26,21 @@ data class DailyQuestRewardResult(
     val rewardBreakId: String? = null,
 )
 
+/** Kept local: feature-rewards must not depend on feature-child-home. */
+private const val HOME_PHRASE_PREFIX = "home-phrase:"
+
+/**
+ * A quest id counts as completed only when it has evidence: a passed video, a
+ * passed Arena pack, or a BEGINNER home-phrase practice row (C3).
+ */
+internal fun countedQuestCompletionIds(
+    completed: Collection<String>,
+    passedMediaIds: Set<String>,
+    passedArenaQuestIds: Set<String>,
+): Set<String> = completed
+    .filter { it in passedMediaIds || it in passedArenaQuestIds || it.startsWith(HOME_PHRASE_PREFIX) }
+    .toSet()
+
 /**
  * Single writer for Daily Quest rewards.
  *
@@ -85,10 +100,11 @@ class DailyQuestRewardWriter @Inject constructor(
             )
         }
 
-        val completed = dailyQuestCompletionDao
-            .getCompletedQuestIds(childId, dayKey)
-            .filter { it in passedMediaIds || it in passedArenaQuestIds }
-            .toSet()
+        val completed = countedQuestCompletionIds(
+            completed = dailyQuestCompletionDao.getCompletedQuestIds(childId, dayKey),
+            passedMediaIds = passedMediaIds,
+            passedArenaQuestIds = passedArenaQuestIds,
+        )
         if (!assigned.all(completed::contains)) return DailyQuestRewardResult()
 
         val now = System.currentTimeMillis()
