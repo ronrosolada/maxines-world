@@ -40,11 +40,27 @@ object MaxinesMigrations {
         override fun migrate(db: SupportSQLiteDatabase) {
             fixCollectedBadgesIndices(db)
             createV6Tables(db)
+            normalizeLedgerIndices(db)
+            createV4Tables(db)
+        }
+    }
+
+    /**
+     * Legacy installs that stopped at v5 before the 4→7 lineage existed. Without this path
+     * Room finds no route from 5 to the current version and the app cannot open its database.
+     */
+    val MIGRATION_5_7 = object : Migration(5, 7) {
+        override fun migrate(db: SupportSQLiteDatabase) {
+            fixCollectedBadgesIndices(db)
+            createV6Tables(db)
+            normalizeLedgerIndices(db)
+            createV4Tables(db)
         }
     }
 
     val MIGRATION_6_7 = object : Migration(6, 7) {
         override fun migrate(db: SupportSQLiteDatabase) {
+            normalizeLedgerIndices(db)
             createV4Tables(db)
         }
     }
@@ -130,6 +146,7 @@ object MaxinesMigrations {
         MIGRATION_2_3,
         MIGRATION_3_7,
         MIGRATION_4_7,
+        MIGRATION_5_7,
         MIGRATION_6_7,
         MIGRATION_7_8,
         MIGRATION_8_9,
@@ -159,6 +176,34 @@ object MaxinesMigrations {
         db.execSQL("CREATE UNIQUE INDEX IF NOT EXISTS `index_daily_quest_completions_childId_dayKey_questId` ON `daily_quest_completions` (`childId`, `dayKey`, `questId`)")
         db.execSQL("CREATE TABLE IF NOT EXISTS `playground_unlock_receipts` (`id` TEXT NOT NULL, `childId` TEXT NOT NULL, `dayKey` TEXT NOT NULL, `sourceQuestSetHash` TEXT NOT NULL, `unlockedAtEpochMillis` INTEGER NOT NULL, PRIMARY KEY(`id`))")
         db.execSQL("CREATE UNIQUE INDEX IF NOT EXISTS `index_playground_unlock_receipts_childId_dayKey` ON `playground_unlock_receipts` (`childId`, `dayKey`)")
+    }
+
+    /**
+     * Repairs the ledger indices written by the pre-4→7 lineage, which created
+     * `idx_reward_source` / `idx_inventory_owner` and never created the reward_ledger childId
+     * index. Room compares index definitions when it opens a database, so those installs fail
+     * validation and crash on launch. Every name the schema has ever carried is dropped first —
+     * a wrong definition hiding under a canonical name must be replaced, not skipped — then the
+     * canonical three are created.
+     */
+    private fun normalizeLedgerIndices(db: SupportSQLiteDatabase) {
+        for (name in listOf(
+            "idx_reward_source",
+            "idx_inventory_owner",
+            "index_reward_ledger_childId",
+            "index_reward_ledger_sourceKey",
+            "index_inventory_childId_itemId",
+        )) {
+            db.execSQL("DROP INDEX IF EXISTS `$name`")
+        }
+        // Defensive only: the legacy schemas enforced these keys, so duplicates should not be
+        // reachable. If a hand-edited database does carry one, keep the first row rather than
+        // failing the migration at CREATE UNIQUE INDEX and bricking the upgrade.
+        db.execSQL("DELETE FROM `reward_ledger` WHERE `rowid` NOT IN (SELECT MIN(`rowid`) FROM `reward_ledger` GROUP BY `sourceKey`)")
+        db.execSQL("DELETE FROM `inventory` WHERE `rowid` NOT IN (SELECT MIN(`rowid`) FROM `inventory` GROUP BY `childId`, `itemId`)")
+        db.execSQL("CREATE INDEX IF NOT EXISTS `index_reward_ledger_childId` ON `reward_ledger` (`childId`)")
+        db.execSQL("CREATE UNIQUE INDEX IF NOT EXISTS `index_reward_ledger_sourceKey` ON `reward_ledger` (`sourceKey`)")
+        db.execSQL("CREATE UNIQUE INDEX IF NOT EXISTS `index_inventory_childId_itemId` ON `inventory` (`childId`, `itemId`)")
     }
 
     private fun createV4Tables(db: SupportSQLiteDatabase) {
