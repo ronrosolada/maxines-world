@@ -47,6 +47,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -213,6 +214,7 @@ fun PolaroidCameraScreen(
             },
             confirmButton = {
                 Button(
+                    modifier = Modifier.testTag("journal-save"),
                     enabled = !saving,
                     onClick = {
                         saving = true
@@ -294,7 +296,8 @@ private fun ShutterButton(onClick: () -> Unit, label: String) {
             .clip(CircleShape)
             .background(CameraWhite.copy(alpha = 0.25f))
             .clickable(role = Role.Button, onClickLabel = label, onClick = onClick)
-            .semantics { contentDescription = label },
+            .semantics { contentDescription = label }
+            .testTag("journal-shutter"),
         contentAlignment = Alignment.Center,
     ) {
         Box(
