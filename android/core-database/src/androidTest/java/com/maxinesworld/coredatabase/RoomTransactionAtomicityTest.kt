@@ -128,6 +128,40 @@ class RoomTransactionAtomicityTest {
         }
     }
 
+    @Test
+    fun videoPassRewardFailureRollsTheLedgerClaimBack() = runBlocking {
+        val runner = RoomTransactionRunner(db)
+        db.videoWatchLedgerDao().insertIgnoring(
+            VideoWatchLedgerEntity(
+                id = "child-1_media-1",
+                childId = "child-1",
+                mediaId = "media-1",
+                subjectId = "science",
+                accreditedSeconds = 1800,
+                quizPassed = false,
+                bestQuizScore = 0f,
+                firstPassedAtEpochMillis = null,
+                lastWatchedAtEpochMillis = 1L,
+            )
+        )
+
+        try {
+            runner.run {
+                val claimed = db.videoWatchLedgerDao()
+                    .claimFirstPassingAssessment("child-1", "media-1", 1.0f, 2L)
+                assertEquals("claim must win before the failure", 1, claimed)
+                // Stands in for the STAR insert failing inside the same transaction.
+                throw InjectedFailure()
+            }
+        } catch (_: InjectedFailure) {
+            // Expected.
+        }
+
+        val entry = db.videoWatchLedgerDao().getEntry("child-1", "media-1")
+        assertFalse("claim leaked without its reward", entry?.quizPassed ?: false)
+        assertEquals("reward must not exist", 0, db.rewardDao().getTotalByType("child-1", "STAR") ?: 0)
+    }
+
     private fun failAt(actual: CompletionStage, target: CompletionStage) {
         if (actual == target) throw InjectedFailure()
     }

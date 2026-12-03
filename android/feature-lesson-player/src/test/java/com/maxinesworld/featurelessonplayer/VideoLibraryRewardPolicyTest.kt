@@ -9,7 +9,9 @@ import com.maxinesworld.coremodel.MediaAssessmentOption
 import com.maxinesworld.coremodel.MediaCatalog
 import com.maxinesworld.coredatabase.CollectedBadgeDao
 import com.maxinesworld.coredatabase.CollectedBadgeEntity
+import com.maxinesworld.coredatabase.MaxinesDatabase
 import com.maxinesworld.coredatabase.RewardDao
+import com.maxinesworld.coredatabase.RoomTransactionRunner
 import com.maxinesworld.coredatabase.VideoWatchLedgerDao
 import com.maxinesworld.coredatabase.VideoWatchLedgerEntity
 import com.maxinesworld.corenetwork.MediaLibrary
@@ -40,6 +42,9 @@ class VideoLibraryRewardPolicyTest {
     private val rewardDao = mockk<RewardDao>(relaxed = true)
     private val collectedBadgeDao = mockk<CollectedBadgeDao>(relaxed = true)
     private val badgeLoader = mockk<BadgeLoader>()
+    private val transactionRunner = object : RoomTransactionRunner(mockk<MaxinesDatabase>()) {
+        override suspend fun <T> run(block: suspend () -> T): T = block()
+    }
 
     private val testAsset = MediaAsset(
         mediaId = "test-video-1",
@@ -85,7 +90,7 @@ class VideoLibraryRewardPolicyTest {
         coEvery { mediaLibrary.getCatalog() } returns MediaCatalog(catalogVersion = 1, generatedAt = "2026-08-23", media = listOf(testAsset))
         every { mediaLibrary.getCachedCatalog() } returns MediaCatalog(catalogVersion = 1, generatedAt = "2026-08-23", media = listOf(testAsset))
         coEvery { collectedBadgeDao.insert(any()) } returns Unit
-        coEvery { rewardDao.insertIgnoring(any()) } returns 1L
+        coEvery { rewardDao.insert(any()) } returns Unit
         coEvery { videoWatchLedgerDao.insertOrUpdate(any()) } returns Unit
         every { mediaLibrary.localFile(any()) } returns java.io.File("/tmp/test.mp4")
         every { videoWatchLedgerDao.observePassedMediaIds(any()) } returns flowOf(emptyList())
@@ -106,6 +111,7 @@ class VideoLibraryRewardPolicyTest {
             rewardDao = rewardDao,
             collectedBadgeDao = collectedBadgeDao,
             badgeLoader = badgeLoader,
+            transactionRunner = transactionRunner,
         )
     }
 
