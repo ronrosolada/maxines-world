@@ -28,6 +28,8 @@ import com.maxinesworld.coredatabase.GodModeManager
 import com.maxinesworld.coredatabase.ParentAccountDao
 import com.maxinesworld.featureauth.ParentAuthManager
 import com.maxinesworld.featureauth.ParentAuthScreen
+import com.maxinesworld.featureauth.ParentSession
+import kotlinx.coroutines.delay
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.maxinesworld.featurechildhome.PlayroomHomeScreen
@@ -57,6 +59,24 @@ import com.maxinesworld.featurerangerjournal.PolaroidCameraScreen
 import com.maxinesworld.featurerangerjournal.RangerJournalScreen
 import dagger.hilt.android.EntryPointAccessors
 import kotlinx.coroutines.launch
+
+
+/**
+ * Live view of the caregiver session. It sleeps until the stored expiry and then flips, so a
+ * screen already composed cannot keep rendering past the session (M-AUTH2). The state is keyed
+ * on the expiry, so a renewed session re-arms the timer.
+ */
+@Composable
+private fun rememberSessionAuthorized(session: ParentSession): Boolean {
+    val expiresAt by session.expiresAtEpochMillis.collectAsStateWithLifecycle()
+    var authorized by remember(expiresAt) { mutableStateOf(session.isAuthorized()) }
+    LaunchedEffect(expiresAt) {
+        val remaining = expiresAt - System.currentTimeMillis()
+        if (remaining > 0) delay(remaining)
+        authorized = session.isAuthorized()
+    }
+    return authorized
+}
 
 object Routes {
     const val PARENT_AUTH = "parent_auth"
@@ -269,14 +289,13 @@ fun MaxinesNavGraph(navController: NavHostController) {
         ) { backStackEntry ->
             val childId = backStackEntry.arguments?.getString("childId") ?: return@composable
             val parentSession = entryPoint.parentSession()
-            val sessionExpiresAt by parentSession.expiresAtEpochMillis.collectAsStateWithLifecycle()
             RangerJournalScreen(
                 childId = childId,
                 onBack = { navController.popBackStack() },
                 onTakePhoto = { navController.navigate(Routes.rangerCamera(childId)) },
                 // Export exists only while a caregiver session is live, and the screen
                 // re-checks at dispatch so an expiry cannot open the share chooser.
-                exportAvailable = sessionExpiresAt > System.currentTimeMillis(),
+                exportAvailable = rememberSessionAuthorized(parentSession),
                 isExportAuthorized = { parentSession.isAuthorized() },
             )
         }
@@ -395,8 +414,7 @@ fun MaxinesNavGraph(navController: NavHostController) {
         ) { backStackEntry ->
             val childId = backStackEntry.arguments?.getString("childId") ?: return@composable
             val parentSession = entryPoint.parentSession()
-            val sessionExpiresAt by parentSession.expiresAtEpochMillis.collectAsStateWithLifecycle()
-            val authorized = sessionExpiresAt > System.currentTimeMillis()
+            val authorized = rememberSessionAuthorized(parentSession)
 
             // The dashboard is a parent surface: without a live session it must not render,
             // even if a stale back-stack entry points here.

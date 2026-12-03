@@ -516,4 +516,107 @@ class MigrationTest {
         child.close()
         dbV12.close()
     }
+
+    // ─────────────────────────────────────────────
+    // M-DB1: the pre-4→7 lineages must reach v13
+    // ─────────────────────────────────────────────
+
+    private fun assertRowCount(db: androidx.sqlite.db.SupportSQLiteDatabase, table: String, expected: Int) {
+        db.query("SELECT COUNT(*) FROM `$table`").use { cursor ->
+            cursor.moveToFirst()
+            assertEquals("row count for $table", expected, cursor.getInt(0))
+        }
+    }
+
+    private fun seedLegacyChild(db: androidx.sqlite.db.SupportSQLiteDatabase) {
+        db.execSQL(
+            "INSERT INTO child_profiles (id, parentId, name, avatarId, grade, curriculum, createdAt) " +
+                "VALUES ('legacy_child', 'parent_1', 'Maxine', 'cat_orange_default', 3, 'ph-matatag', 1700000000000)"
+        )
+    }
+
+    private fun seedLegacyRows(db: androidx.sqlite.db.SupportSQLiteDatabase) {
+        seedLegacyChild(db)
+        db.execSQL(
+            "INSERT INTO reward_ledger (id, childId, amount, sourceKey, occurredAtEpochMillis) " +
+                "VALUES ('ledger_1', 'legacy_child', 5, 'source-1', 1700000000000)"
+        )
+        db.execSQL(
+            "INSERT INTO inventory (id, childId, itemId, acquiredAtEpochMillis) " +
+                "VALUES ('inv_1', 'legacy_child', 'cat-cafe-apron-teal', 1700000000000)"
+        )
+    }
+
+    /** Legacy v4 predates the content-pack tables; the upgrade must create them and keep data. */
+    @Test
+    @Throws(IOException::class)
+    fun legacyV4WithoutContentTablesReachesV13() {
+        helper.createDatabase(TEST_DB, 4).apply {
+            execSQL("DROP TABLE IF EXISTS `content_packages`")
+            execSQL("DROP TABLE IF EXISTS `active_content_package`")
+            execSQL("DROP TABLE IF EXISTS `content_sync_runs`")
+            // v4 predates the ledger: only the child row exists to preserve.
+            seedLegacyChild(this)
+            close()
+        }
+
+        val db = helper.runMigrationsAndValidate(TEST_DB, 13, true, *MaxinesMigrations.ALL_MIGRATIONS)
+        assertRowCount(db, "child_profiles", 1)
+        assertRowCount(db, "content_packages", 0)
+        db.close()
+    }
+
+    /** A legacy install parked at v5 has no 5→7 path without MIGRATION_5_7. */
+    @Test
+    @Throws(IOException::class)
+    fun legacyV5LineageReachesV13() {
+        helper.createDatabase(TEST_DB, 6).apply {
+            execSQL("DROP TABLE IF EXISTS `daily_quest_sets`")
+            execSQL("DROP TABLE IF EXISTS `daily_quest_completions`")
+            execSQL("DROP TABLE IF EXISTS `playground_unlock_receipts`")
+            execSQL("DROP INDEX IF EXISTS `index_reward_ledger_childId`")
+            execSQL("DROP INDEX IF EXISTS `index_reward_ledger_sourceKey`")
+            execSQL("CREATE UNIQUE INDEX `idx_reward_source` ON `reward_ledger` (`sourceKey`)")
+            execSQL("DROP INDEX IF EXISTS `index_inventory_childId_itemId`")
+            execSQL("CREATE UNIQUE INDEX `idx_inventory_owner` ON `inventory` (`childId`, `itemId`)")
+            seedLegacyRows(this)
+            execSQL("PRAGMA user_version = 5")
+            close()
+        }
+
+        val db = helper.runMigrationsAndValidate(TEST_DB, 13, true, *MaxinesMigrations.ALL_MIGRATIONS)
+        assertRowCount(db, "child_profiles", 1)
+        assertRowCount(db, "reward_ledger", 1)
+        assertRowCount(db, "inventory", 1)
+        db.close()
+    }
+
+    /** Legacy v6 carried the ledger indices under the old names and lacked the childId index. */
+    @Test
+    @Throws(IOException::class)
+    fun legacyV6LineageNormalisesIndicesAndReachesV13() {
+        helper.createDatabase(TEST_DB, 6).apply {
+            execSQL("DROP INDEX IF EXISTS `index_reward_ledger_childId`")
+            execSQL("DROP INDEX IF EXISTS `index_reward_ledger_sourceKey`")
+            execSQL("CREATE UNIQUE INDEX `idx_reward_source` ON `reward_ledger` (`sourceKey`)")
+            execSQL("DROP INDEX IF EXISTS `index_inventory_childId_itemId`")
+            execSQL("CREATE UNIQUE INDEX `idx_inventory_owner` ON `inventory` (`childId`, `itemId`)")
+            seedLegacyRows(this)
+            close()
+        }
+
+        val db = helper.runMigrationsAndValidate(TEST_DB, 13, true, *MaxinesMigrations.ALL_MIGRATIONS)
+        assertRowCount(db, "reward_ledger", 1)
+        assertRowCount(db, "inventory", 1)
+        // The legacy names are gone and the canonical childId index exists again.
+        val indices = db.query(
+            "SELECT name FROM sqlite_master WHERE type = 'index' AND tbl_name IN ('reward_ledger','inventory')"
+        ).use { c ->
+            buildSet { while (c.moveToNext()) add(c.getString(0)) }
+        }
+        assertFalse("legacy inventory index removed", "idx_inventory_owner" in indices)
+        assertFalse("legacy ledger index removed", "idx_reward_source" in indices)
+        assertTrue("ledger childId index restored", "index_reward_ledger_childId" in indices)
+        db.close()
+    }
 }
