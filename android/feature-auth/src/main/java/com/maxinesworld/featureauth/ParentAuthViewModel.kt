@@ -47,6 +47,16 @@ enum class AuthScreen {
     LOADING, PIN_SETUP, PIN_LOGIN, CHILD_SELECT, CREATE_PROFILE
 }
 
+/**
+ * Landing screen for a resolved account. A shipped default PIN or no credential at all wins:
+ * the caregiver must choose one before any parent surface opens (M-AUTH1).
+ */
+internal fun initialScreen(requiresSetup: Boolean, hasChildren: Boolean): AuthScreen = when {
+    requiresSetup -> AuthScreen.PIN_SETUP
+    !hasChildren -> AuthScreen.CREATE_PROFILE
+    else -> AuthScreen.PIN_LOGIN
+}
+
 @HiltViewModel
 class ParentAuthViewModel @Inject constructor(
     private val authManager: ParentAuthManager,
@@ -88,22 +98,20 @@ class ParentAuthViewModel @Inject constructor(
                 startLockCountdown(lockedUntil)
             }
 
+            _state.update {
+                it.copy(
+                    isLoading = false,
+                    hasPin = !requiresSetup,
+                    displayName = parentName,
+                    childProfiles = children,
+                    currentScreen = initialScreen(requiresSetup, children.isNotEmpty()),
+                )
+            }
+            // Later display-name changes must not re-decide the screen or overwrite children:
+            // onCreateChild appends to childProfiles, and a stale snapshot here would send the
+            // caregiver back to PIN_LOGIN (M-AUTH1).
             authManager.displayName.collect { name ->
-                _state.update {
-                    it.copy(
-                        isLoading = false,
-                        hasPin = !requiresSetup,
-                        displayName = name ?: parentName,
-                        childProfiles = children,
-                        currentScreen = when {
-                            // A shipped default PIN or no credential at all: the caregiver must
-                            // choose one before any parent surface opens.
-                            requiresSetup -> AuthScreen.PIN_SETUP
-                            children.isEmpty() -> AuthScreen.CREATE_PROFILE
-                            else -> AuthScreen.PIN_LOGIN
-                        }
-                    )
-                }
+                _state.update { it.copy(displayName = name ?: parentName) }
             }
         }
     }
