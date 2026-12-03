@@ -165,7 +165,11 @@ fun MaxinesNavGraph(navController: NavHostController) {
             ParentAuthScreen(
                 onChildSelected = { childId ->
                     navController.navigate(Routes.childHome(childId)) {
-                        popUpTo(Routes.PARENT_AUTH) { inclusive = true }
+                        // Clear the whole stack, not PARENT_AUTH: when the caregiver arrived
+                        // here while still authorized (expired session -> CHILD_SELECT), no
+                        // PARENT_AUTH entry exists, the pop is ignored, and a second CHILD_HOME
+                        // is pushed — back then walks child screen -> child screen (M-NAV2).
+                        popUpTo(navController.graph.id) { inclusive = true }
                     }
                 }
             )
