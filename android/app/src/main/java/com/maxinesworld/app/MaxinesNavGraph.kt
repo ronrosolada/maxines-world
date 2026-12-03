@@ -174,12 +174,14 @@ fun MaxinesNavGraph(navController: NavHostController) {
                                 quest.targets.firstOrNull { it.mediaId == nextTargetId }
                             }
                             if (target != null) {
-                                if (target.type == com.maxinesworld.featurechildhome.QuestTargetType.ARENA) {
-                                    navController.navigate(
-                                        Routes.assessmentArena(childId, target.subjectId, target.arenaPackId),
-                                    )
-                                } else {
-                                    navController.navigate(Routes.videoLibrary(childId, target.subjectId))
+                                when (target.type) {
+                                    com.maxinesworld.featurechildhome.QuestTargetType.ARENA ->
+                                        navController.navigate(
+                                            Routes.assessmentArena(childId, target.subjectId, target.arenaPackId),
+                                        )
+                                    com.maxinesworld.featurechildhome.QuestTargetType.HOME_PRACTICE ->
+                                        homeViewModel.onHomePhrasePracticed(target.mediaId)
+                                    else -> navController.navigate(Routes.videoLibrary(childId, target.subjectId))
                                 }
                             }
                         }
@@ -200,19 +202,23 @@ fun MaxinesNavGraph(navController: NavHostController) {
                             )
                         }
                         QuestAction.OpenPlayground -> {
+                            val godMode = (homeState as? PlayroomHomeUiState.Content)
+                                ?.quest?.godModeEnabled == true
                             navController.navigate(
-                                MiniGameRoutes.hub(childId, GodModeManager.GOD_MODE_REWARD_BREAK_ID)
+                                MiniGameRoutes.hub(childId, playgroundRewardBreakId(childId, godMode)),
                             )
                         }
                     }
                 },
                 onQuestTargetClick = { target ->
-                    if (target.type == com.maxinesworld.featurechildhome.QuestTargetType.ARENA) {
-                        navController.navigate(
-                            Routes.assessmentArena(childId, target.subjectId, target.arenaPackId),
-                        )
-                    } else {
-                        navController.navigate(Routes.videoLibrary(childId, target.subjectId))
+                    when (target.type) {
+                        com.maxinesworld.featurechildhome.QuestTargetType.ARENA ->
+                            navController.navigate(
+                                Routes.assessmentArena(childId, target.subjectId, target.arenaPackId),
+                            )
+                        com.maxinesworld.featurechildhome.QuestTargetType.HOME_PRACTICE ->
+                            homeViewModel.onHomePhrasePracticed(target.mediaId)
+                        else -> navController.navigate(Routes.videoLibrary(childId, target.subjectId))
                     }
                 },
                 onHomeClick = { /* Home is the current destination — no push */ },

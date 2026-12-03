@@ -3,6 +3,7 @@ package com.maxinesworld.corenetwork
 import android.content.Context
 import android.content.pm.PackageInfo
 import android.content.pm.PackageManager
+import android.content.pm.Signature
 import io.mockk.every
 import io.mockk.mockk
 import java.io.File
@@ -59,12 +60,30 @@ class AppUpdateManagerTest {
             marker.mkdirs().let { marker }
         }
 
-    private fun installPackageManager(installedVersionCode: Int, candidateVersionCode: Int?) {
+    /** PackageInfo carrying the identity fields the signer check reads. */
+    private fun packageInfo(versionCode: Int, pkg: String = TEST_PACKAGE, sig: ByteArray = TEST_SIGNATURE): PackageInfo =
+        PackageInfo().apply {
+            this.versionCode = versionCode
+            this.packageName = pkg
+            this.signatures = arrayOf(
+                mockk<Signature>().apply { every { toByteArray() } returns sig },
+            )
+        }
+
+    private fun installPackageManager(
+        installedVersionCode: Int,
+        candidateVersionCode: Int?,
+        candidatePackage: String = TEST_PACKAGE,
+        candidateSignature: ByteArray = TEST_SIGNATURE,
+    ) {
         every { context.packageManager } returns packageManager
+        every { context.packageName } returns TEST_PACKAGE
         every {
             packageManager.getPackageInfo(any<String>(), any<Int>())
-        } returns PackageInfo().apply { versionCode = installedVersionCode }
-        val candidate = candidateVersionCode?.let { PackageInfo().apply { versionCode = it } }
+        } returns packageInfo(installedVersionCode)
+        val candidate = candidateVersionCode?.let {
+            packageInfo(it, pkg = candidatePackage, sig = candidateSignature)
+        }
         every { packageManager.getPackageArchiveInfo(any<String>(), any<Int>()) } returns candidate
     }
 
@@ -119,7 +138,7 @@ class AppUpdateManagerTest {
 
         assertTrue(result is AppUpdateResult.Rejected)
         assertTrue((result as AppUpdateResult.Rejected).reason.contains("SHA-256 mismatch"))
-        assertFalse(File(cacheDir, "maxines_world_update.apk").exists())
+        assertFalse(File(File(cacheDir, "updates"), "maxines_world_update.apk").exists())
     }
 
     @Test
@@ -131,7 +150,7 @@ class AppUpdateManagerTest {
 
         assertTrue(result is AppUpdateResult.Rejected)
         assertTrue((result as AppUpdateResult.Rejected).reason.contains("no checksum"))
-        assertFalse(File(cacheDir, "maxines_world_update.apk").exists())
+        assertFalse(File(File(cacheDir, "updates"), "maxines_world_update.apk").exists())
     }
 
     @Test
@@ -176,10 +195,56 @@ class AppUpdateManagerTest {
         val result = manager().downloadVerifiedApk(listOf(deadEndpoint))
 
         assertTrue(result is AppUpdateResult.Failed)
-        assertFalse(File(cacheDir, "maxines_world_update.apk").exists())
+        assertFalse(File(File(cacheDir, "updates"), "maxines_world_update.apk").exists())
+    }
+
+    @Test
+    fun `candidate for another package is rejected before the installer`() = runTest {
+        serveApk { MockResponse().setBody("$expectedSha256  app-release.apk\n") }
+        installPackageManager(
+            installedVersionCode = 100,
+            candidateVersionCode = 101,
+            candidatePackage = "com.evil.clone",
+        )
+
+        val result = manager().downloadVerifiedApk(listOf(apkUrl()))
+
+        assertTrue(result is AppUpdateResult.Rejected)
+        assertTrue((result as AppUpdateResult.Rejected).reason.contains("com.evil.clone"))
+        assertFalse(File(File(cacheDir, "updates"), "maxines_world_update.apk").exists())
+    }
+
+    @Test
+    fun `candidate signed with another key is rejected before the installer`() = runTest {
+        serveApk { MockResponse().setBody("$expectedSha256  app-release.apk\n") }
+        installPackageManager(
+            installedVersionCode = 100,
+            candidateVersionCode = 101,
+            candidateSignature = byteArrayOf(0x09, 0x08, 0x07),
+        )
+
+        val result = manager().downloadVerifiedApk(listOf(apkUrl()))
+
+        assertTrue(result is AppUpdateResult.Rejected)
+        assertTrue((result as AppUpdateResult.Rejected).reason.contains("signing key"))
+    }
+
+    @Test
+    fun `isTrustedCandidate requires the same package and a matching non-empty signer set`() {
+        val a = setOf("aa", "bb")
+        val b = setOf("bb", "aa")
+
+        assertTrue(isTrustedCandidate(TEST_PACKAGE, a, TEST_PACKAGE, b))
+        assertFalse(isTrustedCandidate("com.evil.clone", a, TEST_PACKAGE, a))
+        assertFalse(isTrustedCandidate(TEST_PACKAGE, a, TEST_PACKAGE, setOf("cc")))
+        assertFalse(isTrustedCandidate(TEST_PACKAGE, emptySet(), TEST_PACKAGE, emptySet()))
+        assertFalse(isTrustedCandidate(TEST_PACKAGE, a, TEST_PACKAGE, emptySet()))
+        assertFalse(isTrustedCandidate(null, a, TEST_PACKAGE, a))
     }
 
     companion object {
         private const val APK_PATH = "/app-release.apk"
+        private const val TEST_PACKAGE = "com.maxinesworld.app"
+        private val TEST_SIGNATURE = byteArrayOf(0x01, 0x02, 0x03, 0x04)
     }
 }

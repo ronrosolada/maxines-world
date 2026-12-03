@@ -21,8 +21,12 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
@@ -79,20 +83,36 @@ fun RewardBreakRouteGuard(
         viewModel.load(childId, rewardBreakId, requireActive = true)
     }
 
-    when (val current = state) {
-        RewardBreakUiState.Loading -> RewardBreakLoading()
-        is RewardBreakUiState.Unavailable -> RewardBreakUnavailable(
-            message = current.message,
-            onReturnToVillage = onReturnToVillage,
-        )
-        is RewardBreakUiState.Ready -> {
-            if (current.started) content(current.remainingMillis)
-            else RewardBreakUnavailable(
-                message = "Open the reward break from the Playroom first.",
-                remainingMillis = current.remainingMillis,
-                durationMillis = current.durationMillis,
+    // H1: once a game has started it must stay composed when the break expires,
+    // so the current round can finish and report its collectible.
+    var contentStarted by remember(childId, rewardBreakId) { mutableStateOf(false) }
+    var lastRemaining by remember(childId, rewardBreakId) { mutableLongStateOf(0L) }
+    val ready = state as? RewardBreakUiState.Ready
+    SideEffect {
+        if (ready?.started == true) {
+            contentStarted = true
+            lastRemaining = ready.remainingMillis
+        }
+    }
+
+    if (ready?.started == true || contentStarted) {
+        content(if (ready?.started == true) ready.remainingMillis else lastRemaining.coerceAtLeast(1L))
+    } else {
+        when (val current = state) {
+            RewardBreakUiState.Loading -> RewardBreakLoading()
+            is RewardBreakUiState.Unavailable -> RewardBreakUnavailable(
+                message = current.message,
                 onReturnToVillage = onReturnToVillage,
             )
+            is RewardBreakUiState.Ready -> {
+                if (current.started) content(current.remainingMillis)
+                else RewardBreakUnavailable(
+                    message = "Open the reward break from the Playroom first.",
+                    remainingMillis = current.remainingMillis,
+                    durationMillis = current.durationMillis,
+                    onReturnToVillage = onReturnToVillage,
+                )
+            }
         }
     }
 }

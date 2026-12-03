@@ -2,7 +2,10 @@ package com.maxinesworld.corenetwork
 
 import android.content.Context
 import android.content.Intent
+import android.content.pm.PackageInfo
+import android.content.pm.PackageManager
 import android.net.Uri
+import android.os.Build
 import android.os.Handler
 import android.os.Looper
 import android.widget.Toast
@@ -17,6 +20,21 @@ import java.security.MessageDigest
 import javax.inject.Inject
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+
+/**
+ * True only when the candidate is the same package as the installed app and its
+ * signer set matches exactly. Empty signer sets are never trusted (S1).
+ */
+internal fun isTrustedCandidate(
+    candidatePackage: String?,
+    candidateDigests: Set<String>,
+    installedPackage: String?,
+    installedDigests: Set<String>,
+): Boolean = candidatePackage != null &&
+    candidatePackage == installedPackage &&
+    candidateDigests.isNotEmpty() &&
+    installedDigests.isNotEmpty() &&
+    candidateDigests == installedDigests
 
 /**
  * Result of a self-update attempt.
@@ -126,10 +144,8 @@ class AppUpdateManager @Inject constructor(
         val installedCode = runCatching {
             context.packageManager.getPackageInfo(context.packageName, 0).versionCode
         }.getOrNull() ?: 0
-        @Suppress("DEPRECATION")
-        val candidate = runCatching {
-            context.packageManager.getPackageArchiveInfo(apkFile.absolutePath, 0)
-        }.getOrNull()
+        val candidate = runCatching { readArchiveInfo(apkFile.absolutePath) }.getOrNull()
+        val installed = runCatching { readInstalledInfo() }.getOrNull()
 
         val candidateCode = candidate?.versionCode ?: Int.MIN_VALUE
         return@withContext when {
@@ -137,6 +153,25 @@ class AppUpdateManager @Inject constructor(
                 apkFile.delete()
                 AppUpdateResult.Rejected(
                     "Update rejected: APK could not be read (invalid or corrupt package)."
+                )
+            }
+            // The sidecar only proves transport integrity against the same LAN
+            // host, so the package identity and signing key are pinned too.
+            candidate.packageName != context.packageName -> {
+                apkFile.delete()
+                AppUpdateResult.Rejected(
+                    "Update rejected: APK is for ${candidate.packageName}, not ${context.packageName}."
+                )
+            }
+            installed == null || !isTrustedCandidate(
+                candidatePackage = candidate.packageName,
+                candidateDigests = signerDigests(candidate),
+                installedPackage = context.packageName,
+                installedDigests = signerDigests(installed),
+            ) -> {
+                apkFile.delete()
+                AppUpdateResult.Rejected(
+                    "Update rejected: APK is not signed with this app's signing key."
                 )
             }
             candidateCode <= installedCode -> {
@@ -183,7 +218,7 @@ class AppUpdateManager @Inject constructor(
                 throw IllegalStateException("HTTP ${conn.responseCode} from $endpoint")
             }
             val contentLength = conn.contentLength.toLong()
-            val cacheDir = context.externalCacheDir ?: context.cacheDir
+            val cacheDir = File(context.cacheDir, "updates").apply { mkdirs() }
             val apkFile = File(cacheDir, UPDATE_APK_FILENAME)
             if (apkFile.exists()) apkFile.delete()
 
@@ -230,6 +265,35 @@ class AppUpdateManager @Inject constructor(
             }
         }
     }.getOrNull()
+
+    @Suppress("DEPRECATION")
+    private fun readArchiveInfo(path: String): PackageInfo? =
+        if (Build.VERSION.SDK_INT >= 28) {
+            context.packageManager.getPackageArchiveInfo(path, PackageManager.GET_SIGNING_CERTIFICATES)
+        } else {
+            context.packageManager.getPackageArchiveInfo(path, PackageManager.GET_SIGNATURES)
+        }
+
+    @Suppress("DEPRECATION")
+    private fun readInstalledInfo(): PackageInfo =
+        if (Build.VERSION.SDK_INT >= 28) {
+            context.packageManager.getPackageInfo(context.packageName, PackageManager.GET_SIGNING_CERTIFICATES)
+        } else {
+            context.packageManager.getPackageInfo(context.packageName, PackageManager.GET_SIGNATURES)
+        }
+
+    @Suppress("DEPRECATION")
+    private fun signerDigests(info: PackageInfo): Set<String> {
+        val signatures = if (Build.VERSION.SDK_INT >= 28) {
+            info.signingInfo?.apkContentsSigners
+        } else {
+            info.signatures
+        }
+        return signatures.orEmpty().map { signature ->
+            MessageDigest.getInstance("SHA-256").digest(signature.toByteArray())
+                .joinToString("") { "%02x".format(it) }
+        }.toSet()
+    }
 
     private fun postToMain(block: () -> Unit) {
         if (Looper.myLooper() == Looper.getMainLooper()) block() else Handler(Looper.getMainLooper()).post(block)

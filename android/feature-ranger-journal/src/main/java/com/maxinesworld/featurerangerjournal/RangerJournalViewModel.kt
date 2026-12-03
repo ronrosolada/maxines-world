@@ -40,22 +40,29 @@ class RangerJournalViewModel(
     }
 
     fun addEntry(sceneId: String, caption: String) {
-        viewModelScope.launch {
-            val entry = JournalEntry(
-                id = idFactory(),
-                childId = childId,
-                sceneId = sceneId,
-                takenAtEpochMillis = clock(),
-                caption = caption.trim(),
+        viewModelScope.launch { saveEntry(sceneId, caption) }
+    }
+
+    /**
+     * Suspending save so the camera can await the store's confirmation before
+     * leaving; a navigation-triggered scope cancellation then cannot drop the
+     * write silently (M-J1).
+     */
+    suspend fun saveEntry(sceneId: String, caption: String) {
+        val entry = JournalEntry(
+            id = idFactory(),
+            childId = childId,
+            sceneId = sceneId,
+            takenAtEpochMillis = clock(),
+            caption = caption.trim(),
+        )
+        store.add(entry)
+        _state.update {
+            it.copy(
+                entries = (listOf(entry) + it.entries.filter { e -> e.id != entry.id })
+                    .sortedByDescending { e -> e.takenAtEpochMillis },
+                lastSavedId = entry.id,
             )
-            store.add(entry)
-            _state.update {
-                it.copy(
-                    entries = (listOf(entry) + it.entries.filter { e -> e.id != entry.id })
-                        .sortedByDescending { e -> e.takenAtEpochMillis },
-                    lastSavedId = entry.id,
-                )
-            }
         }
     }
 

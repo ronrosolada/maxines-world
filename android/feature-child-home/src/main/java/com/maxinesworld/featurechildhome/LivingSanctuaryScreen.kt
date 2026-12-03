@@ -128,16 +128,22 @@ private fun atmosphereColor(period: SanctuaryTimePeriod) = when (period) {
     }
 }
 
+/**
+ * Badge ids map 1:1 onto bundled art: `badge_bird_eagle` -> `animal_bird_eagle`
+ * (H3). Resolution is by name because the drawables live in another module.
+ */
+@android.annotation.SuppressLint("DiscouragedApi")
+internal fun residentDrawable(context: android.content.Context, badgeId: String): Int {
+    val name = "animal_" + badgeId.removePrefix("badge_")
+    val id = context.resources.getIdentifier(name, "drawable", context.packageName)
+    return if (id != 0) id else R.drawable.animal_philippine_crocodile
+}
+
 @Composable private fun ResidentAnimal(r: SanctuaryResident, reduced: Boolean, awake: Boolean, happy: Boolean, modifier: Modifier) {
     val transition = rememberInfiniteTransition(label = "animalIdle")
     val motion by transition.animateFloat(0f, if (reduced || !awake) 0f else if (happy) 9f else 4f, infiniteRepeatable(tween(if (happy) 260 else 1400), RepeatMode.Reverse), label = "idle")
-    val drawable = when (r.species.badgeId) {
-        "badge_philippine_eagle" -> R.drawable.animal_philippine_eagle; "badge_philippine_tarsier" -> R.drawable.animal_philippine_tarsier
-        "badge_tamaraw" -> R.drawable.animal_tamaraw; "badge_sinarapan" -> R.drawable.animal_fish_sinarapan
-        "badge_peacock_pheasant" -> R.drawable.animal_palawan_peacock_pheasant; "badge_cebu_flowerpecker" -> R.drawable.animal_cebu_flowerpecker
-        "badge_spotted_deer" -> R.drawable.animal_spotted_deer; "badge_pangolin" -> R.drawable.animal_pangolin
-        "badge_flying_fox" -> R.drawable.animal_flying_fox; else -> R.drawable.animal_philippine_crocodile
-    }
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val drawable = remember(r.species.badgeId) { residentDrawable(context, r.species.badgeId) }
     Box(modifier.graphicsLayer { translationY = motion; alpha = if (awake) 1f else .68f }) {
         Image(painterResource(drawable), r.species.nameEnglish, Modifier.fillMaxSize(), contentScale = ContentScale.Fit)
         if (happy) Text("♥", Modifier.align(Alignment.TopCenter), color = Color(0xFFE84A67), fontSize = 28.sp)

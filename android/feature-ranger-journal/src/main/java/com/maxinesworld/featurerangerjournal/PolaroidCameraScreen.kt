@@ -5,6 +5,7 @@ import android.media.AudioAttributes
 import android.media.SoundPool
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -46,6 +47,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -56,6 +58,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 
 private val CameraInk = Color(0xFF183B4A)
 private val CameraWhite = Color(0xFFFFFFFF)
@@ -99,6 +102,8 @@ fun PolaroidCameraScreen(
     }
     var flash by remember { mutableStateOf(false) }
     var showNoteDialog by remember { mutableStateOf(false) }
+    var saving by remember { mutableStateOf(false) }
+    val scope = androidx.compose.runtime.rememberCoroutineScope()
     var noteText by rememberSaveable { mutableStateOf("") }
 
     val cameraHint = stringResource(R.string.ranger_camera_hint)
@@ -208,18 +213,39 @@ fun PolaroidCameraScreen(
                 )
             },
             confirmButton = {
-                Button(onClick = {
-                    viewModel.addEntry(selectedSceneId, noteText)
-                    showNoteDialog = false
-                    onBack()
-                }) { Text(savePhotoLabel) }
+                Button(
+                    modifier = Modifier.testTag("journal-save"),
+                    enabled = !saving,
+                    onClick = {
+                        saving = true
+                        scope.launch {
+                            try {
+                                viewModel.saveEntry(selectedSceneId, noteText)
+                                showNoteDialog = false
+                                onBack()
+                            } finally {
+                                saving = false
+                            }
+                        }
+                    },
+                ) { Text(savePhotoLabel) }
             },
             dismissButton = {
-                TextButton(onClick = {
-                    viewModel.addEntry(selectedSceneId, "")
-                    showNoteDialog = false
-                    onBack()
-                }) { Text(skipNoteLabel) }
+                TextButton(
+                    enabled = !saving,
+                    onClick = {
+                        saving = true
+                        scope.launch {
+                            try {
+                                viewModel.saveEntry(selectedSceneId, "")
+                                showNoteDialog = false
+                                onBack()
+                            } finally {
+                                saving = false
+                            }
+                        }
+                    },
+                ) { Text(skipNoteLabel) }
             },
         )
     }
@@ -269,21 +295,19 @@ private fun ShutterButton(onClick: () -> Unit, label: String) {
             .size(78.dp)
             .clip(CircleShape)
             .background(CameraWhite.copy(alpha = 0.25f))
-            .semantics {
-                contentDescription = label
-                role = Role.Button
-            },
+            .clickable(role = Role.Button, onClickLabel = label, onClick = onClick)
+            .semantics { contentDescription = label }
+            .testTag("journal-shutter"),
         contentAlignment = Alignment.Center,
     ) {
         Box(
             Modifier
                 .size(62.dp)
                 .clip(CircleShape)
-                .background(CameraCoral)
-                .semantics { contentDescription = label },
+                .background(CameraCoral),
             contentAlignment = Alignment.Center,
         ) {
-            Icon(Icons.Filled.PhotoCamera, label, tint = CameraWhite, modifier = Modifier.size(30.dp))
+            Icon(Icons.Filled.PhotoCamera, contentDescription = null, tint = CameraWhite, modifier = Modifier.size(30.dp))
         }
     }
 }

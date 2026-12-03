@@ -350,6 +350,17 @@ class PlayroomHomeViewModel @Inject constructor(
         baseContent.value = baseContent.value?.copy(openingSubjectId = null)
     }
 
+    /** Marks the BEGINNER home-phrase mission done for today (C3). */
+    fun onHomePhrasePracticed(questId: String) {
+        viewModelScope.launch {
+            dailyQuestManager.markHomePhrasePracticed(
+                childId = childId,
+                dayKey = LocalDate.now(ZoneId.systemDefault()).toString(),
+                questId = questId,
+            )
+        }
+    }
+
     fun retry() {
         openingSubjectId = null
         baseContent.value = null

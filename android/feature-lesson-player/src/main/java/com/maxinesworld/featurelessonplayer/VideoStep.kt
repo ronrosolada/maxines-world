@@ -163,6 +163,10 @@ private fun MediaStatusCard(
     }
 }
 
+/** Real playback threshold, so a scrub to the end cannot unlock the quiz (H4). */
+internal fun countsAsWatched(playedMs: Long, durationMs: Long): Boolean =
+    durationMs > 0L && playedMs >= (durationMs * 0.8).toLong()
+
 @androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
 @Composable
 internal fun OfflineVideoPlayer(
@@ -174,6 +178,7 @@ internal fun OfflineVideoPlayer(
     val currentOnCompleted = androidx.compose.runtime.rememberUpdatedState(onCompleted)
     var currentSpeed by androidx.compose.runtime.saveable.rememberSaveable { mutableFloatStateOf(1.0f) }
     var savedPosition by androidx.compose.runtime.saveable.rememberSaveable(file.absolutePath) { androidx.compose.runtime.mutableLongStateOf(0L) }
+    var playedMs by androidx.compose.runtime.saveable.rememberSaveable(file.absolutePath + ":played") { androidx.compose.runtime.mutableLongStateOf(0L) }
     val runtime = remember(file.absolutePath, checkpoints) { VideoCheckpointRuntime(checkpoints) }
     var activeCheckpoint by remember { mutableStateOf<VideoCheckpointItem?>(null) }
     var selectedOptionId by remember { mutableStateOf<String?>(null) }
@@ -195,7 +200,9 @@ internal fun OfflineVideoPlayer(
     DisposableEffect(player) {
         val listener = object : Player.Listener {
             override fun onPlaybackStateChanged(playbackState: Int) {
-                if (playbackState == Player.STATE_ENDED) currentOnCompleted.value()
+                if (playbackState == Player.STATE_ENDED && countsAsWatched(playedMs, player.duration)) {
+                    currentOnCompleted.value()
+                }
             }
         }
         player.addListener(listener)
@@ -206,7 +213,22 @@ internal fun OfflineVideoPlayer(
         }
     }
 
-    LaunchedEffect(player, runtime) { while (true) { runtime.check(player.currentPosition)?.let { player.pause(); activeCheckpoint=it; selectedOptionId=null; submitted=false }; delay(200) } }
+    LaunchedEffect(player, runtime) {
+        var last = player.currentPosition
+        while (true) {
+            val pos = player.currentPosition
+            if (player.isPlaying) {
+                val delta = pos - last
+                // A seek jumps far more than the 200 ms tick; only real
+                // playback counts toward the watch threshold (H4).
+                if (delta in 1..1_000) playedMs += delta
+            }
+            last = pos
+            savedPosition = pos
+            runtime.check(pos)?.let { player.pause(); activeCheckpoint = it; selectedOptionId = null; submitted = false }
+            delay(200)
+        }
+    }
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Box(
             modifier = Modifier

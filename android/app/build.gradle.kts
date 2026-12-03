@@ -10,20 +10,34 @@ plugins {
 import java.io.File
 import java.util.Properties
 
+fun isReleaseBuildRequested(): Boolean =
+    gradle.startParameter.taskNames.any { it.contains("Release", ignoreCase = true) }
+
+fun runGit(vararg args: String): String? = try {
+    val process = ProcessBuilder("git", *args).redirectErrorStream(true).start()
+    val output = process.inputStream.bufferedReader().readText().trim()
+    if (process.waitFor() == 0) output else null
+} catch (_: Exception) { null }
+
 fun getGitVersionCode(): Int {
-    return try {
-        val process = ProcessBuilder("git", "rev-list", "--count", "HEAD").start()
-        val count = process.inputStream.bufferedReader().readText().trim().toInt()
-        count
-    } catch (_: Exception) { 70 }
+    val shallow = runGit("rev-parse", "--is-shallow-repository") == "true"
+    val count = runGit("rev-list", "--count", "HEAD")?.toIntOrNull()
+    if (isReleaseBuildRequested() && (shallow || count == null)) {
+        throw GradleException(
+            "Cannot derive versionCode (shallow=$shallow, count=$count). Use a full clone (fetch-depth: 0)."
+        )
+    }
+    return count ?: 1
 }
 
 fun getGitVersionName(): String {
-    return try {
-        val process = ProcessBuilder("git", "describe", "--tags", "--always").start()
-        val tag = process.inputStream.bufferedReader().readText().trim().removePrefix("v")
-        if (tag.isNotBlank()) tag else "0.51.0"
-    } catch (_: Exception) { "0.51.0" }
+    val tag = runGit("describe", "--tags", "--always")?.removePrefix("v")
+    if (isReleaseBuildRequested() && (tag.isNullOrBlank() || !tag.first().isDigit())) {
+        throw GradleException(
+            "Cannot derive versionName from git tags (got '$tag'). Fetch tags before a release build."
+        )
+    }
+    return tag?.takeIf { it.isNotBlank() } ?: "0.0.0-dev"
 }
 
 android {
