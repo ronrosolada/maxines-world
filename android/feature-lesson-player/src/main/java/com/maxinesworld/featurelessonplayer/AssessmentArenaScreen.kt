@@ -573,8 +573,9 @@ private fun ActiveQuizView(
     val haptic = LocalHapticFeedback.current
     val feedbackDisabled = LocalAnimationsDisabled.current
     DisposableEffect(Unit) {
-        onDispose { ttsPlayer.stop(); soundPlayer.close() }
+        onDispose { ttsPlayer.shutdown(); soundPlayer.close() }
     }
+    LaunchedEffect(quiz.currentIndex) { ttsPlayer.stop() }
     LaunchedEffect(quiz.currentIndex, quiz.isAnswerSubmitted) {
         arenaAnswerSound(quiz.isAnswerSubmitted, quiz.isCorrect)?.let { effect ->
             if (!feedbackDisabled) {

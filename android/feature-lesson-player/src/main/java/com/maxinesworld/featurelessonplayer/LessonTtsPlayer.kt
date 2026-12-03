@@ -24,6 +24,7 @@ class LessonTtsPlayer(context: Context) {
         .build()
     private var tts: TextToSpeech? = null
     private var initialized = false
+    @Volatile
     private var isSpeaking = false
     private var onDone: (() -> Unit)? = null
     private var pendingRequest: SpeakRequest? = null
@@ -36,7 +37,7 @@ class LessonTtsPlayer(context: Context) {
     )
 
     init {
-        tts = TextToSpeech(context) { status ->
+        tts = TextToSpeech(context.applicationContext) { status ->
             if (status == TextToSpeech.SUCCESS) {
                 initialized = true
                 tts?.language = Locale.US
@@ -66,7 +67,6 @@ class LessonTtsPlayer(context: Context) {
             pendingRequest = SpeakRequest(text, language, onComplete, onUnavailable)
             return
         }
-        if (isSpeaking) return
         if (audioManager.requestAudioFocus(audioFocusRequest) != AudioManager.AUDIOFOCUS_REQUEST_GRANTED) {
             onUnavailable?.invoke()
             return
