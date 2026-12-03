@@ -306,4 +306,29 @@ class ParentDashboardViewModelTest {
             viewModel.state.value.updateStatusMessage?.contains("Unlock") == true
         )
     }
+
+    // M-AUTH2: a privileged action re-checks the session at the moment it runs.
+
+    @Test
+    fun `awardSticker refuses to write after the session expired`() = runTest {
+        parentSession.revoke()
+        val badge = CollectibleBadge("badge_mammal_tarsier", "forest", "Tarsier", "Moon Eyed", "Fun fact")
+
+        val awarded = viewModel.awardSticker("child_maxine", badge)
+        testDispatcher.scheduler.advanceUntilIdle()
+
+        assertFalse("expired session must not report success", awarded)
+        coVerify(exactly = 0) { collectedBadgeDao.insert(any()) }
+    }
+
+    @Test
+    fun `awardSticker writes while the session is live`() = runTest {
+        val badge = CollectibleBadge("badge_mammal_tarsier", "forest", "Tarsier", "Moon Eyed", "Fun fact")
+
+        val awarded = viewModel.awardSticker("child_maxine", badge)
+        testDispatcher.scheduler.advanceUntilIdle()
+
+        assertTrue(awarded)
+        coVerify(exactly = 1) { collectedBadgeDao.insert(any()) }
+    }
 }

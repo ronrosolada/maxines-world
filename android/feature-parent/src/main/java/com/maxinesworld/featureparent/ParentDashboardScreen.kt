@@ -340,8 +340,9 @@ class ParentDashboardViewModel @Inject constructor(
         )
     }
 
-    fun awardSticker(childId: String, badge: CollectibleBadge) {
-        if (!parentSession.isAuthorized()) return
+    /** Returns false when the caregiver session has expired, so the caller cannot claim success. */
+    fun awardSticker(childId: String, badge: CollectibleBadge): Boolean {
+        if (!parentSession.isAuthorized()) return false
         viewModelScope.launch {
             val actualChildId = childId.ifBlank { DEFAULT_CHILD_ID }
             collectedBadgeDao.insert(
@@ -356,6 +357,7 @@ class ParentDashboardViewModel @Inject constructor(
             )
             // earnedBadgeIds refreshes via collectedBadgeDao.observeBadgeIdsByChild.
         }
+        return true
     }
 
     fun revokeSticker(childId: String, badgeId: String) {
@@ -856,8 +858,17 @@ fun ParentDashboardScreen(childId: String, onBack: () -> Unit, viewModel: Parent
             earnedBadgeIds = earnedBadgeIds,
             onDismiss = { showAwardStickerDialog = false },
             onAward = { badge ->
-                viewModel.awardSticker(childId, badge)
-                Toast.makeText(context, "Awarded ${badge.name} sticker to Maxine.", Toast.LENGTH_SHORT).show()
+                val awarded = viewModel.awardSticker(childId, badge)
+                val message = if (awarded) {
+                    context.getString(
+                        R.string.parent_award_sticker_success,
+                        badge.name,
+                        state.childName.ifBlank { context.getString(R.string.parent_default_child_name) },
+                    )
+                } else {
+                    context.getString(R.string.parent_session_expired)
+                }
+                Toast.makeText(context, message, Toast.LENGTH_SHORT).show()
             }
         )
     }
