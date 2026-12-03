@@ -54,30 +54,36 @@ object VideoQuestPlanner {
         val start = startIndex("$childId:$dayKey".hashCode(), subjects.size)
         val rotated = (0 until subjects.size).map { subjects[(start + it) % subjects.size] }
 
-        val selected = mutableListOf<Candidate>()
-        var total = 0
-        for (subject in rotated) {
-            if (selected.size >= MAX_SUBJECTS) break
-            val candidate = bySubject.getValue(subject).first()
-            // Hard rule: never exceed the 50-minute ceiling. A video that would
-            // push the quest over 50m is skipped (try the next subject instead).
-            if (total + candidate.durationSeconds > MAX_SECONDS) continue
-            // Stop once we have both the duration floor AND the subject floor.
-            val pastFloor = total >= MIN_SECONDS && selected.size >= MIN_SUBJECTS
-            if (pastFloor) break
-            selected += candidate
-            total += candidate.durationSeconds
+        // One eligible video per subject, in rotated order. Combinations are
+        // searched smallest-first so a 2-subject quest wins over a 3-subject one
+        // when both fit, and lexicographic order makes ties deterministic.
+        val pool = rotated.map { bySubject.getValue(it).first() }
+        val maxSubjects = minOf(MAX_SUBJECTS, pool.size)
+        for (size in MIN_SUBJECTS..maxSubjects) {
+            val combination = firstFeasibleCombination(pool, size) ?: continue
+            return combination.map { it.mediaId }
         }
+        return emptyList()
+    }
 
-        val distinctSubjects = selected.map { it.subjectId }.distinct().size
-        return selected
-            .takeIf {
-                it.size in MIN_SUBJECTS..MAX_SUBJECTS &&
-                    distinctSubjects in MIN_SUBJECTS..MAX_SUBJECTS &&
-                    total in MIN_SECONDS..MAX_SECONDS
-            }
-            ?.map { it.mediaId }
-            ?: emptyList()
+    /**
+     * First k-element combination (in lexicographic order over [pool]) whose
+     * combined duration lies inside [MIN_SECONDS, MAX_SECONDS], or null.
+     */
+    private fun firstFeasibleCombination(pool: List<Candidate>, size: Int): List<Candidate>? {
+        if (size > pool.size) return null
+        val indices = IntArray(size) { it }
+        while (true) {
+            var total = 0
+            for (i in indices) total += pool[i].durationSeconds
+            if (total in MIN_SECONDS..MAX_SECONDS) return indices.map { pool[it] }
+
+            var pivot = size - 1
+            while (pivot >= 0 && indices[pivot] == pool.size - size + pivot) pivot--
+            if (pivot < 0) return null
+            indices[pivot]++
+            for (j in pivot + 1 until size) indices[j] = indices[j - 1] + 1
+        }
     }
 
     /** Quest is complete when every selected video has been passed. */

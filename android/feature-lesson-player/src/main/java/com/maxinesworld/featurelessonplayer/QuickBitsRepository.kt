@@ -71,7 +71,9 @@ class QuickBitsRepository @Inject constructor(
             return@withContext cachedCatalog!!
         }
 
-        // Try fetching online catalog from Caddy server first, then fallback to bundled asset
+        // Try fetching online catalog from Caddy server first, then fallback to bundled asset.
+        // A catalog with invalid or duplicate ids is rejected so it can never replace
+        // the last accepted catalog.
         var catalog: QuickBitsCatalog? = null
         try {
             val request = Request.Builder()
@@ -81,50 +83,59 @@ class QuickBitsRepository @Inject constructor(
                 if (response.isSuccessful) {
                     val body = response.body?.string()
                     if (!body.isNullOrBlank()) {
-                        catalog = json.decodeFromString<QuickBitsCatalog>(body)
+                        catalog = QuickBitsStoragePolicy.validateCatalog(
+                            json.decodeFromString<QuickBitsCatalog>(body)
+                        )
                     }
                 }
             }
         } catch (_: Exception) {
-            // Server might be offline or on different guest VLAN, fallback to asset
+            // Server offline, unreachable, or serving an invalid catalog: fall back.
         }
 
         if (catalog == null) {
             try {
                 context.assets.open("quickbits_catalog.json").use { input ->
                     val text = input.bufferedReader().readText()
-                    catalog = json.decodeFromString<QuickBitsCatalog>(text)
+                    catalog = QuickBitsStoragePolicy.validateCatalog(
+                        json.decodeFromString<QuickBitsCatalog>(text)
+                    )
                 }
-            } catch (e: Exception) {
-                throw IOException("Failed to load Quick Bits catalog from server or assets: ${e.message}", e)
+            } catch (_: Exception) {
+                // Keep any previously accepted catalog rather than failing the screen.
             }
         }
 
-        val result = (catalog ?: throw IOException("Quick Bits catalog is empty"))
-            .withResolvedMediaUrls()
+        val result = (catalog ?: cachedCatalog)?.withResolvedMediaUrls()
+            ?: throw IOException("Failed to load Quick Bits catalog from server or assets")
         cachedCatalog = result
         result
     }
 
     fun getLocalFile(item: QuickBitItem): File? {
-        val file = File(storageDir, "${item.id}.mp4")
+        if (!QuickBitsStoragePolicy.isValidId(item.id)) return null
+        val file = QuickBitsStoragePolicy.videoFile(storageDir, item.id)
         return if (file.exists() && file.length() > 0L) file else null
     }
 
     fun isDownloaded(item: QuickBitItem): Boolean {
-        val file = File(storageDir, "${item.id}.mp4")
+        if (!QuickBitsStoragePolicy.isValidId(item.id)) return false
+        val file = QuickBitsStoragePolicy.videoFile(storageDir, item.id)
         return file.exists() && file.length() > 0L
     }
 
     suspend fun downloadItem(item: QuickBitItem, onProgress: ((bytesDownloaded: Long, totalBytes: Long) -> Unit)? = null): File =
         withContext(Dispatchers.IO) {
+            if (!QuickBitsStoragePolicy.isValidId(item.id)) {
+                throw IOException("Invalid Quick Bits id for ${item.title}")
+            }
             downloadSemaphore.withPermit {
-                val targetFile = File(storageDir, "${item.id}.mp4")
+                val targetFile = QuickBitsStoragePolicy.videoFile(storageDir, item.id)
                 if (targetFile.exists() && targetFile.length() > 0L) {
                     return@withContext targetFile
                 }
 
-                val tempFile = File(storageDir, "${item.id}.mp4.part")
+                val tempFile = QuickBitsStoragePolicy.partialFile(storageDir, item.id)
                 if (tempFile.exists()) tempFile.delete()
 
                 val request = Request.Builder()
