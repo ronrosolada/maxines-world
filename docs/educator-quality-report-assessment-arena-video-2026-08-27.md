@@ -80,7 +80,7 @@ These statements confirm the key but do not teach why it is correct.
 
 ### P1 — source reconciliation unavailable
 
-The tracked assessment file contains only `mediaId` and assessment payloads; it has no title, subject, grade, transcript quote, or timestamp. The checked-in `server/content/catalog.json` is a different 337-entry catalog and matches **0/237** current `yt-*` IDs. The documented authoritative endpoint (`http://10.10.10.33/media/catalog.json`) was unreachable during review. Therefore title/video alignment and curriculum mapping could not be truthfully verified.
+The tracked assessment file contains only `mediaId` and assessment payloads; it has no title, subject, grade, transcript quote, or timestamp. The checked-in `server/content/catalog.json` is a different 337-entry catalog and matches **0/237** current `yt-*` IDs. The documented authoritative endpoint (`http://maxines.home/media/catalog.json`) was unreachable during review. Therefore title/video alignment and curriculum mapping could not be truthfully verified.
 
 This is a release blocker, not a reason to invent title- or transcript-specific content.
 

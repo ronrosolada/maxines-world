@@ -13,8 +13,8 @@ trusted DreamNAS content server.
 - **Catalog version:** 1
 - **Release status:** `PREVIEW`
 - **License status:** `PERSONAL_USE`
-- **Catalog endpoint:** `http://10.10.10.33/media/catalog.json`
-- **Media root:** `http://10.10.10.33/media/`
+- **Catalog endpoint:** `http://maxines.home/media/catalog.json`
+- **Media root:** `http://maxines.home/media/`
 - **App package:** `com.maxinesworld.app`
 - **Release APK version:** `0.56.0-6-g8647a8ae` (`versionCode 292`)
 
@@ -125,7 +125,7 @@ catalog copies must describe the same 237 assets.
 The release APK is served at:
 
 ```text
-http://10.10.10.33/app-release.apk
+http://maxines.home/app-release.apk
 ```
 
 Before replacing a deployed artifact, preserve a timestamped rollback copy. The

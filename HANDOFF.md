@@ -23,9 +23,9 @@
 - Grade totals: Grade 1 29, Grade 2 53, Grade 3 95, Grade 4 60.
 - Assessment policy: five subject-specific multiple-choice memory checks per video, 1,185 total items, 4/5 required, `claimsMastery=false`.
 - Language policy: English for English/Mathematics/Science; Filipino for Filipino/Makabansa/GMRC.
-- Media status: `PREVIEW` / `PERSONAL_USE`; MP4s and both catalogs are deployed to DreamNAS at `10.10.10.33`.
+- Media status: `PREVIEW` / `PERSONAL_USE`; MP4s and both catalogs are deployed to DreamNAS at `maxines.home`.
 - Release APK SHA-256: `549e93357753c0570108984ec4ae5dca552b4d0982715f2db8a477203dc23795`.
-- APK delivery: `http://10.10.10.33/app-release.apk`; prior APK retained as `app-release.apk.bak-playlist-20260820-121500`.
+- APK delivery: `http://maxines.home/app-release.apk`; prior APK retained as `app-release.apk.bak-playlist-20260820-121500`.
 - Full implementation, validation, deployment, and rollback details: [`docs/video-playlist-replacement-2026-08-20.md`](docs/video-playlist-replacement-2026-08-20.md).
 - The feature branch contains the media manifest, documentation, and emulator-test fixture updates; push it and open a PR before merging to `main`.
 
@@ -175,7 +175,7 @@ A fleet-wide graphics pass was completed against the craft-floor standards (no e
   rollback, and verification evidence.
 
 ## Content
-- **Video-First Hub (Active):** High-definition video lessons streamed/cached from local Caddy (`10.10.10.33` / `10.10.20.33`). Gated behind 30-minute watch verification for reward stickers.
+- **Video-First Hub (Active):** High-definition video lessons streamed/cached from local Caddy (`maxines.home` / `maxines-guest.home`). Gated behind 30-minute watch verification for reward stickers.
 - **Media Assessments (Active):** Defined in `android/app/src/main/assets/content-pack/media-assessments.json` for post-watch comprehension checks.
 - **Assessment Arena (Active):** Multi-curriculum quiz packs in `android/app/src/main/assets/assessment-packs/` (Philippine DepEd, Singapore MOE, US NGSS/CCSS).
 - **Legacy Text Lessons (Archived):** The 358 hand-authored text activity JSONs and companion SVGs are archived in `archive/legacy-text-lessons/month-01/` with a bundled copy retained in assets for backwards-compatibility.

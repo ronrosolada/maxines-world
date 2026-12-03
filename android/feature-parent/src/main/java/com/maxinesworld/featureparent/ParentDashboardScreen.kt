@@ -33,6 +33,7 @@ import com.maxinesworld.coredesignsystem.theme.*
 import com.maxinesworld.featurerewards.BadgeLoader
 import com.maxinesworld.corenetwork.AppUpdateManager
 import com.maxinesworld.corenetwork.AppUpdateResult
+import com.maxinesworld.corenetwork.ContentEndpoints
 import com.maxinesworld.corenetwork.VideoPrefetchManager
 import com.maxinesworld.coredatabase.VideoWatchLedgerDao
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -43,10 +44,9 @@ import java.time.ZoneId
 import javax.inject.Inject
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 
-/** LAN / guest-VLAN endpoints serving self-hosted update APKs, tried in order. */
-private val APP_UPDATE_ENDPOINTS = listOf(
-    "http://10.10.10.33/app-release.apk",
-    "http://10.10.20.33/app-release.apk",
+/** Self-hosted update APK endpoints, tried in order: primary host, then the optional fallback. */
+private val APP_UPDATE_ENDPOINTS = ContentEndpoints.candidates(
+    "${ContentEndpoints.baseUrl}/app-release.apk",
 )
 
 /** Number of feed rows shown in Recent Activity. */

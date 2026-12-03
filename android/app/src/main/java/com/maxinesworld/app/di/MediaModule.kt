@@ -1,6 +1,7 @@
 package com.maxinesworld.app.di
 
 import android.content.Context
+import com.maxinesworld.corenetwork.ContentEndpoints
 import com.maxinesworld.corenetwork.MediaCatalogClient
 import com.maxinesworld.corenetwork.MediaDownloader
 import com.maxinesworld.corenetwork.MediaLibrary
@@ -18,10 +19,12 @@ import javax.inject.Singleton
 @Module
 @InstallIn(SingletonComponent::class)
 object MediaModule {
-    // LAN-only DreamNAS Caddy endpoint. Keep the app's default lesson path
+    // Optional lesson media served by the DreamNAS content host. The address is a DNS
+    // name supplied through build config (see ContentEndpoints), so no LAN address
+    // reaches the source tree or the packaged APK. The app's default lesson path is
     // bundled; this endpoint serves optional media only.
-    private const val MEDIA_BASE_URL = "http://10.10.10.33"
-    private const val MEDIA_CATALOG_URL = "$MEDIA_BASE_URL/media/catalog.json"
+    private val MEDIA_BASE_URL: String = ContentEndpoints.baseUrl
+    private val MEDIA_CATALOG_URL: String = "$MEDIA_BASE_URL/media/catalog.json"
 
     @Provides
     @Singleton

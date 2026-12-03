@@ -39,6 +39,6 @@ class ApiClient @Inject constructor(
     }
 
     companion object {
-        const val DEFAULT_BASE_URL = "http://10.10.10.33"
+        val DEFAULT_BASE_URL: String = ContentEndpoints.baseUrl
     }
 }

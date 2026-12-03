@@ -9,7 +9,21 @@ plugins {
 android {
     namespace = "com.maxinesworld.corenetwork"
     compileSdk = 35
-    defaultConfig { minSdk = 26; testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner" }
+    defaultConfig {
+        minSdk = 26
+        testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+
+        // Content host lives in build config, never in source: the public tree keeps a
+        // DNS name (maxines.home) instead of a LAN address. Override per machine in
+        // ~/.gradle/gradle.properties as maxines.contentBaseUrl / maxines.contentFallbackBaseUrl.
+        val contentBaseUrl = providers.gradleProperty("maxines.contentBaseUrl")
+            .getOrElse("http://maxines.home")
+        val contentFallbackBaseUrl = providers.gradleProperty("maxines.contentFallbackBaseUrl")
+            .getOrElse("")
+        buildConfigField("String", "CONTENT_BASE_URL", "\"$contentBaseUrl\"")
+        buildConfigField("String", "CONTENT_FALLBACK_BASE_URL", "\"$contentFallbackBaseUrl\"")
+    }
+    buildFeatures { buildConfig = true }
     compileOptions { sourceCompatibility = JavaVersion.VERSION_17; targetCompatibility = JavaVersion.VERSION_17 }
     kotlinOptions { jvmTarget = "17" }
 }

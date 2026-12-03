@@ -152,7 +152,7 @@ Android `versionName`.
 - **Curated 60-Video Educational Catalog (480p H.264+AAC):**
   - Exactly 60 curated, age-appropriate (8–10 years old) educational shorts from trusted channels (Nat Geo Kids, SciShow Kids, NASA Space Place, TED-Ed, BBC Earth Kids, Numberblocks).
   - Balanced distribution across 4 core domains: 15 Animals, 15 Space, 15 Science, 15 Math (~598 MB total).
-  - Hosted and streamed locally from the Caddy content server (`10.10.10.33` / `10.10.20.33`).
+  - Hosted and streamed locally from the Caddy content server (`maxines.home` / `maxines-guest.home`).
 - **Resilient 1-Tap Offline Download Engine:**
   - Bulk "Download All" engine with throttled concurrent downloading (`MediaDownloader`), atomic file transfers, and resumable state.
   - Interactive Offline Storage Manager modal showing live downloaded bytes, total MB count, and single-tap cache clearing.
@@ -340,7 +340,7 @@ Android `versionName`.
 
 ### Content distribution
 
-- Content server catalog republished at `http://10.10.10.33/catalog.json` — 152 packages, all `v1.3.0`, stale versions purged.
+- Content server catalog republished at `http://maxines.home/catalog.json` — 152 packages, all `v1.3.0`, stale versions purged.
 
 ### Testing & Verification
 
