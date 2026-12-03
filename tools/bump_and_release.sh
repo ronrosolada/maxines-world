@@ -56,11 +56,13 @@ gh release create "${NEW_TAG}" \
     --title "${TITLE}" \
     --generate-notes
 
-echo "🌐 Deploying OTA APK to DreamNAS server (10.10.10.33)..."
+CONTENT_HOST="${CONTENT_HOST:-maxines.home}"
+
+echo "🌐 Deploying OTA APK to the content host (${CONTENT_HOST})..."
 scp "android/${RELEASE_APK}" root@10.10.10.5:/mnt/user/appdata/maxines-world-content/server/content/app-release.apk
 ssh root@10.10.10.5 "cp /mnt/user/appdata/maxines-world-content/server/content/app-release.apk /mnt/user/appdata/maxines-world-content/server/content/media/app-release.apk"
 
 echo "✅ Verifying OTA server response..."
-curl -I http://10.10.10.33/app-release.apk
+curl -I "http://${CONTENT_HOST}/app-release.apk"
 
 echo "🎉 Release ${NEW_TAG} complete and deployed!"

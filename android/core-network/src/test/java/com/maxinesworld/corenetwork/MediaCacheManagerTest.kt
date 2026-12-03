@@ -41,11 +41,12 @@ class MediaCacheManagerTest {
     fun `resolve falls back to remote url when cache is absent and online`() {
         val asset = asset("remote-video", "remote".toByteArray())
         val manager = MediaCacheManager(storage, maxStorageBytes = 100)
+        val baseUrl = "http://content.test/content/media/"
 
-        val result = manager.resolve(asset, isOnline = true, mediaBaseUrl = "http://10.10.10.33/content/media/")
+        val result = manager.resolve(asset, isOnline = true, mediaBaseUrl = baseUrl)
 
         assertEquals(
-            MediaCacheResolution.Remote("http://10.10.10.33/content/media/video.mp4"),
+            MediaCacheResolution.Remote("${baseUrl}video.mp4"),
             result,
         )
     }

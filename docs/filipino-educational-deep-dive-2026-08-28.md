@@ -36,7 +36,7 @@ Current `main` therefore builds an APK, but it is **not a green release candidat
 
 ### Live media inventory
 
-The deployed LAN catalog at `http://10.10.10.33/media/catalog.json` contains 237 videos:
+The deployed LAN catalog at `http://maxines.home/media/catalog.json` contains 237 videos:
 
 | Subject | Videos |
 |---|---:|
@@ -64,7 +64,7 @@ The repository contains two entirely different media generations:
 
 | Source | Total media | Filipino | Filipino grades | Questions per Filipino video |
 |---|---:|---:|---|---:|
-| Live LAN catalog (`10.10.10.33`) | 237 | 100 | G1 16 · G2 35 · G3 33 · G4 16 | 5 |
+| Live LAN catalog (`maxines.home`) | 237 | 100 | G1 16 · G2 35 · G3 33 · G4 16 | 5 |
 | Checked-in `server/content/catalog.json` | 337 | 81 | G1 33 · G2 23 · G3 25 | 3 |
 
 The catalogs have **zero overlapping `mediaId` values**. The tracked `media-assessments.json` matches all 237 live IDs and none of the 337 checked-in IDs. Therefore, the counts above describe separate catalog generations and must never be combined. The live LAN catalog is authoritative for the emulator behavior observed in this audit; the checked-in server catalog is evidence of unreconciled deployment state, not the live inventory.

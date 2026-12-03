@@ -36,8 +36,8 @@ class QuickBitsCatalogParsingTest {
               "sizeBytes": 10000000,
               "sizeMb": 9.54,
               "resolution": "854x480",
-              "videoUrl": "http://10.10.10.33/quickbits/qb_animals_5yHeg5hnq4Q.mp4",
-              "thumbnailUrl": "http://10.10.10.33/quickbits/qb_animals_5yHeg5hnq4Q.jpg"
+              "videoUrl": "quickbits/qb_animals_5yHeg5hnq4Q.mp4",
+              "thumbnailUrl": "quickbits/qb_animals_5yHeg5hnq4Q.jpg"
             },
             {
               "id": "qb_space_0MzWiKjSr9I",
@@ -49,8 +49,8 @@ class QuickBitsCatalogParsingTest {
               "sizeBytes": 15000000,
               "sizeMb": 14.30,
               "resolution": "854x480",
-              "videoUrl": "http://10.10.10.33/quickbits/qb_space_0MzWiKjSr9I.mp4",
-              "thumbnailUrl": "http://10.10.10.33/quickbits/qb_space_0MzWiKjSr9I.jpg"
+              "videoUrl": "https://cdn.example.test/quickbits/qb_space_0MzWiKjSr9I.mp4",
+              "thumbnailUrl": "https://cdn.example.test/quickbits/qb_space_0MzWiKjSr9I.jpg"
             }
           ]
         }
@@ -66,6 +66,60 @@ class QuickBitsCatalogParsingTest {
         assertEquals("Nat Geo Kids", catalog.items[0].channel)
         assertEquals("space", catalog.items[1].category)
         assertEquals(15000000L, catalog.items[1].sizeBytes)
+    }
+
+    @Test
+    fun `relative catalog paths resolve against the given content host`() {
+        val catalog = QuickBitsCatalog(
+            version = 1,
+            section = "Quick Bits",
+            items = listOf(
+                QuickBitItem(
+                    id = "qb_animals_5yHeg5hnq4Q",
+                    title = "Reindeer Fun Facts",
+                    category = "animals",
+                    durationSeconds = 75,
+                    videoUrl = "quickbits/qb_animals_5yHeg5hnq4Q.mp4",
+                    thumbnailUrl = "quickbits/qb_animals_5yHeg5hnq4Q.jpg",
+                ),
+            ),
+        )
+
+        val resolved = catalog.withResolvedMediaUrls("http://content.test")
+
+        assertEquals(
+            "http://content.test/quickbits/qb_animals_5yHeg5hnq4Q.mp4",
+            resolved.items.single().videoUrl,
+        )
+        assertEquals(
+            "http://content.test/quickbits/qb_animals_5yHeg5hnq4Q.jpg",
+            resolved.items.single().thumbnailUrl,
+        )
+    }
+
+    @Test
+    fun `absolute catalog urls survive resolution unchanged`() {
+        val catalog = QuickBitsCatalog(
+            version = 1,
+            section = "Quick Bits",
+            items = listOf(
+                QuickBitItem(
+                    id = "qb_space_0MzWiKjSr9I",
+                    title = "What Is a Nebula",
+                    category = "space",
+                    durationSeconds = 169,
+                    videoUrl = "https://cdn.example.test/qb_space_0MzWiKjSr9I.mp4",
+                ),
+            ),
+        )
+
+        val resolved = catalog.withResolvedMediaUrls("http://content.test")
+
+        assertEquals(
+            "https://cdn.example.test/qb_space_0MzWiKjSr9I.mp4",
+            resolved.items.single().videoUrl,
+        )
+        assertNull(resolved.items.single().thumbnailUrl)
     }
 
     @Test

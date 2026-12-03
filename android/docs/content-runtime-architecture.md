@@ -54,7 +54,7 @@ APK build bundles the pack → release signed APK → install/upgrade replaces c
 
 ## Lesson server — RETIRED; optional media endpoint
 
-The lesson content server remains retired. DreamNAS (10.10.10.33) is used only
+The lesson content server remains retired. DreamNAS (maxines.home) is used only
 as a read-only source for optional `VIDEO_V1` media assets. Core lessons never
 require the network: the APK bundles the playable lesson pack, while the child
 can skip a video if the media endpoint is unavailable. Media files are verified

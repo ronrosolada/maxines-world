@@ -24,7 +24,7 @@ media downloads. Core lessons and reward-break mini-games remain bundled and
 playable without network access.
 
 Cleartext traffic is restricted by `network_security_config.xml` to the
-configured home-LAN media host (`10.10.10.33`). The media path is not a
+configured home-LAN media host (`maxines.home`). The media path is not a
 telemetry channel, cloud content-sync path, or lesson-delivery dependency. The
 endpoint must use HTTPS before it is exposed outside the trusted home network.
 

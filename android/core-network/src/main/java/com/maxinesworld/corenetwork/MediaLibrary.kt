@@ -9,7 +9,8 @@ import kotlinx.coroutines.CancellationException
 
 /**
  * High-level coordinator for optional lesson media.
- * Supports primary LAN (10.10.10.33) and guest VLAN (10.10.20.33) fallback.
+ * Endpoints come from [ContentEndpoints]: a DNS name resolved on the household network,
+ * with an optional second host configured at build time when the primary is unreachable.
  * Implements local-first cached catalog access and fast local file verification.
  */
 class MediaLibrary(
@@ -61,24 +62,17 @@ class MediaLibrary(
     }
 
     suspend fun refreshCatalog(): MediaCatalog {
-        val candidateUrls = if (catalogUrl.contains("10.10.10.33")) {
-            listOf(catalogUrl, catalogUrl.replace("10.10.10.33", "10.10.20.33")).distinct()
-        } else {
-            listOf(catalogUrl)
-        }
+        val candidateUrls = ContentEndpoints.candidates(catalogUrl)
+        val candidateBaseUrls = ContentEndpoints.candidates(mediaBaseUrl)
 
         var lastError: Exception? = null
-        for (url in candidateUrls) {
+        for ((index, url) in candidateUrls.withIndex()) {
             try {
                 val raw = catalogClient.fetchRaw(url)
                 val parsed = catalogClient.parse(raw)
                 runCatching { storage.writeCatalog(raw) }
                 cachedCatalog = parsed
-                activeBaseUrl = if (url.contains("10.10.20.33")) {
-                    mediaBaseUrl.replace("10.10.10.33", "10.10.20.33")
-                } else {
-                    mediaBaseUrl
-                }
+                activeBaseUrl = candidateBaseUrls.getOrElse(index) { mediaBaseUrl }
                 return parsed
             } catch (e: Exception) {
                 if (e is CancellationException) throw e
@@ -106,11 +100,7 @@ class MediaLibrary(
         val asset = catalog.media.firstOrNull { it.mediaId == mediaId }
             ?: throw IllegalArgumentException("Unknown mediaId: $mediaId")
 
-        val candidateBaseUrls = if (activeBaseUrl.contains("10.10.10.33")) {
-            listOf(activeBaseUrl, activeBaseUrl.replace("10.10.10.33", "10.10.20.33")).distinct()
-        } else {
-            listOf(activeBaseUrl)
-        }
+        val candidateBaseUrls = ContentEndpoints.candidates(activeBaseUrl)
 
         var lastError: Exception? = null
         for (base in candidateBaseUrls) {

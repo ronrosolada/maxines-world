@@ -1,6 +1,7 @@
 package com.maxinesworld.featurelessonplayer
 
 import android.content.Context
+import com.maxinesworld.corenetwork.ContentEndpoints
 import com.maxinesworld.coremodel.QuickBitItem
 import com.maxinesworld.coremodel.QuickBitsCatalog
 import dagger.hilt.android.qualifiers.ApplicationContext
@@ -74,7 +75,7 @@ class QuickBitsRepository @Inject constructor(
         var catalog: QuickBitsCatalog? = null
         try {
             val request = Request.Builder()
-                .url("http://10.10.10.33/quickbits/quickbits_catalog.json")
+                .url("${ContentEndpoints.baseUrl}/quickbits/quickbits_catalog.json")
                 .build()
             okHttpClient.newCall(request).execute().use { response ->
                 if (response.isSuccessful) {
@@ -99,7 +100,8 @@ class QuickBitsRepository @Inject constructor(
             }
         }
 
-        val result = catalog ?: throw IOException("Quick Bits catalog is empty")
+        val result = (catalog ?: throw IOException("Quick Bits catalog is empty"))
+            .withResolvedMediaUrls()
         cachedCatalog = result
         result
     }
@@ -255,3 +257,19 @@ class QuickBitsRepository @Inject constructor(
         return Pair(count, totalBytes)
     }
 }
+
+/**
+ * The catalogs — bundled asset and anything served by the content host — store media
+ * paths relative to that host, so no address is baked into the repository or the APK.
+ * Absolute URLs are left alone, which keeps older catalogs working unchanged.
+ */
+internal fun QuickBitsCatalog.withResolvedMediaUrls(
+    baseUrl: String = ContentEndpoints.baseUrl,
+): QuickBitsCatalog = copy(
+    items = items.map { item ->
+        item.copy(
+            videoUrl = ContentEndpoints.resolve(item.videoUrl, baseUrl),
+            thumbnailUrl = item.thumbnailUrl?.let { ContentEndpoints.resolve(it, baseUrl) },
+        )
+    },
+)

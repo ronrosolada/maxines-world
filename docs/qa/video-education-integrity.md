@@ -1,7 +1,7 @@
 # Video Education Integrity — QA & Remediation Log
 
 **Scope:** educational-video correctness for the Grade-3 (DepEd/MATATAG) media hub
-(337-video catalog served from the homelab content server at `10.10.10.33`).
+(337-video catalog served from the homelab content server at `maxines.home`).
 **Status:** remediation DONE (2026-08-20), released as **v0.55.0**.
 Deployed catalog serves **337 videos × 5 content-based questions each** (was 3),
 curriculum-ordered.
@@ -36,7 +36,7 @@ curriculum-ordered.
     - Merged + validated: **all 337 videos at 5 questions (674 new items), 0 issues**;
       read-back samples across all 6 subjects confirmed content-accurate.
     - **Deployed** to `server/content/catalog.json` on DreamNAS (backup
-      `catalog.json.bak-20260820`); live at `http://10.10.10.33/catalog.json`,
+      `catalog.json.bak-20260820`); live at `http://maxines.home/catalog.json`,
       verified `{5: 337}`, 0 under floor.
 - **Schema (canonical, matches app `MediaAssessmentItem`):**
   - option `{ "id": "a".."d", "text": ... }`
@@ -76,7 +76,7 @@ curriculum-ordered.
 ## 4. Release v0.55.0 (DONE)
 
 1. Expanded catalog deployed to `.../server/content/catalog.json` (DreamNAS), served
-   at `http://10.10.10.33/catalog.json` — 337 videos × 5 questions, curriculum-ordered.
+   at `http://maxines.home/catalog.json` — 337 videos × 5 questions, curriculum-ordered.
 2. App `validateAssessment` floor `3..10` → `5..10`; sequence guard rail included.
 3. Merged `fix/video-sequence-guardrail` → `main`; tagged **`v0.55.0`**
    (`versionCode 283`, monotonic, upgrade-safe from v0.52/0.53/0.54).
