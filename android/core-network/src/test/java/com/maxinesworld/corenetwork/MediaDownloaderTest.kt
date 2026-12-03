@@ -1,6 +1,9 @@
 package com.maxinesworld.corenetwork
 
 import com.maxinesworld.coremodel.MediaAsset
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.runBlocking
 import okhttp3.OkHttpClient
 import okhttp3.mockwebserver.MockResponse
@@ -68,6 +71,30 @@ class MediaDownloaderTest {
 
         assertEquals("video-bytes", file.readText())
         assertEquals("bytes=6-", server.takeRequest().getHeader("Range"))
+        assertTrue(storage.isVerified(asset))
+    }
+
+    @Test
+    fun `concurrent downloads of one asset share a single transfer`() = runBlocking {
+        server.enqueue(
+            MockResponse()
+                .setResponseCode(200)
+                .setHeader("Content-Type", "video/mp4")
+                .setBody("video-bytes"),
+        )
+
+        val asset = asset()
+        val storage = MediaStorage(root)
+        val downloader = MediaDownloader(OkHttpClient(), storage)
+        val url = server.url("/").toString()
+
+        val files = listOf(
+            async(Dispatchers.IO) { downloader.download(url, asset) },
+            async(Dispatchers.IO) { downloader.download(url, asset) },
+        ).awaitAll()
+
+        assertTrue(files.all { it.readText() == "video-bytes" })
+        assertEquals("the second caller must join the first transfer", 1, server.requestCount)
         assertTrue(storage.isVerified(asset))
     }
 

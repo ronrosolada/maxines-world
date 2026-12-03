@@ -8,6 +8,7 @@ import com.maxinesworld.corenetwork.MediaLibrary
 import com.maxinesworld.coredatabase.CollectedBadgeDao
 import com.maxinesworld.coredatabase.CollectedBadgeEntity
 import com.maxinesworld.coredatabase.RewardDao
+import com.maxinesworld.coredatabase.RoomTransactionRunner
 import com.maxinesworld.coredatabase.RewardEntity
 import com.maxinesworld.coredatabase.VideoWatchLedgerDao
 import com.maxinesworld.coredatabase.VideoWatchLedgerEntity
@@ -62,6 +63,7 @@ class VideoLibraryViewModel @Inject constructor(
     private val rewardDao: RewardDao,
     private val collectedBadgeDao: CollectedBadgeDao,
     private val badgeLoader: BadgeLoader,
+    private val transactionRunner: RoomTransactionRunner,
 ) : ViewModel() {
 
     val childId: String = savedStateHandle["childId"] ?: "default_child"
@@ -378,80 +380,107 @@ class VideoLibraryViewModel @Inject constructor(
                             current.copy(assessmentQuiz = current.assessmentQuiz?.copy(isReplay = true))
                         }
                     } else {
-                        // Snapshot the total before this video's first pass. The current
-                        // video's official duration is included only after the claim.
-                        val prevTotalSeconds = videoWatchLedgerDao.getTotalAccreditedSeconds(actualChildId)
-                        val prevEarnedStickers = VideoWatchRewardPolicy.calculateEarnedStickers(prevTotalSeconds)
+                        // Catalog and badge reads are transaction inputs, so they happen first:
+                        // awaiting them inside would hold the write lock across IO (M-VIDEO1).
+                        val allBadges = badgeLoader.loadAll()
+                        val earnedBadges = collectedBadgeDao.getAllByChild(actualChildId).map { it.badgeId }.toSet()
 
-                        // Seed an unpassed row when needed. The unique child/media index
-                        // makes this safe if two completion callbacks arrive together.
-                        if (existing == null) {
-                            videoWatchLedgerDao.insertIgnoring(
-                                VideoWatchLedgerEntity(
-                                    id = "${actualChildId}_${asset.mediaId}",
+                        val awardedBadgeNames = transactionRunner.run {
+                            // Re-read inside the transaction: a concurrent completion may have won.
+                            val current = videoWatchLedgerDao.getEntry(actualChildId, asset.mediaId)
+                            if (current?.quizPassed == true) {
+                                if (score > current.bestQuizScore) {
+                                    videoWatchLedgerDao.insertOrUpdate(
+                                        current.copy(
+                                            bestQuizScore = score,
+                                            lastWatchedAtEpochMillis = now,
+                                        )
+                                    )
+                                }
+                                emptyList()
+                            } else {
+                                // Seed an unpassed row when needed. The unique child/media index
+                                // makes this safe if two completion callbacks arrive together.
+                                if (current == null) {
+                                    videoWatchLedgerDao.insertIgnoring(
+                                        VideoWatchLedgerEntity(
+                                            id = "${actualChildId}_${asset.mediaId}",
+                                            childId = actualChildId,
+                                            mediaId = asset.mediaId,
+                                            subjectId = asset.subjectId,
+                                            accreditedSeconds = asset.durationSeconds,
+                                            quizPassed = false,
+                                            bestQuizScore = 0.0f,
+                                            firstPassedAtEpochMillis = null,
+                                            lastWatchedAtEpochMillis = now,
+                                        )
+                                    )
+                                }
+
+                                // Snapshot the total before this video's first pass. The current
+                                // video's official duration is included only after the claim.
+                                val prevTotalSeconds = videoWatchLedgerDao.getTotalAccreditedSeconds(actualChildId)
+                                val prevEarnedStickers = VideoWatchRewardPolicy.calculateEarnedStickers(prevTotalSeconds)
+
+                                // This is the sole reward gate. Only the caller that changes
+                                // quizPassed false -> true may mint first-pass rewards.
+                                val firstPassClaimed = videoWatchLedgerDao.claimFirstPassingAssessment(
                                     childId = actualChildId,
                                     mediaId = asset.mediaId,
-                                    subjectId = asset.subjectId,
-                                    accreditedSeconds = asset.durationSeconds,
-                                    quizPassed = false,
-                                    bestQuizScore = 0.0f,
-                                    firstPassedAtEpochMillis = null,
-                                    lastWatchedAtEpochMillis = now,
-                                )
-                            )
-                        }
+                                    score = score,
+                                    passedAt = now,
+                                ) == 1
 
-                        // This is the sole reward gate. Only the caller that changes
-                        // quizPassed false -> true may mint first-pass rewards.
-                        val firstPassClaimed = videoWatchLedgerDao.claimFirstPassingAssessment(
-                            childId = actualChildId,
-                            mediaId = asset.mediaId,
-                            score = score,
-                            passedAt = now,
-                        ) == 1
-
-                        if (firstPassClaimed) {
-                            rewardDao.insertIgnoring(
-                                RewardEntity(
-                                    id = "video-assessment:$actualChildId:${asset.mediaId}:STAR",
-                                    childId = actualChildId,
-                                    type = "STAR",
-                                    subject = asset.subjectId,
-                                    amount = 5,
-                                    earnedAt = now,
-                                    metadata = "video_assessment_passed:${asset.mediaId}",
-                                )
-                            )
-
-                            val newTotalSeconds = videoWatchLedgerDao.getTotalAccreditedSeconds(actualChildId)
-                            val newEarnedStickers = VideoWatchRewardPolicy.calculateEarnedStickers(newTotalSeconds)
-
-                            if (newEarnedStickers > prevEarnedStickers) {
-                                val stickersToAward = newEarnedStickers - prevEarnedStickers
-                                val allBadges = badgeLoader.loadAll()
-                                val earnedBadges = collectedBadgeDao.getAllByChild(actualChildId).map { it.badgeId }.toSet()
-                                val availableBadges = allBadges.filter { it.id !in earnedBadges && it.biome != "milestone" }
-
-                                for (i in 0 until stickersToAward) {
-                                    val badgeToAward = availableBadges.getOrNull(i)
-                                    if (badgeToAward != null) {
-                                        collectedBadgeDao.insert(
-                                            CollectedBadgeEntity(
-                                                id = "${actualChildId}_${badgeToAward.id}",
-                                                childId = actualChildId,
-                                                badgeId = badgeToAward.id,
-                                                biome = badgeToAward.biome,
-                                                earnedDate = LocalDate.now().toString(),
-                                            )
+                                if (!firstPassClaimed) {
+                                    emptyList()
+                                } else {
+                                    // A plain (aborting) insert: swallowing a conflict here would
+                                    // commit the claim with no reward. Any failure escapes the
+                                    // transaction and rolls the claim back.
+                                    rewardDao.insert(
+                                        RewardEntity(
+                                            id = "video-assessment:$actualChildId:${asset.mediaId}:STAR",
+                                            childId = actualChildId,
+                                            type = "STAR",
+                                            subject = asset.subjectId,
+                                            amount = 5,
+                                            earnedAt = now,
+                                            metadata = "video_assessment_passed:${asset.mediaId}",
                                         )
-                                        _state.update { it.copy(newlyAwardedStickerName = badgeToAward.name) }
+                                    )
+
+                                    val newTotalSeconds = videoWatchLedgerDao.getTotalAccreditedSeconds(actualChildId)
+                                    val newEarnedStickers = VideoWatchRewardPolicy.calculateEarnedStickers(newTotalSeconds)
+
+                                    if (newEarnedStickers > prevEarnedStickers) {
+                                        val stickersToAward = newEarnedStickers - prevEarnedStickers
+                                        val availableBadges = allBadges.filter {
+                                            it.id !in earnedBadges && it.biome != "milestone"
+                                        }
+                                        buildList {
+                                            for (i in 0 until stickersToAward) {
+                                                val badgeToAward = availableBadges.getOrNull(i) ?: continue
+                                                collectedBadgeDao.insert(
+                                                    CollectedBadgeEntity(
+                                                        id = "${actualChildId}_${badgeToAward.id}",
+                                                        childId = actualChildId,
+                                                        badgeId = badgeToAward.id,
+                                                        biome = badgeToAward.biome,
+                                                        earnedDate = LocalDate.now().toString(),
+                                                    )
+                                                )
+                                                add(badgeToAward.name)
+                                            }
+                                        }
+                                    } else {
+                                        emptyList()
                                     }
                                 }
                             }
-                        } else {
-                            _state.update { current ->
-                                current.copy(assessmentQuiz = current.assessmentQuiz?.copy(isReplay = true))
-                            }
+                        }
+
+                        awardedBadgeNames.lastOrNull()?.let { name ->
+                            _state.update { it.copy(newlyAwardedStickerName = name) }
                         }
                     }
                 }

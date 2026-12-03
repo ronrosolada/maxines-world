@@ -21,6 +21,10 @@ import okhttp3.Request
 import java.io.File
 import java.io.FileOutputStream
 import java.io.IOException
+import java.nio.file.AtomicMoveNotSupportedException
+import java.nio.file.Files
+import java.nio.file.StandardCopyOption
+import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.TimeUnit
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -112,6 +116,12 @@ class QuickBitsRepository @Inject constructor(
         result
     }
 
+    /** One mutex per canonical target path; never evicted, so it cannot be lost mid-wait. */
+    private val itemMutexes = ConcurrentHashMap<String, Mutex>()
+
+    private fun mutexFor(target: File): Mutex =
+        itemMutexes.getOrPut(target.canonicalPath) { Mutex() }
+
     fun getLocalFile(item: QuickBitItem): File? {
         if (!QuickBitsStoragePolicy.isValidId(item.id)) return null
         val file = QuickBitsStoragePolicy.videoFile(storageDir, item.id)
@@ -129,59 +139,86 @@ class QuickBitsRepository @Inject constructor(
             if (!QuickBitsStoragePolicy.isValidId(item.id)) {
                 throw IOException("Invalid Quick Bits id for ${item.title}")
             }
-            downloadSemaphore.withPermit {
-                val targetFile = QuickBitsStoragePolicy.videoFile(storageDir, item.id)
+            val targetFile = QuickBitsStoragePolicy.videoFile(storageDir, item.id)
+            // Serialize per canonical target, outside the global semaphore: two callers for the
+            // same item must not share its .part file, and waiting on one item must not consume
+            // a download slot (M-MEDIA2).
+            mutexFor(targetFile).withLock {
                 if (targetFile.exists() && targetFile.length() > 0L) {
                     return@withContext targetFile
                 }
 
-                val tempFile = QuickBitsStoragePolicy.partialFile(storageDir, item.id)
-                if (tempFile.exists()) tempFile.delete()
+                downloadSemaphore.withPermit {
+                    val tempFile = QuickBitsStoragePolicy.partialFile(storageDir, item.id)
+                    if (tempFile.exists()) tempFile.delete()
 
-                val request = Request.Builder()
-                    .url(item.videoUrl)
-                    .build()
+                    val request = Request.Builder()
+                        .url(item.videoUrl)
+                        .build()
 
-                try {
-                    okHttpClient.newCall(request).execute().use { response ->
-                        if (!response.isSuccessful) {
-                            throw IOException("Failed to download video ${item.id}: HTTP ${response.code}")
-                        }
-                        val body = response.body ?: throw IOException("Empty response body for ${item.id}")
-                        val expectedBytes = if (item.sizeBytes > 0) item.sizeBytes else body.contentLength()
+                    try {
+                        okHttpClient.newCall(request).execute().use { response ->
+                            if (!response.isSuccessful) {
+                                throw IOException("Failed to download video ${item.id}: HTTP ${response.code}")
+                            }
+                            val body = response.body ?: throw IOException("Empty response body for ${item.id}")
+                            val expectedBytes = if (item.sizeBytes > 0) item.sizeBytes else body.contentLength()
 
-                        body.byteStream().use { input ->
-                            FileOutputStream(tempFile).use { output ->
-                                val buffer = ByteArray(8192)
-                                var read: Int
-                                var downloaded = 0L
+                            body.byteStream().use { input ->
+                                FileOutputStream(tempFile).use { output ->
+                                    val buffer = ByteArray(8192)
+                                    var read: Int
+                                    var downloaded = 0L
 
-                                while (input.read(buffer).also { read = it } != -1) {
-                                    output.write(buffer, 0, read)
-                                    downloaded += read
-                                    onProgress?.invoke(downloaded, expectedBytes)
+                                    while (input.read(buffer).also { read = it } != -1) {
+                                        output.write(buffer, 0, read)
+                                        downloaded += read
+                                        onProgress?.invoke(downloaded, expectedBytes)
+                                    }
                                 }
                             }
-                        }
 
-                        if (tempFile.length() <= 0L) {
-                            tempFile.delete()
-                            throw IOException("Downloaded file is empty for ${item.id}")
-                        }
+                            val writtenBytes = tempFile.length()
+                            if (writtenBytes <= 0L) {
+                                tempFile.delete()
+                                throw IOException("Downloaded file is empty for ${item.id}")
+                            }
+                            // Check the closed file, not the byte counter: a truncated stream
+                            // returns success from read() and would otherwise install a
+                            // short video that fails to play (M-MEDIA2).
+                            if (expectedBytes > 0 && writtenBytes != expectedBytes) {
+                                tempFile.delete()
+                                throw IOException(
+                                    "Downloaded ${item.id} has $writtenBytes bytes, expected $expectedBytes"
+                                )
+                            }
 
-                        if (targetFile.exists()) targetFile.delete()
-                        if (!tempFile.renameTo(targetFile)) {
-                            throw IOException("Failed to move temporary file to destination for ${item.id}")
+                            // Same-directory atomic rename: never a moment where the destination
+                            // is missing or half-written.
+                            moveAtomically(tempFile, targetFile)
+                            targetFile
                         }
-                        targetFile
+                    } catch (e: Exception) {
+                        if (tempFile.exists()) tempFile.delete()
+                        if (e is CancellationException) throw e
+                        throw IOException("Download failed for ${item.title}: ${e.message}", e)
                     }
-                } catch (e: Exception) {
-                    if (tempFile.exists()) tempFile.delete()
-                    if (e is CancellationException) throw e
-                    throw IOException("Download failed for ${item.title}: ${e.message}", e)
                 }
             }
         }
+
+    private fun moveAtomically(source: File, destination: File) {
+        try {
+            Files.move(
+                source.toPath(),
+                destination.toPath(),
+                StandardCopyOption.ATOMIC_MOVE,
+                StandardCopyOption.REPLACE_EXISTING,
+            )
+        } catch (_: AtomicMoveNotSupportedException) {
+            Files.move(source.toPath(), destination.toPath(), StandardCopyOption.REPLACE_EXISTING)
+        }
+    }
 
     suspend fun downloadAll(items: List<QuickBitItem>) = withContext(Dispatchers.IO) {
         downloadMutex.withLock {
