@@ -65,7 +65,7 @@ private val BADGE_PHOTO_RESOURCES = mapOf(
     "animal_photo_mammal_tamaraw" to R.drawable.animal_photo_mammal_tamaraw,
     "animal_photo_mammal_tarsier" to R.drawable.animal_photo_mammal_tarsier,
     "animal_photo_mammal_visayan_warty_pig" to R.drawable.animal_photo_mammal_visayan_warty_pig,
-    "animal_photo_reptile_box_turtle" to R.drawable.animal_photo_reptile_box_turtle,
+    "animal_photo_reptile_palawan_water_monitor" to R.drawable.animal_photo_reptile_palawan_water_monitor,
     "animal_photo_reptile_flying_lizard" to R.drawable.animal_photo_reptile_flying_lizard,
     "animal_photo_reptile_forest_turtle" to R.drawable.animal_photo_reptile_forest_turtle,
     "animal_photo_reptile_grays_monitor" to R.drawable.animal_photo_reptile_grays_monitor,
