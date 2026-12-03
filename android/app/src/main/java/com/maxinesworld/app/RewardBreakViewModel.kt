@@ -294,7 +294,11 @@ class RewardBreakViewModel @Inject constructor(
 
     private suspend fun publishPlaygroundDayPass(childId: String, rewardBreakId: String) {
         // Ensure an ACTIVE session exists so the hub can show Ready; create or refresh one.
-        val remaining = ensurePlaygroundSession(childId, rewardBreakId) ?: RewardBreakPolicy.DEFAULT_DURATION_MILLIS
+        val remaining = ensurePlaygroundSession(childId, rewardBreakId)
+        if (remaining == null) {
+            unavailable("This reward break is not available.")
+            return
+        }
         _state.value = RewardBreakUiState.Ready(
             entitlementId = rewardBreakId,
             durationMillis = RewardBreakPolicy.DEFAULT_DURATION_MILLIS,

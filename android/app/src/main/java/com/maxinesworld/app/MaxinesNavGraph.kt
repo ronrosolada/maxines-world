@@ -200,9 +200,14 @@ fun MaxinesNavGraph(navController: NavHostController) {
                             )
                         }
                         QuestAction.OpenPlayground -> {
-                            navController.navigate(
-                                MiniGameRoutes.hub(childId, GodModeManager.GOD_MODE_REWARD_BREAK_ID)
-                            )
+                            val godMode = (homeState as? PlayroomHomeUiState.Content)
+                                ?.quest?.godModeEnabled == true
+                            val breakId = if (godMode) {
+                                GodModeManager.GOD_MODE_REWARD_BREAK_ID
+                            } else {
+                                "reward-break:$childId:${java.time.LocalDate.now(java.time.ZoneId.systemDefault())}"
+                            }
+                            navController.navigate(MiniGameRoutes.hub(childId, breakId))
                         }
                     }
                 },
