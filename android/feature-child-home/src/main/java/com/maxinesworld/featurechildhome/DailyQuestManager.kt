@@ -158,17 +158,17 @@ class DailyQuestManager @Inject constructor(
             includeHomePracticeMission(
                 proficiency = filipinoProficiency,
                 phraseCardIds = caregiverPhraseRepository.loadCards().map { it.id },
-                regularQuestIds = injectDueSpacedReviews(
-                    records = masteryRecordDao.getByChild(childId),
-                    regularQuestIds = regularSelection.ids,
-                ),
+                // Spaced-review ids ("review:...") are not resolvable or completable yet.
+                // Re-enable only when QuestTargetResolver, completion writing and
+                // DailyQuestRewardWriter all handle the "review:" prefix.
+                regularQuestIds = regularSelection.ids,
                 dayKey = dayKey,
             )
         )
         var set = dailyQuestSetDao.getByChildAndDay(childId, dayKey)
             ?: createSet(childId, dayKey, selection.ids)
         val persistedIds = parseIds(set.assignedQuestIds)
-        val upgradedLegacyAssignment = persistedIds.any(::isLegacyLessonId)
+        val upgradedLegacyAssignment = DailyQuestManager.requiresQuestSetUpgrade(persistedIds)
         val needsBeginnerHomeMission = filipinoProficiency == FilipinoProficiency.BEGINNER &&
             persistedIds.none { it.startsWith(HOME_PHRASE_PREFIX) }
         if (upgradedLegacyAssignment || needsBeginnerHomeMission) {
@@ -357,7 +357,7 @@ class DailyQuestManager @Inject constructor(
         runCatching { json.decodeFromString<List<String>>(raw) }
             .getOrElse { raw.split('|').map(String::trim).filter(String::isNotEmpty) }
 
-    private companion object {
+    internal companion object {
         const val RELEASED = "RELEASED"
         const val ARENA_PREFIX = "arena:"
         const val ARENA_REWARD_PREFIX = "assessment_arena_passed:"
@@ -367,5 +367,12 @@ class DailyQuestManager @Inject constructor(
         )
 
         fun isLegacyLessonId(id: String): Boolean = LEGACY_LESSON_ID.matches(id)
+
+        /**
+         * Persisted sets need rebuilding when they contain a legacy lesson id or
+         * a spaced-review id, which is not resolvable or completable yet (C4).
+         */
+        internal fun requiresQuestSetUpgrade(ids: List<String>): Boolean =
+            ids.any { isLegacyLessonId(it) || it.startsWith("review:") }
     }
 }
