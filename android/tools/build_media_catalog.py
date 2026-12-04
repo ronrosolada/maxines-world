@@ -134,6 +134,7 @@ def main() -> int:
         required=True,
         help="Tracked assessment source; exactly ten child-facing items per mediaId",
     )
+    parser.add_argument("--write", action="store_true", help="write the catalog (default: validate only)")
     parser.add_argument(
         "--allow-unassessed-media",
         action="store_true",
@@ -195,6 +196,9 @@ def main() -> int:
         "generatedAt": datetime.now(timezone.utc).isoformat(),
         "media": media,
     }
+    if not args.write:
+        print(f"validated {len(media)} assets; would write {args.output} (pass --write to apply)")
+        return 0
     args.output.parent.mkdir(parents=True, exist_ok=True)
     args.output.write_text(json.dumps(catalog, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
     print(f"wrote {args.output} with {len(media)} assets")

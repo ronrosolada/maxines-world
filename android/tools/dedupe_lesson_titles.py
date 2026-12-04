@@ -76,8 +76,11 @@ def rewrite_title(path: Path, new_title: str) -> None:
 
 def main() -> int:
     parser = argparse.ArgumentParser()
-    parser.add_argument("--check", action="store_true", help="report planned changes without writing")
+    parser.add_argument("--write", action="store_true", help="apply title rewrites (default: report only)")
+    parser.add_argument("--check", action="store_true", help="report and fail if duplicate titles remain")
     args = parser.parse_args()
+    if args.write and args.check:
+        parser.error("--write and --check are mutually exclusive")
 
     lessons = load_lessons()
     planned = planned_titles(lessons)
@@ -97,6 +100,9 @@ def main() -> int:
 
     if args.check:
         return 0 if not duplicate_after else 1
+    if not args.write:
+        print("(report only — re-run with --write to apply)")
+        return 0
 
     for path, _, new in changes:
         rewrite_title(path, new)

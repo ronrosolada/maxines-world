@@ -50,8 +50,11 @@ def main() -> int:
     parser = argparse.ArgumentParser()
     parser.add_argument("--catalog", type=Path, default=DEFAULT_CATALOG)
     parser.add_argument("--output", type=Path, default=DEFAULT_OUTPUT)
+    parser.add_argument("--write", action="store_true", help="apply changes (default: dry run)")
     parser.add_argument("--check", action="store_true", help="fail if output is not reproducible")
     args = parser.parse_args()
+    if args.write and args.check:
+        parser.error("--write and --check are mutually exclusive")
 
     catalog = json.loads(args.catalog.read_text(encoding="utf-8"))
     rendered = json.dumps(build_manifest(catalog), indent=2, ensure_ascii=False) + "\n"
@@ -60,6 +63,9 @@ def main() -> int:
             print(f"{args.output} is not synchronized with {args.catalog}")
             return 1
         print(f"Verified {args.output}: 237 videos / 1,185 reviewed items")
+        return 0
+    if not args.write:
+        print(f"Would write {args.output}: 237 videos / 1,185 reviewed items (pass --write to apply)")
         return 0
     args.output.write_text(rendered, encoding="utf-8")
     print(f"Wrote {args.output}: 237 videos / 1,185 reviewed items")

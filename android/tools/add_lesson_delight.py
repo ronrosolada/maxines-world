@@ -394,8 +394,11 @@ def main() -> int:
         type=Path,
         default=Path(__file__).resolve().parents[1] / "app/src/main/assets/content-pack/month-01/lessons",
     )
+    parser.add_argument("--write", action="store_true", help="apply changes (default: dry run)")
     parser.add_argument("--check", action="store_true", help="validate without writing")
     args = parser.parse_args()
+    if args.write and args.check:
+        parser.error("--write and --check are mutually exclusive")
 
     files = sorted(args.root.glob("*.json"))
     if not files:
@@ -406,7 +409,7 @@ def main() -> int:
     failures: list[tuple[str, str]] = []
     for path in files:
         try:
-            did_change, message = transform(path, write=not args.check)
+            did_change, message = transform(path, write=args.write)
             if did_change:
                 changed += 1
             if message.startswith("missing"):
@@ -414,7 +417,7 @@ def main() -> int:
         except Exception as exc:  # pragma: no cover - CLI guard
             failures.append((path.name, f"{type(exc).__name__}: {exc}"))
 
-    mode = "CHECK" if args.check else "UPDATED"
+    mode = "CHECK" if args.check else ("UPDATED" if args.write else "DRY-RUN")
     print(f"{mode}: {len(files)} lessons; changed={changed}; failures={len(failures)}")
     for name, reason in failures:
         print(f"FAIL {name}: {reason}")

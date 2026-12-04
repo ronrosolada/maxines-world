@@ -9,7 +9,7 @@ planner never assigns unassessed media.
 
 Usage:
   python3 mark_media_released.py --catalog /path/to/catalog.json [--grade 3]
-                                 [--all] [--dry-run]
+                                 [--all] [--write]
 
 The script is idempotent: already-released entries are counted, not rewritten.
 A .bak backup of the catalog is written next to it before any modification.
@@ -32,8 +32,11 @@ def main() -> int:
         action="store_true",
         help="release every assessed entry regardless of grade",
     )
-    parser.add_argument("--dry-run", action="store_true")
+    parser.add_argument("--write", action="store_true", help="apply release changes (default: dry run)")
+    parser.add_argument("--dry-run", action="store_true", help="deprecated; dry run is the default")
     args = parser.parse_args()
+    if args.write and args.dry_run:
+        parser.error("--write and --dry-run are mutually exclusive")
 
     if not args.grade and not args.all:
         parser.error("choose --grade N or --all")
@@ -69,7 +72,9 @@ def main() -> int:
     if len(changed) > 10:
         print(f"  ... and {len(changed) - 10} more")
 
-    if args.dry_run or not changed:
+    if not args.write or not changed:
+        if changed:
+            print("(dry run — pass --write to release)")
         return 0
 
     backup = args.catalog.with_suffix(args.catalog.suffix + ".bak")
