@@ -30,15 +30,27 @@ class ContentEndpointsTest {
     }
 
     @Test
-    fun `resolve leaves absolute urls untouched`() {
+    fun `resolve keeps absolute urls on a trusted host`() {
         assertEquals(
-            "https://cdn.example.test/a.mp4",
-            ContentEndpoints.resolve("https://cdn.example.test/a.mp4", "http://content.test"),
+            "https://content.test/a.mp4",
+            ContentEndpoints.resolve("https://content.test/a.mp4", "http://content.test"),
         )
-        assertEquals(
-            "http://192.0.2.10/a.mp4",
-            ContentEndpoints.resolve("http://192.0.2.10/a.mp4", "http://content.test"),
-        )
+    }
+
+    @Test
+    fun `resolve refuses absolute urls on any other host`() {
+        assertNull(ContentEndpoints.resolve("https://cdn.example.test/a.mp4", "http://content.test"))
+        assertNull(ContentEndpoints.resolve("http://192.0.2.10/a.mp4", "http://content.test"))
+        assertNull(ContentEndpoints.resolve("file:///sdcard/a.mp4", "http://content.test"))
+    }
+
+    @Test
+    fun `trusted urls must parse and match the configured host`() {
+        val host = ContentEndpoints.baseUrl.substringAfter("://").substringBefore("/")
+        assertTrue(ContentEndpoints.isTrustedUrl("https://$host/quickbits/a.mp4"))
+        assertFalse(ContentEndpoints.isTrustedUrl("https://cdn.example.test/a.mp4"))
+        assertFalse(ContentEndpoints.isTrustedUrl("not a url"))
+        assertFalse(ContentEndpoints.isTrustedUrl("http://$host.evil.test/a.mp4"))
     }
 
     @Test

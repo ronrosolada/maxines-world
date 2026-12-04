@@ -98,7 +98,7 @@ class QuickBitsCatalogParsingTest {
     }
 
     @Test
-    fun `absolute catalog urls survive resolution unchanged`() {
+    fun `absolute catalog urls stay unchanged on the trusted host`() {
         val catalog = QuickBitsCatalog(
             version = 1,
             section = "Quick Bits",
@@ -108,7 +108,7 @@ class QuickBitsCatalogParsingTest {
                     title = "What Is a Nebula",
                     category = "space",
                     durationSeconds = 169,
-                    videoUrl = "https://cdn.example.test/qb_space_0MzWiKjSr9I.mp4",
+                    videoUrl = "https://content.test/qb_space_0MzWiKjSr9I.mp4",
                 ),
             ),
         )
@@ -116,10 +116,47 @@ class QuickBitsCatalogParsingTest {
         val resolved = catalog.withResolvedMediaUrls("http://content.test")
 
         assertEquals(
-            "https://cdn.example.test/qb_space_0MzWiKjSr9I.mp4",
+            "https://content.test/qb_space_0MzWiKjSr9I.mp4",
             resolved.items.single().videoUrl,
         )
         assertNull(resolved.items.single().thumbnailUrl)
+    }
+
+    @Test
+    fun `catalog items pointing off the trusted host are dropped`() {
+        val catalog = QuickBitsCatalog(
+            version = 1,
+            section = "Quick Bits",
+            items = listOf(
+                QuickBitItem(
+                    id = "qb_space_evil",
+                    title = "Off-host video",
+                    category = "space",
+                    durationSeconds = 10,
+                    videoUrl = "https://cdn.example.test/evil.mp4",
+                ),
+                QuickBitItem(
+                    id = "qb_space_thumb",
+                    title = "Off-host thumbnail",
+                    category = "space",
+                    durationSeconds = 10,
+                    videoUrl = "quickbits/good.mp4",
+                    thumbnailUrl = "https://cdn.example.test/evil.jpg",
+                ),
+                QuickBitItem(
+                    id = "qb_space_good",
+                    title = "Good",
+                    category = "space",
+                    durationSeconds = 10,
+                    videoUrl = "quickbits/good.mp4",
+                ),
+            ),
+        )
+
+        val resolved = catalog.withResolvedMediaUrls("http://content.test")
+
+        assertEquals(listOf("qb_space_good"), resolved.items.map { it.id })
+        assertEquals("http://content.test/quickbits/good.mp4", resolved.items.single().videoUrl)
     }
 
     @Test

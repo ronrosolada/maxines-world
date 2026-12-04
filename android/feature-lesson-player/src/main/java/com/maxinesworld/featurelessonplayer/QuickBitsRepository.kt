@@ -39,16 +39,23 @@ data class BulkDownloadProgress(
     val error: String? = null,
 )
 
+/**
+ * The catalog names exact files on the household host. Redirects are disabled
+ * because a redirect is either a misconfiguration or an attempt to move
+ * playback or downloads off-host after the catalog was validated.
+ */
+internal fun quickBitsHttpClient(): OkHttpClient = OkHttpClient.Builder()
+    .connectTimeout(15, TimeUnit.SECONDS)
+    .readTimeout(60, TimeUnit.SECONDS)
+    .followRedirects(false)
+    .followSslRedirects(false)
+    .build()
+
 @Singleton
 class QuickBitsRepository @Inject constructor(
     @ApplicationContext private val context: Context,
 ) {
-    private val okHttpClient: OkHttpClient = OkHttpClient.Builder()
-        .connectTimeout(15, TimeUnit.SECONDS)
-        .readTimeout(60, TimeUnit.SECONDS)
-        .followRedirects(true)
-        .followSslRedirects(true)
-        .build()
+    private val okHttpClient: OkHttpClient = quickBitsHttpClient()
 
     private val json = Json {
         ignoreUnknownKeys = true
@@ -138,6 +145,9 @@ class QuickBitsRepository @Inject constructor(
         withContext(Dispatchers.IO) {
             if (!QuickBitsStoragePolicy.isValidId(item.id)) {
                 throw IOException("Invalid Quick Bits id for ${item.title}")
+            }
+            if (!ContentEndpoints.isTrustedUrl(item.videoUrl)) {
+                throw IOException("Refusing to download ${item.title} from an untrusted host")
             }
             val targetFile = QuickBitsStoragePolicy.videoFile(storageDir, item.id)
             // Serialize per canonical target, outside the global semaphore: two callers for the
@@ -314,10 +324,12 @@ class QuickBitsRepository @Inject constructor(
 internal fun QuickBitsCatalog.withResolvedMediaUrls(
     baseUrl: String = ContentEndpoints.baseUrl,
 ): QuickBitsCatalog = copy(
-    items = items.map { item ->
-        item.copy(
-            videoUrl = ContentEndpoints.resolve(item.videoUrl, baseUrl),
-            thumbnailUrl = item.thumbnailUrl?.let { ContentEndpoints.resolve(it, baseUrl) },
-        )
+    items = items.mapNotNull { item ->
+        val videoUrl = ContentEndpoints.resolve(item.videoUrl, baseUrl)
+            ?: return@mapNotNull null
+        val rawThumbnail = item.thumbnailUrl
+        val thumbnailUrl = rawThumbnail?.let { ContentEndpoints.resolve(it, baseUrl) }
+        if (rawThumbnail != null && thumbnailUrl == null) return@mapNotNull null
+        item.copy(videoUrl = videoUrl, thumbnailUrl = thumbnailUrl)
     },
 )
