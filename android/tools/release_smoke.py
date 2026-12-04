@@ -1,0 +1,183 @@
+#!/usr/bin/env python3
+"""Smoke the minified releaseSmoke APK through the child-critical screens.
+
+Runs against a freshly installed package with cleared data. Uses uiautomator
+rather than coordinates so it survives different emulator densities.
+"""
+import argparse
+import re
+import subprocess
+import sys
+import time
+import xml.etree.ElementTree as ET
+
+BOUNDS = re.compile(r"\[(\d+),(\d+)\]\[(\d+),(\d+)\]")
+
+
+class Smoke:
+    def __init__(self, package: str):
+        self.package = package
+
+    def adb(self, *args: str) -> str:
+        return subprocess.check_output(["adb", *args], text=True, stderr=subprocess.STDOUT, timeout=45)
+
+    def dump(self) -> ET.Element:
+        self.adb("shell", "uiautomator", "dump", "/sdcard/window.xml")
+        self.adb("pull", "/sdcard/window.xml", "/tmp/release-smoke-window.xml")
+        return ET.parse("/tmp/release-smoke-window.xml").getroot()
+
+    def find(self, text=None, desc=None, prefix=False):
+        for node in self.dump().iter("node"):
+            value = node.get("text") if text is not None else node.get("content-desc")
+            wanted = text if text is not None else desc
+            if not value or not wanted:
+                continue
+            if (prefix and value.startswith(wanted)) or (not prefix and value == wanted):
+                match = BOUNDS.match(node.get("bounds", ""))
+                if match:
+                    x = (int(match[1]) + int(match[3])) // 2
+                    y = (int(match[2]) + int(match[4])) // 2
+                    return x, y
+        return None
+
+    def tap(self, text=None, desc=None, prefix=False):
+        point = self.find(text, desc, prefix)
+        if not point:
+            raise AssertionError(f"not on screen: text={text!r} desc={desc!r}")
+        self.adb("shell", "input", "tap", str(point[0]), str(point[1]))
+        time.sleep(0.5)
+
+    def wait(self, text=None, desc=None, prefix=False, timeout=25):
+        deadline = time.time() + timeout
+        while time.time() < deadline:
+            if self.find(text, desc, prefix):
+                return
+            time.sleep(0.7)
+        raise AssertionError(f"timed out waiting for text={text!r} desc={desc!r}")
+
+    def wait_any(self, texts, timeout=25):
+        deadline = time.time() + timeout
+        while time.time() < deadline:
+            for text in texts:
+                if self.find(text=text):
+                    return text
+            time.sleep(0.7)
+        raise AssertionError(f"timed out waiting for any of {texts}")
+
+    def type_child_name(self, name: str):
+        for node in self.dump().iter("node"):
+            if node.get("class") == "android.widget.EditText":
+                match = BOUNDS.match(node.get("bounds", ""))
+                x = (int(match[1]) + int(match[3])) // 2
+                y = (int(match[2]) + int(match[4])) // 2
+                self.adb("shell", "input", "tap", str(x), str(y))
+                time.sleep(0.3)
+                self.adb("shell", "input", "text", name)
+                time.sleep(0.3)
+                self.adb("shell", "input", "keyevent", "4")
+                time.sleep(0.3)
+                return
+        raise AssertionError("no child-name field")
+
+    def run(self):
+        self.adb("shell", "am", "force-stop", self.package)
+        self.adb("shell", "pm", "clear", self.package)
+        self.adb("logcat", "-c")
+        self.adb("shell", "am", "start", "-W", "-n", f"{self.package}/com.maxinesworld.app.MainActivity")
+        self.wait_any(["Welcome to Maxine's World!", "Who's learning today?", "Hi, "])
+
+        if self.find(text="Choose a 6-digit PIN"):
+            for _ in range(6):
+                self.tap(text="1")
+            self.wait(text="Re-enter your PIN")
+            for _ in range(6):
+                self.tap(text="1")
+
+        if self.find(text="Create Child Profile"):
+            self.type_child_name("Smoke")
+            self.tap(text="Start Learning!")
+            self.wait(text="Who's learning today?")
+        if self.find(text="Who's learning today?"):
+            profile = self.find(text="Smoke")
+            if profile:
+                self.tap(text="Smoke")
+
+        print("stage: home")
+        self.wait(text="Enter arena")
+        # Quick Bits (the video explorer).
+        print("stage: quick bits")
+        self.tap(desc="Quick Bits video explorer", prefix=True)
+        self.wait_any(["Quick Bits", "All Shorts", "No videos yet"])
+        self.adb("shell", "input", "keyevent", "4")
+        self.wait(text="Enter arena")
+
+        # Assessment Arena: open a subject, start a pack, land on Q1.
+        print("stage: arena")
+        self.tap(text="Enter arena")
+        self.wait(text="Assessment Arena")
+        subject = self.wait_any(
+            ["Bayan at Kultura", "Number Fun", "Discovery", "Story Time", "Kindness"]
+        )
+        self.tap(text=subject)
+        self.wait(text="Take quiz")
+        self.tap(text="Take quiz")
+        self.wait(text="Q1 of 10")
+        print("stage: arena q1")
+
+        print("stage: relaunch home")
+        self.adb("shell", "am", "force-stop", self.package)
+        self.adb("shell", "am", "start", "-W", "-n", f"{self.package}/com.maxinesworld.app.MainActivity")
+        self.wait_any(["Who's learning today?", "Enter arena", "Hi, "])
+        if self.find(text="Who's learning today?"):
+            self.tap(text="Smoke")
+        self.wait(text="Enter arena")
+
+        # Parent gate.
+        point = self.find(desc="Parents, locked")
+        if point:
+            self.adb("shell", "input", "tap", str(point[0]), str(point[1]))
+        else:
+            self.tap(text="Parents")
+        self.wait_any(["Parent Access", "Enter Parent PIN"])
+        print("stage: parent gate")
+
+        if not self.adb("shell", "pidof", self.package).strip():
+            raise AssertionError("app process died during smoke run")
+        self.check_crash_log()
+
+    def check_crash_log(self):
+        log = self.adb("logcat", "-d", "-v", "threadtime")
+        for match in re.finditer(r"FATAL EXCEPTION", log):
+            tail = log[match.start(): match.start() + 2500]
+            if self.package in tail:
+                raise AssertionError("app crash in logcat:\n" + tail)
+        for term in ("ClassNotFoundException", "NoSuchMethodError", "NoClassDefFoundError"):
+            for match in re.finditer(term, log):
+                nearby = log[max(0, match.start() - 2000): match.start() + 500]
+                if self.package in nearby:
+                    raise AssertionError(f"{term} near the app in logcat")
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--package", default="com.maxinesworld.app.releasesmoke")
+    args = parser.parse_args()
+    smoke = Smoke(args.package)
+    try:
+        smoke.run()
+    except Exception as error:
+        print(f"RELEASE SMOKE FAILED: {error}", file=sys.stderr)
+        try:
+            smoke.adb("shell", "uiautomator", "dump", "/sdcard/failure.xml")
+            smoke.adb("pull", "/sdcard/failure.xml", "/tmp/release-smoke-failure.xml")
+            print("UI dump: /tmp/release-smoke-failure.xml", file=sys.stderr)
+            print(smoke.adb("logcat", "-d", "-t", "200"), file=sys.stderr)
+        except Exception:
+            pass
+        return 1
+    print("RELEASE SMOKE PASSED: onboarding, child home, Quick Bits, Arena Q1, parent gate")
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

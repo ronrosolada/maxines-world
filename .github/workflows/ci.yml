@@ -304,7 +304,7 @@ jobs:
         # Build before booting the emulator. The first multi-module build can
         # take 15+ minutes; leaving the emulator idle during that work caused
         # API 34 to go offline before app tests started.
-        run: ./gradlew :core-database:assembleDebug :core-database:assembleDebugAndroidTest :app:assembleDebug :app:assembleDebugAndroidTest :feature-auth:assembleDebug :feature-auth:assembleDebugAndroidTest :feature-child-home:assembleDebug :feature-child-home:assembleDebugAndroidTest :feature-rewards:assembleDebug :feature-rewards:assembleDebugAndroidTest :feature-lesson-player:assembleDebug :feature-lesson-player:assembleDebugAndroidTest --stacktrace --no-daemon --max-workers=1
+        run: ./gradlew :core-database:assembleDebug :core-database:assembleDebugAndroidTest :app:assembleDebug :app:assembleDebugAndroidTest :feature-auth:assembleDebug :feature-auth:assembleDebugAndroidTest :feature-child-home:assembleDebug :feature-child-home:assembleDebugAndroidTest :feature-rewards:assembleDebug :feature-rewards:assembleDebugAndroidTest :feature-lesson-player:assembleDebug :feature-lesson-player:assembleDebugAndroidTest :app:assembleReleaseSmoke --stacktrace --no-daemon --max-workers=1
         working-directory: android
 
       - name: Run connected tests on emulator
@@ -342,6 +342,8 @@ jobs:
             adb shell wm size 1600x2560
             adb shell wm density 240
             ./gradlew :core-database:connectedDebugAndroidTest :app:connectedDebugAndroidTest :feature-auth:connectedDebugAndroidTest :feature-child-home:connectedDebugAndroidTest :feature-rewards:connectedDebugAndroidTest :feature-lesson-player:connectedDebugAndroidTest --stacktrace --no-daemon --max-workers=1
+            adb install -r app/build/outputs/apk/releaseSmoke/app-releaseSmoke.apk
+            python3 tools/release_smoke.py
 
       - name: Upload migration test report
         if: always()
