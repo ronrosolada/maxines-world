@@ -452,12 +452,14 @@ class ParentDashboardViewModel @Inject constructor(
                 is AppUpdateResult.ReadyToInstall -> {
                     extras.update {
                         it.copy(
-                            isUpdatingApp = false,
                             updateProgress = 1.0f,
                             updateStatusMessage = "Download complete! Opening package installer...",
                         )
                     }
-                    appUpdateManager.install(result.apkFile)
+                    // Keep the button disabled until the installer intent has actually launched.
+                    appUpdateManager.install(result.apkFile) {
+                        extras.update { it.copy(isUpdatingApp = false) }
+                    }
                 }
                 is AppUpdateResult.Rejected -> extras.update {
                     it.copy(isUpdatingApp = false, updateStatusMessage = result.reason)
