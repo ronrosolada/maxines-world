@@ -74,7 +74,7 @@ At 3/3, one reconciliation transaction creates:
 
 ### Home-phrase practice
 
-Completing a home-phrase card inserts a completion row and **one** `STAR` with id `home-phrase-star:{childId}:{dayKey}:{questId}`. It is idempotent per child/day/card. Today completion is a **single tap**; the hold-to-confirm change is T3.9 in the review plan.
+Completing a home-phrase card inserts a completion row and **one** `STAR` with id `home-phrase-star:{childId}:{dayKey}:{questId}`. It is idempotent per child/day/card. Completion requires a **grown-up hold-to-confirm** button (1.5 s with a visible fill); a quick tap never records practice. The whole mission card is non-tappable while a home phrase is pending, and TalkBack exposes an explicit Confirm action.
 
 ### Ranger days
 
