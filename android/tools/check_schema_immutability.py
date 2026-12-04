@@ -1,9 +1,11 @@
 #!/usr/bin/env python3
 """Fail if a shipped Room schema was edited, deleted, or newly invented.
 
-`schemas/<N>.json` below the current @Database version is a historical record.
-It must match the base branch byte-for-byte. The current schema and future
-versions may change; only the next version is allowed to diverge.
+`schemas/<N>.json` at or below the @Database version recorded at the base ref
+is a historical record: it must have been present there and match it
+byte-for-byte. Versions added since the base ref are this change's new
+schemas and may be new, but the schema for the current version must already
+be tracked, otherwise a release could ship without its migration record.
 """
 from __future__ import annotations
 
@@ -28,52 +30,76 @@ def git(repo: Path, *args: str) -> str:
     ).stdout
 
 
-def current_database_version(repo: Path) -> int:
-    text = (repo / DATABASE_FILE).read_text(encoding="utf-8")
+def _database_version(text: str, source: str) -> int:
     match = re.search(r"@Database\(.*?version\s*=\s*(\d+)", text, re.DOTALL)
     if not match:
-        raise SystemExit(f"could not read @Database version from {DATABASE_FILE}")
+        raise SystemExit(f"could not read @Database version from {source}")
     return int(match.group(1))
 
 
-def schema_versions(directory: Path, current: int) -> dict[int, Path]:
-    """Local schema files older than the current database version."""
+def current_database_version(repo: Path) -> int:
+    return _database_version((repo / DATABASE_FILE).read_text(encoding="utf-8"), DATABASE_FILE)
+
+
+def base_database_version(repo: Path, base_ref: str) -> int:
+    text = git(repo, "show", f"{base_ref}:{DATABASE_FILE}")
+    return _database_version(text, f"{base_ref}:{DATABASE_FILE}")
+
+
+def schema_versions(directory: Path, limit: int) -> dict[int, Path]:
+    """Local schema files at or below `limit` (the version shipped at base)."""
     found: dict[int, Path] = {}
     for path in directory.glob("*.json"):
         match = re.fullmatch(r"(\d+)\.json", path.name)
         if not match:
             continue
         version = int(match.group(1))
-        if version < current:
+        if version <= limit:
             found[version] = path
     return found
 
 
-def base_schema_versions(repo: Path, base_ref: str, current: int) -> dict[int, str]:
+def base_schema_versions(repo: Path, base_ref: str, limit: int) -> dict[int, str]:
     paths = git(repo, "ls-tree", "-r", "--name-only", base_ref, "--", SCHEMAS_DIR).splitlines()
     found: dict[int, str] = {}
     for rel in paths:
         match = re.fullmatch(re.escape(SCHEMAS_DIR) + r"/(\d+)\.json", rel)
-        if match and int(match.group(1)) < current:
+        if match and int(match.group(1)) <= limit:
             found[int(match.group(1))] = rel
     return found
 
 
+def is_tracked(repo: Path, rel: str) -> bool:
+    result = subprocess.run(
+        ["git", "ls-files", "--error-unmatch", "--", rel],
+        cwd=repo,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.PIPE,
+        text=True,
+    )
+    return result.returncode == 0
+
+
 def check(repo: Path, base_ref: str) -> list[str]:
     current = current_database_version(repo)
+    base_version = base_database_version(repo, base_ref)
     directory = repo / SCHEMAS_DIR
-    local = schema_versions(directory, current)
-    base = base_schema_versions(repo, base_ref, current)
+    local = schema_versions(directory, base_version)
+    base = base_schema_versions(repo, base_ref, base_version)
 
     errors: list[str] = []
     for version in sorted(set(base) - set(local)):
         errors.append(f"schema {version}.json was deleted; shipped schemas are immutable")
     for version in sorted(set(local) - set(base)):
-        errors.append(f"schema {version}.json is below the current v{current} but missing from {base_ref}")
+        errors.append(f"schema {version}.json is below the base version v{base_version} but missing from {base_ref}")
     for version in sorted(set(local) & set(base)):
         rel = f"{SCHEMAS_DIR}/{version}.json"
         if (repo / rel).read_bytes() != git(repo, "show", f"{base_ref}:{rel}").encode():
-            errors.append(f"schema {version}.json differs from {base_ref}; add v{current + 1} instead")
+            errors.append(f"schema {version}.json differs from {base_ref}; add v{base_version + 1} instead")
+
+    current_rel = f"{SCHEMAS_DIR}/{current}.json"
+    if not is_tracked(repo, current_rel):
+        errors.append(f"schema {current}.json for the current v{current} is untracked; commit it")
     return errors
 
 

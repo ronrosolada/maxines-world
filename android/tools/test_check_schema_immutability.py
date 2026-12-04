@@ -33,6 +33,15 @@ class CheckSchemaImmutabilityTest(unittest.TestCase):
     def git(self, *args):
         subprocess.run(["git", *args], cwd=self.repo, check=True, capture_output=True)
 
+    def bump_version(self, version):
+        (self.repo / DATABASE).write_text(
+            "@Database(\n    entities = [A::class, B::class],\n    version = %d,\n)\n" % version,
+            encoding="utf-8",
+        )
+
+    def add_schema(self, version):
+        (self.repo / SCHEMAS / f"{version}.json").write_text('{"version": %d}\n' % version)
+
     def run_check(self):
         return subprocess.run(
             [sys.executable, str(SCRIPT), "--repo", str(self.repo), "--base-ref", "HEAD"],
@@ -50,10 +59,28 @@ class CheckSchemaImmutabilityTest(unittest.TestCase):
         self.assertEqual(1, result.returncode)
         self.assertIn("schema 1.json differs", result.stderr)
 
-    def testEditingCurrentSchemaIsAllowed(self):
+    def testEditingTheSchemaThatShippedAtBaseFails(self):
         (self.repo / SCHEMAS / "2.json").write_text('{"version": 2, "changed": true}\n')
         result = self.run_check()
+        self.assertEqual(1, result.returncode)
+        self.assertIn("differs from HEAD", result.stderr)
+
+    def testANewSchemaAboveTheBaseVersionMustBeTracked(self):
+        self.bump_version(3)
+        (self.repo / SCHEMAS / "3.json").write_text('{"version": 3}\n')
+        result = self.run_check()
+        self.assertEqual(1, result.returncode)
+        self.assertIn("untracked", result.stderr)
+
+        self.git("add", SCHEMAS + "/3.json")
+        result = self.run_check()
         self.assertEqual(0, result.returncode, result.stderr)
+
+    def testChangingTheVersionWithoutItsSchemaFails(self):
+        self.bump_version(3)
+        result = self.run_check()
+        self.assertEqual(1, result.returncode)
+        self.assertIn("schema 3.json for the current v3 is untracked", result.stderr)
 
     def testDeletingShippedSchemaFails(self):
         (self.repo / SCHEMAS / "1.json").unlink()

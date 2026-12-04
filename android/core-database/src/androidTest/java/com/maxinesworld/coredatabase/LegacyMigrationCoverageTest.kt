@@ -29,35 +29,48 @@ class LegacyMigrationCoverageTest {
     }
 
     @Test
-    fun everyShippedVersionReachesCurrentWithRowsIntact() {
-        val starts = listOf(
-            1 to SchemaSource.Exported,
-            3 to SchemaSource.Exported,
-            4 to SchemaSource.Exported,
-            5 to SchemaSource.Asset("legacy/5-snake.json"),
-            5 to SchemaSource.Asset("legacy/5-camel.json"),
-            6 to SchemaSource.Exported,
-            7 to SchemaSource.Exported,
-            8 to SchemaSource.Exported,
-            9 to SchemaSource.Exported,
-            10 to SchemaSource.Exported,
-            11 to SchemaSource.Asset("legacy/11-shipped.json"),
-            12 to SchemaSource.Exported,
-            13 to SchemaSource.Exported,
-        )
+    fun everyPublishedVersionReachesCurrentWithRowsIntact() {
+        // Enumerate the committed Room schemas instead of a hand-kept list:
+        // when v15 lands, v14 is covered automatically on the next run.
+        val published = context.assets.list(SCHEMA_DIR).orEmpty()
+            .mapNotNull { name -> Regex("(\\d+)\\.json").matchEntire(name)?.groupValues?.get(1)?.toInt() }
+            .sorted()
+        val current = published.maxOrNull() ?: error("no exported Room schemas found under $SCHEMA_DIR")
+        assertTrue("expected schemas below v$current", published.any { it < current })
+
+        val starts = buildList {
+            published.filter { it < current }.forEach { version ->
+                when (version) {
+                    // Version 5 shipped twice: snake_case and camelCase devices.
+                    5 -> {
+                        add(version to SchemaSource.Asset("legacy/5-snake.json"))
+                        add(version to SchemaSource.Asset("legacy/5-camel.json"))
+                    }
+                    11 -> {
+                        // Two real v11 shapes: devices that predate the column
+                        // (added with BEGINNER) and devices that already had a
+                        // chosen proficiency (which must be preserved).
+                        add(version to SchemaSource.Asset("legacy/11-shipped.json"))
+                        add(version to SchemaSource.Asset("legacy/11-filipino.json"))
+                    }
+                    else -> add(version to SchemaSource.Exported)
+                }
+            }
+        }
         starts.forEachIndexed { index, (version, source) ->
-            verifyUpgrade("legacy-$version-$index.db", version, source)
+            verifyUpgrade("legacy-$version-$index.db", version, source, current)
         }
     }
 
-    private fun verifyUpgrade(name: String, version: Int, source: SchemaSource) {
+    private fun verifyUpgrade(name: String, version: Int, source: SchemaSource, currentVersion: Int) {
         context.deleteDatabase(name)
         val schema = when (source) {
-            is SchemaSource.Exported -> readAsset("com.maxinesworld.coredatabase.MaxinesDatabase/$version.json")
+            is SchemaSource.Exported -> readAsset("$SCHEMA_DIR/$version.json")
             is SchemaSource.Asset -> readAsset(source.path)
         }
         val database = JSONObject(schema).getJSONObject("database")
-        val tables = createAndSeed(name, version, database)
+        val filipinoMarker = source == SchemaSource.Asset("legacy/11-filipino.json")
+        val tables = createAndSeed(name, version, database, filipinoMarker)
 
         val room = Room.databaseBuilder(context, MaxinesDatabase::class.java, name)
             .addMigrations(*MaxinesMigrations.ALL_MIGRATIONS)
@@ -66,7 +79,7 @@ class LegacyMigrationCoverageTest {
         openDatabases += room
         val db = room.openHelper.writableDatabase
 
-        assertEquals("v$version user_version", 14, db.version)
+        assertEquals("v$version user_version", currentVersion, db.version)
         db.query("PRAGMA quick_check(1)").use {
             assertTrue("v$version quick_check", it.moveToFirst() && it.getString(0) == "ok")
         }
@@ -74,6 +87,20 @@ class LegacyMigrationCoverageTest {
             db.query("SELECT COUNT(*) FROM `$table`").use {
                 assertTrue("v$version lost rows in $table", it.moveToFirst() && it.getInt(0) >= 1)
             }
+        }
+        if (filipinoMarker) {
+            assertEquals(
+                "v$version preserves the chosen Filipino proficiency",
+                "FILIPINO_SEED",
+                firstString(db, "SELECT filipinoProficiency FROM child_profiles"),
+            )
+        }
+        if (version == 11 && !filipinoMarker) {
+            assertEquals(
+                "v$version defaults missing Filipino proficiency",
+                "BEGINNER",
+                firstString(db, "SELECT filipinoProficiency FROM child_profiles"),
+            )
         }
         assertEquals(
             "v$version reward type",
@@ -97,7 +124,12 @@ class LegacyMigrationCoverageTest {
     }
 
     /** Creates the old schema from JSON, seeds every table, and sets its user_version. */
-    private fun createAndSeed(name: String, version: Int, database: JSONObject): List<String> {
+    private fun createAndSeed(
+        name: String,
+        version: Int,
+        database: JSONObject,
+        filipinoMarker: Boolean = false,
+    ): List<String> {
         val file = context.getDatabasePath(name)
         file.parentFile?.mkdirs()
         val sqlite = SQLiteDatabase.openOrCreateDatabase(file, null)
@@ -120,6 +152,9 @@ class LegacyMigrationCoverageTest {
             }
             if (version < 11) {
                 sqlite.execSQL("UPDATE rewards SET type = 'STARS'")
+            }
+            if (filipinoMarker) {
+                sqlite.execSQL("UPDATE child_profiles SET filipinoProficiency = 'FILIPINO_SEED'")
             }
             sqlite.version = version
         } finally {
@@ -159,6 +194,10 @@ class LegacyMigrationCoverageTest {
 
     private fun readAsset(path: String): String =
         context.assets.open(path).bufferedReader().use { it.readText() }
+
+    private companion object {
+        const val SCHEMA_DIR = "com.maxinesworld.coredatabase.MaxinesDatabase"
+    }
 
     private sealed interface SchemaSource {
         data object Exported : SchemaSource

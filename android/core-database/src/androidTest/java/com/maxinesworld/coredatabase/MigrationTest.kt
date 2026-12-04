@@ -1,11 +1,15 @@
 package com.maxinesworld.coredatabase
 
+import android.content.Context
+import android.database.sqlite.SQLiteDatabase
 import androidx.room.Room
 import androidx.room.testing.MigrationTestHelper
 import androidx.sqlite.db.framework.FrameworkSQLiteOpenHelperFactory
+import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import kotlinx.coroutines.test.runTest
+import org.json.JSONObject
 import org.junit.After
 import org.junit.Assert.*
 import org.junit.Before
@@ -519,34 +523,61 @@ class MigrationTest {
 
     @Test
     @Throws(IOException::class)
-    fun migrate11to12_addsFilipinoProficiencyAndPreservesChildProfile() = runTest {
-        helper.createDatabase(TEST_DB, 11).apply {
-            // The checked-in v11 schema was regenerated after the entity changed, so
-            // recreate the actual shipped v11 table shape that lacked this column.
-            execSQL("ALTER TABLE child_profiles DROP COLUMN filipinoProficiency")
-            execSQL(
+    fun migrateFromShippedV11PreservesChildProfileAndAddsFilipinoProficiency() = runTest {
+        // The checked-in v11 schema was regenerated after the entity changed.
+        // Build the database from the real shipped v11 shape (captured as an
+        // asset) instead of dropping a column to approximate it.
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val file = context.getDatabasePath("migration_11_shipped")
+        context.deleteDatabase("migration_11_shipped")
+        file.parentFile?.mkdirs()
+        val legacy = JSONObject(
+            context.assets.open("legacy/11-shipped.json").bufferedReader().use { it.readText() }
+        ).getJSONObject("database")
+        val sqlite = SQLiteDatabase.openOrCreateDatabase(file, null)
+        try {
+            val entities = legacy.getJSONArray("entities")
+            for (i in 0 until entities.length()) {
+                val entity = entities.getJSONObject(i)
+                val table = entity.getString("tableName")
+                sqlite.execSQL(entity.getString("createSql").replace("\${TABLE_NAME}", table))
+                entity.optJSONArray("indices")?.let { indices ->
+                    for (j in 0 until indices.length()) {
+                        sqlite.execSQL(
+                            indices.getJSONObject(j).getString("createSql").replace("\${TABLE_NAME}", table)
+                        )
+                    }
+                }
+            }
+            sqlite.execSQL(
                 "INSERT INTO child_profiles (id, parentId, name, avatarId, grade, curriculum, createdAt) " +
                     "VALUES ('child_1', 'parent_1', 'Maxine', 'cat_orange_default', 3, 'ph-matatag', 1700000000000)"
             )
-            close()
+            sqlite.version = 11
+        } finally {
+            sqlite.close()
         }
 
-        val dbV12 = helper.runMigrationsAndValidate(
-            TEST_DB,
-            12,
-            true,
-            MaxinesMigrations.MIGRATION_11_12,
-        )
-        val child = dbV12.query("SELECT * FROM child_profiles WHERE id = 'child_1'")
-        assertTrue("child profile preserved across v12 migration", child.moveToFirst())
-        assertEquals("Maxine", child.getString(child.getColumnIndexOrThrow("name")))
-        assertEquals(
-            "existing children default to beginner Filipino proficiency",
-            "BEGINNER",
-            child.getString(child.getColumnIndexOrThrow("filipinoProficiency")),
-        )
-        child.close()
-        dbV12.close()
+        val room = Room.databaseBuilder(context, MaxinesDatabase::class.java, "migration_11_shipped")
+            .addMigrations(*MaxinesMigrations.ALL_MIGRATIONS)
+            .allowMainThreadQueries()
+            .build()
+        try {
+            val db = room.openHelper.writableDatabase
+            assertEquals(14, db.version)
+            db.query("SELECT * FROM child_profiles WHERE id = 'child_1'").use { child ->
+                assertTrue("child profile preserved across v12 migration", child.moveToFirst())
+                assertEquals("Maxine", child.getString(child.getColumnIndexOrThrow("name")))
+                assertEquals(
+                    "existing children default to beginner Filipino proficiency",
+                    "BEGINNER",
+                    child.getString(child.getColumnIndexOrThrow("filipinoProficiency")),
+                )
+            }
+        } finally {
+            room.close()
+            context.deleteDatabase("migration_11_shipped")
+        }
     }
 
     // ─────────────────────────────────────────────

@@ -229,16 +229,24 @@ jobs:
         working-directory: android
 
       - name: Verify shipped schemas are immutable
+        # The comparison base is the last reachable release tag, not main:
+        # schemas that shipped to a device can never change, including when
+        # main itself has already moved on.
         run: |
-          git fetch --no-tags origin main:refs/remotes/origin/main
-          python3 android/tools/check_schema_immutability.py --base-ref origin/main
+          git fetch --tags --force origin
+          base_ref="$(git describe --tags --abbrev=0 --match 'v*' HEAD^)"
+          echo "Comparing shipped schemas against $base_ref"
+          python3 android/tools/check_schema_immutability.py --base-ref "$base_ref"
 
       - name: Assemble debug
         run: ./gradlew assembleDebug --stacktrace
         working-directory: android
 
       - name: Verify the build did not rewrite committed schemas
-        run: git diff --exit-code -- android/core-database/schemas
+        run: |
+          # Untracked entries matter: a generated schema that was never
+          # committed would ship without its migration record.
+          test -z "$(git status --porcelain --untracked-files=all -- android/core-database/schemas)"
 
 
       - name: Lint debug
