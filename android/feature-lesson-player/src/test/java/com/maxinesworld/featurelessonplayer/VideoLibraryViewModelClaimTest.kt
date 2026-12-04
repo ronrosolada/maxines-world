@@ -104,8 +104,10 @@ class VideoLibraryViewModelClaimTest {
         Dispatchers.resetMain()
     }
 
-    private fun createViewModel(): VideoLibraryViewModel = VideoLibraryViewModel(
-        savedStateHandle = SavedStateHandle(mapOf("childId" to "child_maxine")),
+    private fun createViewModel(
+        handle: SavedStateHandle = SavedStateHandle(mapOf("childId" to "child_maxine")),
+    ): VideoLibraryViewModel = VideoLibraryViewModel(
+        savedStateHandle = handle,
         mediaLibrary = mediaLibrary,
         videoWatchLedgerDao = ledgerDao,
         rewardDao = rewardDao,
@@ -160,6 +162,33 @@ class VideoLibraryViewModelClaimTest {
             rewardDao.insert(match { it.id == "video-assessment:child_maxine:m1:STAR" })
         }
     }
+    @Test
+    fun `quiz progress and shuffle survive process death`() = runTest(testDispatcher) {
+        val handle = SavedStateHandle(mapOf("childId" to "child_maxine"))
+        val first = createViewModel(handle)
+        testDispatcher.scheduler.advanceUntilIdle()
+        first.openAssessment("m1")
+        first.selectAssessmentOption("a")
+        first.checkAssessmentAnswer()
+        first.nextAssessmentQuestion()
+
+        val before = first.state.value.assessmentQuiz!!
+        assertEquals(1, before.questionIndex)
+        assertEquals(1, before.correctCount)
+        assertFalse(before.submitted)
+
+        val second = createViewModel(handle)
+        testDispatcher.scheduler.advanceUntilIdle()
+        val restored = second.state.value.assessmentQuiz
+        assertNotNull(restored)
+        assertEquals(1, restored!!.questionIndex)
+        assertEquals(1, restored.correctCount)
+        assertEquals(before.itemOrder, restored.itemOrder)
+        assertEquals(before.optionOrder, restored.optionOrder)
+        assertFalse(restored.submitted)
+        assertNull(restored.selectedOptionId)
+    }
+
     private class FakeTransactionRunner : RoomTransactionRunner(mockk<MaxinesDatabase>(relaxed = true)) {
         var failure: Throwable? = null
 

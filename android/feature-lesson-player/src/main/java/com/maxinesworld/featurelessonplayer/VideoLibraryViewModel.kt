@@ -67,7 +67,7 @@ data class VideoLibraryUiState(
 
 @HiltViewModel
 class VideoLibraryViewModel @Inject constructor(
-    savedStateHandle: SavedStateHandle,
+    private val savedStateHandle: SavedStateHandle,
     private val mediaLibrary: MediaLibrary,
     private val videoWatchLedgerDao: VideoWatchLedgerDao,
     private val rewardDao: RewardDao,
@@ -80,7 +80,15 @@ class VideoLibraryViewModel @Inject constructor(
     val childId: String = savedStateHandle["childId"] ?: "default_child"
     val initialSubject: String? = savedStateHandle.get<String>("subject")?.takeIf { it.isNotBlank() }
 
-    private val _state = MutableStateFlow(VideoLibraryUiState(filterSubjectId = initialSubject))
+    private val _state = MutableStateFlow(
+        VideoLibraryUiState(
+            filterSubjectId = initialSubject,
+            watchedMediaIds = savedStateHandle
+                .get<ArrayList<String>>(QKEY_WATCHED)
+                ?.toSet()
+                .orEmpty(),
+        )
+    )
     val state: StateFlow<VideoLibraryUiState> = _state.asStateFlow()
 
     private var rawAssets: List<MediaAsset> = emptyList()
@@ -208,6 +216,7 @@ class VideoLibraryViewModel @Inject constructor(
                 completedItems = completed,
             )
         }
+        restoreAssessmentQuizIfNeeded()
     }
 
     /**
@@ -329,8 +338,70 @@ class VideoLibraryViewModel @Inject constructor(
     }
 
     fun markVideoWatched(mediaId: String) {
-        _state.update { it.copy(watchedMediaIds = it.watchedMediaIds + mediaId) }
+        val watched = _state.value.watchedMediaIds + mediaId
+        savedStateHandle[QKEY_WATCHED] = ArrayList(watched)
+        _state.update { it.copy(watchedMediaIds = watched) }
         openAssessment(mediaId)
+    }
+
+    private var restoredAssessmentQuiz = false
+
+    /**
+     * T6.4: quiz progress survives process death. Only progress is stored; the
+     * questions come back from the refreshed catalog, so an edited or withdrawn
+     * assessment cannot be resumed with stale items.
+     */
+    private fun persistAssessmentQuiz(quiz: MediaAssessmentQuizState?) {
+        if (quiz == null) {
+            QUIZ_KEYS.forEach { savedStateHandle.remove<Any>(it) }
+            return
+        }
+        savedStateHandle[QKEY_MEDIA] = quiz.mediaId
+        savedStateHandle[QKEY_INDEX] = quiz.questionIndex
+        savedStateHandle[QKEY_SELECTED] = quiz.selectedOptionId
+        savedStateHandle[QKEY_SUBMITTED] = quiz.submitted
+        savedStateHandle[QKEY_CORRECT_COUNT] = quiz.correctCount
+        savedStateHandle[QKEY_FINISHED] = quiz.finished
+        savedStateHandle[QKEY_REPLAY] = quiz.isReplay
+        savedStateHandle[QKEY_PASSED] = quiz.isPassed
+        savedStateHandle[QKEY_REWARD] = quiz.rewardGranted
+        savedStateHandle[QKEY_ATTEMPT] = quiz.attemptNumber
+        savedStateHandle[QKEY_ITEM_ORDER] = ArrayList(quiz.itemOrder)
+        savedStateHandle[QKEY_OPTION_ORDER] = HashMap(
+            quiz.optionOrder.mapValues { (_, options) -> ArrayList(options) }
+        )
+    }
+
+    private fun restoreAssessmentQuizIfNeeded() {
+        if (restoredAssessmentQuiz) return
+        val mediaId = savedStateHandle.get<String>(QKEY_MEDIA) ?: return
+        restoredAssessmentQuiz = true
+        val item = _state.value.allItems.firstOrNull { it.asset.mediaId == mediaId }
+        val assessment = item?.asset?.assessment
+        val order = savedStateHandle.get<ArrayList<String>>(QKEY_ITEM_ORDER)
+        val index = savedStateHandle.get<Int>(QKEY_INDEX) ?: 0
+        if (item == null || item.isLocked || assessment == null || assessment.items.isEmpty() ||
+            index !in 0 until (order?.size ?: 0)
+        ) {
+            persistAssessmentQuiz(null)
+            return
+        }
+        val storedOptions = savedStateHandle.get<HashMap<String, ArrayList<String>>>(QKEY_OPTION_ORDER)
+        val quiz = MediaAssessmentQuizState(
+            mediaId = mediaId,
+            questionIndex = index,
+            selectedOptionId = savedStateHandle.get<String>(QKEY_SELECTED),
+            submitted = savedStateHandle.get<Boolean>(QKEY_SUBMITTED) ?: false,
+            correctCount = savedStateHandle.get<Int>(QKEY_CORRECT_COUNT) ?: 0,
+            finished = savedStateHandle.get<Boolean>(QKEY_FINISHED) ?: false,
+            isReplay = savedStateHandle.get<Boolean>(QKEY_REPLAY) ?: false,
+            isPassed = savedStateHandle.get<Boolean>(QKEY_PASSED) ?: false,
+            rewardGranted = savedStateHandle.get<Boolean>(QKEY_REWARD) ?: false,
+            attemptNumber = savedStateHandle.get<Int>(QKEY_ATTEMPT) ?: 1,
+            itemOrder = order.orEmpty().toList(),
+            optionOrder = storedOptions?.mapValues { it.value.toList() }.orEmpty(),
+        )
+        _state.update { it.copy(assessmentQuiz = quiz) }
     }
 
     fun openAssessment(mediaId: String) {
@@ -344,29 +415,33 @@ class VideoLibraryViewModel @Inject constructor(
             items = assessment.items.map { item -> item.itemId to item.options.map { it.id } },
             random = quizRandom.randomFor(1),
         )
+        val newQuiz = MediaAssessmentQuizState(
+            mediaId = mediaId,
+            isReplay = isAlreadyPassed,
+            attemptNumber = 1,
+            itemOrder = order.itemOrder,
+            optionOrder = order.optionOrder,
+        )
         _state.update {
-            it.copy(
-                assessmentQuiz = MediaAssessmentQuizState(
-                    mediaId = mediaId,
-                    isReplay = isAlreadyPassed,
-                    attemptNumber = 1,
-                    itemOrder = order.itemOrder,
-                    optionOrder = order.optionOrder,
-                )
-            )
+            it.copy(assessmentQuiz = newQuiz)
         }
+        persistAssessmentQuiz(newQuiz)
     }
 
     fun selectAssessmentOption(optionId: String) {
         val quiz = _state.value.assessmentQuiz ?: return
-        _state.update { it.copy(assessmentQuiz = selectQuizOption(quiz, optionId)) }
+        val updated = selectQuizOption(quiz, optionId)
+        _state.update { it.copy(assessmentQuiz = updated) }
+        persistAssessmentQuiz(updated)
     }
 
     fun checkAssessmentAnswer() {
         val quiz = _state.value.assessmentQuiz ?: return
         val asset = _state.value.allItems.firstOrNull { it.asset.mediaId == quiz.mediaId }?.asset ?: return
         val assessment = asset.assessment ?: return
-        _state.update { it.copy(assessmentQuiz = submitQuizAnswer(quiz, assessment)) }
+        val updated = submitQuizAnswer(quiz, assessment)
+        _state.update { it.copy(assessmentQuiz = updated) }
+        persistAssessmentQuiz(updated)
     }
 
     fun nextAssessmentQuestion() {
@@ -377,6 +452,7 @@ class VideoLibraryViewModel @Inject constructor(
 
         if (!advanced.finished) {
             _state.update { it.copy(assessmentQuiz = advanced) }
+            persistAssessmentQuiz(advanced)
             return
         }
 
@@ -388,14 +464,16 @@ class VideoLibraryViewModel @Inject constructor(
             total = total,
             authoredPassing = assessment.passingCorrectCount,
         )
+        val finishedQuiz = advanced.copy(isPassed = passed, isReplay = quiz.isReplay)
         _state.update { current ->
             val currentQuiz = current.assessmentQuiz
             if (currentQuiz == null || currentQuiz.finished) {
                 current
             } else {
-                current.copy(assessmentQuiz = advanced.copy(isPassed = passed, isReplay = currentQuiz.isReplay))
+                current.copy(assessmentQuiz = finishedQuiz)
             }
         }
+        persistAssessmentQuiz(finishedQuiz)
         if (!passed) return
 
         viewModelScope.launch {
@@ -409,30 +487,36 @@ class VideoLibraryViewModel @Inject constructor(
      */
     private suspend fun recordAssessmentPass(asset: MediaAsset, correctCount: Int, itemCount: Int) {
         val outcome = runCatching { claimAssessmentPass(asset, correctCount, itemCount) }
+        var persisted: MediaAssessmentQuizState? = null
         _state.update { current ->
             val quiz = current.assessmentQuiz ?: return@update current
-            outcome.fold(
+            val updated = outcome.fold(
                 onSuccess = { result ->
-                    current.copy(
-                        assessmentQuiz = quiz.copy(
-                            isReplay = quiz.isReplay || result.replay,
-                            rewardGranted = result.rewardGranted,
-                            error = null,
-                        ),
-                        pendingStickerReveals = current.pendingStickerReveals + result.badges,
+                    quiz.copy(
+                        isReplay = quiz.isReplay || result.replay,
+                        rewardGranted = result.rewardGranted,
+                        error = null,
                     )
                 },
                 onFailure = {
                     // The ledger row is unchanged by the rolled-back transaction,
                     // so the video stays locked and Retry can safely re-run this.
-                    current.copy(
-                        assessmentQuiz = quiz.copy(
-                            error = "Hindi na-save. Subukan ulit. / Couldn't save. Try again.",
-                        )
+                    quiz.copy(
+                        error = "Hindi na-save. Subukan ulit. / Couldn't save. Try again.",
                     )
                 },
             )
+            persisted = updated
+            current.copy(
+                assessmentQuiz = updated,
+                pendingStickerReveals = if (outcome.isSuccess) {
+                    current.pendingStickerReveals + outcome.getOrNull()?.badges.orEmpty()
+                } else {
+                    current.pendingStickerReveals
+                },
+            )
         }
+        persistAssessmentQuiz(persisted)
     }
 
     fun retryAssessmentClaim() {
@@ -605,18 +689,41 @@ class VideoLibraryViewModel @Inject constructor(
         val quiz = _state.value.assessmentQuiz ?: return
         val asset = _state.value.allItems.firstOrNull { it.asset.mediaId == quiz.mediaId }?.asset ?: return
         val assessment = asset.assessment ?: return
+        val restarted = restartQuiz(
+            state = quiz,
+            assessment = assessment,
+            random = quizRandom.randomFor(quiz.attemptNumber + 1),
+        )
         _state.update {
-            it.copy(
-                assessmentQuiz = restartQuiz(
-                    state = quiz,
-                    assessment = assessment,
-                    random = quizRandom.randomFor(quiz.attemptNumber + 1),
-                )
-            )
+            it.copy(assessmentQuiz = restarted)
         }
+        persistAssessmentQuiz(restarted)
     }
 
     fun closeAssessment() {
         _state.update { it.copy(assessmentQuiz = null) }
+        persistAssessmentQuiz(null)
+    }
+
+    private companion object {
+        const val QKEY_MEDIA = "video_quiz_media_id"
+        const val QKEY_INDEX = "video_quiz_question_index"
+        const val QKEY_SELECTED = "video_quiz_selected_option"
+        const val QKEY_SUBMITTED = "video_quiz_submitted"
+        const val QKEY_CORRECT_COUNT = "video_quiz_correct_count"
+        const val QKEY_FINISHED = "video_quiz_finished"
+        const val QKEY_REPLAY = "video_quiz_replay"
+        const val QKEY_PASSED = "video_quiz_passed"
+        const val QKEY_REWARD = "video_quiz_reward_granted"
+        const val QKEY_ATTEMPT = "video_quiz_attempt_number"
+        const val QKEY_ITEM_ORDER = "video_quiz_item_order"
+        const val QKEY_OPTION_ORDER = "video_quiz_option_order"
+        const val QKEY_WATCHED = "video_library_watched_ids"
+
+        val QUIZ_KEYS = listOf(
+            QKEY_MEDIA, QKEY_INDEX, QKEY_SELECTED, QKEY_SUBMITTED, QKEY_CORRECT_COUNT,
+            QKEY_FINISHED, QKEY_REPLAY, QKEY_PASSED, QKEY_REWARD, QKEY_ATTEMPT,
+            QKEY_ITEM_ORDER, QKEY_OPTION_ORDER,
+        )
     }
 }
