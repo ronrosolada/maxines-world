@@ -76,16 +76,39 @@ class ParentGateLockoutTest {
 
     @Test
     fun `wrong PIN counts a failure and never authenticates`() = runTest(dispatcher) {
-        coEvery { authManager.recordFailedAttempt(any()) } returns 0L
-        coEvery { authManager.getFailedAttempts() } returns 1
+        coEvery { authManager.recordAttemptBeforeVerification() } returns 1
+        coEvery { authManager.applyLockoutForAttempt(any(), any()) } returns 0L
 
         val viewModel = ParentGateViewModel(authManager, ParentSession())
         runCurrent()
         repeat(6) { viewModel.onPinDigit("9") }
         runCurrent()
 
-        coVerify(exactly = 1) { authManager.recordFailedAttempt(any()) }
+        coVerify(exactly = 1) { authManager.recordAttemptBeforeVerification() }
+        coVerify(exactly = 1) { authManager.applyLockoutForAttempt(any(), any()) }
         assertFalse(viewModel.state.value.isAuthenticated)
         assertEquals(1, viewModel.state.value.attempts)
+    }
+
+    @Test
+    fun `a cancelled verification still consumed an attempt`() = runTest(dispatcher) {
+        var counted = false
+        coEvery { authManager.recordAttemptBeforeVerification() } coAnswers {
+            counted = true
+            1
+        }
+        coEvery { authManager.verifyPin(any()) } coAnswers {
+            throw kotlinx.coroutines.CancellationException("verification cancelled")
+        }
+
+        val viewModel = ParentGateViewModel(authManager, ParentSession())
+        runCurrent()
+        repeat(6) { viewModel.onPinDigit("9") }
+        runCurrent()
+
+        assertTrue(counted)
+        coVerify(exactly = 1) { authManager.recordAttemptBeforeVerification() }
+        coVerify(exactly = 0) { authManager.applyLockoutForAttempt(any(), any()) }
+        assertFalse(viewModel.state.value.isAuthenticated)
     }
 }
