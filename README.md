@@ -38,16 +38,16 @@ android/
 ├── feature-auth/                 # Parent PIN + child profile
 ├── feature-child-home/           # Playroom home screen
 ├── feature-lesson-player/        # Lesson activity player
-├── feature-progress/             # Progress tracking
 ├── feature-parent/               # Parent dashboard
+├── feature-ranger-journal/       # Ranger journal collection
 ├── feature-rewards/              # Stars, coins, badges
-├── engine-activity/              # Reusable activity composables
 ├── engine-assessment/            # Scoring and thresholds
 ├── engine-mastery/               # Mastery state machine
 ├── engine-minigame/              # Reward-break entitlement engine
 ├── game-cat-cafe/                # Native cat-cafe reward game
 ├── game-pawprint-parkour/        # Native pawprint parkour game
-└── game-kitten-match/            # Native kitten-match reward game
+├── game-kitten-match/            # Native kitten-match reward game
+└── game-tarsier-canopy/          # Native tarsier canopy reward game
 ```
 
 ## Build

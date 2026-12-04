@@ -1014,7 +1014,7 @@ def review_flags(lesson: dict[str, Any]) -> list[str]:
     return sorted(set(flags))
 
 
-def process(pack_dir: Path = PACK_DIR, subject: str | None = None, dry_run: bool = False, include_legacy: bool = False) -> dict[str, Any]:
+def process(pack_dir: Path = PACK_DIR, subject: str | None = None, dry_run: bool = True, include_legacy: bool = False) -> dict[str, Any]:
     changed = 0
     reviewed = 0
     remaining: dict[str, list[str]] = {}
@@ -1042,10 +1042,13 @@ def process(pack_dir: Path = PACK_DIR, subject: str | None = None, dry_run: bool
 def main() -> int:
     parser = argparse.ArgumentParser()
     parser.add_argument("--subject")
-    parser.add_argument("--dry-run", action="store_true")
+    parser.add_argument("--write", action="store_true", help="apply changes (default: dry run)")
+    parser.add_argument("--dry-run", action="store_true", help="deprecated; dry run is already the default")
     parser.add_argument("--include-legacy", action="store_true", help="also normalize the 100 legacy month-01 lessons")
     args = parser.parse_args()
-    result = process(subject=args.subject, dry_run=args.dry_run, include_legacy=args.include_legacy)
+    if args.write and args.dry_run:
+        parser.error("--write and --dry-run are mutually exclusive")
+    result = process(subject=args.subject, dry_run=not args.write, include_legacy=args.include_legacy)
     print(json.dumps({"changed": result["changed"], "reviewed": result["reviewed"], "remaining_count": len(result["remaining"]), "remaining": result["remaining"]}, ensure_ascii=False, indent=2))
     return 1 if result["remaining"] else 0
 

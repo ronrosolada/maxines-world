@@ -75,20 +75,22 @@ def accessible_svg(text: str, svg_path: Path) -> str:
 
 def main() -> int:
     parser = argparse.ArgumentParser()
+    parser.add_argument("--write", action="store_true", help="apply changes (default: dry run)")
     parser.add_argument("--check", action="store_true", help="fail if a file would change")
     args = parser.parse_args()
+
     changed = []
     for path in sorted(VECTOR_DIR.glob("*.svg")):
         original = path.read_text(encoding="utf-8")
         updated = accessible_svg(original, path)
         if updated != original:
             changed.append(path.name)
-            if not args.check:
+            if args.write:
                 path.write_text(updated, encoding="utf-8")
     if args.check and changed:
         print(f"{len(changed)} SVGs need accessibility metadata")
         return 1
-    print(f"{'Would update' if args.check else 'Updated'} {len(changed)} SVGs")
+    print(f"{'Updated' if args.write else 'Would update'} {len(changed)} SVGs")
     return 0
 
 

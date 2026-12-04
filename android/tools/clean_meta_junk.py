@@ -96,8 +96,10 @@ def clean_prompt(prompt: str) -> tuple[str, list[str]]:
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--content-root", default=DEFAULT_ROOT)
-    parser.add_argument("--apply", action="store_true", help="write cleaned files")
+    parser.add_argument("--write", action="store_true", help="write cleaned files")
+    parser.add_argument("--apply", action="store_true", help="deprecated alias for --write")
     args = parser.parse_args()
+    write = args.write or args.apply
 
     prefix_hits = 0
     suffix_hits = 0
@@ -147,7 +149,7 @@ def main() -> int:
 
         if changed:
             files_touched.add(name)
-            if args.apply:
+            if write:
                 with open(path, "w", encoding="utf-8") as fh:
                     json.dump(lesson, fh, indent=2, ensure_ascii=False)
                     fh.write("\n")
@@ -159,8 +161,8 @@ def main() -> int:
         f"  grammar fixes: {grammar_hits}\n"
         f"  files touched: {len(files_touched)}"
     )
-    if not args.apply:
-        print("(report only — re-run with --apply to write)")
+    if not write:
+        print("(report only — re-run with --write to apply)")
     return 0
 
 
