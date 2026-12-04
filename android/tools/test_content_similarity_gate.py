@@ -6,7 +6,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from tools.content_similarity_gate import (
+from content_similarity_gate import (
     find_near_duplicates,
     jaccard,
     lesson_pedagogical_text,

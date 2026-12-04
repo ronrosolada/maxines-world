@@ -60,6 +60,28 @@ class AuditAssessmentsTest(unittest.TestCase):
         errors = audit_assessments(data, expected_item_count=1185)
         self.assertIn("expected 1185 assessment items, found 1", errors)
 
+    def test_prefix_stripped_prompts_are_compared(self) -> None:
+        data = {"media": [
+            {"mediaId": "one", "items": [item("one-q1", "[Math Q1 Ep1: Numbers] What is 2 + 2?")]},
+            {"mediaId": "two", "items": [item("two-q1", "[Math Q1 Ep2: More] What is 2 + 2?")]},
+        ]}
+        errors = audit_assessments(data, expected_item_count=None)
+        self.assertTrue(any("duplicate prompt group" in error for error in errors), errors)
+
+    def test_rejects_filipino_tautology_explanation(self) -> None:
+        data = {"media": [{"mediaId": "one", "items": [
+            item("one-q1", "Saan nakatira ang palaka?", "Ang “Palaka” ang wastong sagot."),
+        ]}]}
+        errors = audit_assessments(data, expected_item_count=None)
+        self.assertTrue(any("template explanation" in error for error in errors), errors)
+
+    def test_rejects_explanation_that_only_repeats_the_answer(self) -> None:
+        data = {"media": [{"mediaId": "one", "items": [
+            item("one-q1", "Ano ang unang tuntunin?", "Una"),
+        ]}]}
+        errors = audit_assessments(data, expected_item_count=None)
+        self.assertTrue(any("only repeats the answer" in error for error in errors), errors)
+
 
 if __name__ == "__main__":
     unittest.main()
