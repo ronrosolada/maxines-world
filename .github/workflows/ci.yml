@@ -250,7 +250,14 @@ jobs:
         working-directory: android
 
       - name: Run all unit tests
-        run: ./gradlew testDebugUnitTest --stacktrace
+        # Private-repo runners have 7 GB. The global 4 GB daemon, the Kotlin
+        # daemon and parallel test workers do not fit together: the test worker
+        # JVM dies with "JPLISAgent.c line: 830 / can't create name string"
+        # (OutOfMemoryError thrown from an UncaughtExceptionHandler). Serialise
+        # the tasks and shrink the daemon heap for this step only.
+        env:
+          GRADLE_OPTS: "-Dorg.gradle.jvmargs=-Xmx3g -XX:MaxMetaspaceSize=768m -Dorg.gradle.daemon=false"
+        run: ./gradlew testDebugUnitTest --stacktrace --max-workers=1
         working-directory: android
 
       - name: Upload unit test reports
