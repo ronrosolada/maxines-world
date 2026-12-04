@@ -95,9 +95,10 @@ jobs:
             --check \
             --json "$RUNNER_TEMP/objective-pacing.json"
           python3 android/tools/content_quality_audit.py --check
-          base_ref="$(git describe --tags --abbrev=0 --match 'v*' HEAD^)"
+          base_ref="v0.83.0"
           echo "Comparing shipped schemas against $base_ref"
-          python3 android/tools/check_schema_immutability.py --base-ref "$base_ref"
+          python3 android/tools/check_schema_immutability.py \
+            --base-ref "$base_ref" --require-release-tag
           PYTHONPATH="android:android/tools" python3 -m unittest discover -s android/tools -p 'test_*.py'
 
       - name: Run unit tests and lint

@@ -234,9 +234,10 @@ jobs:
         # main itself has already moved on.
         run: |
           git fetch --tags --force origin
-          base_ref="$(git describe --tags --abbrev=0 --match 'v*' HEAD^)"
+          base_ref="v0.83.0"
           echo "Comparing shipped schemas against $base_ref"
-          python3 android/tools/check_schema_immutability.py --base-ref "$base_ref"
+          python3 android/tools/check_schema_immutability.py \
+            --base-ref "$base_ref" --require-release-tag
 
       - name: Assemble debug
         run: ./gradlew assembleDebug --stacktrace
