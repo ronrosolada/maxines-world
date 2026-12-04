@@ -237,7 +237,7 @@ jobs:
         working-directory: android
 
       - name: Assemble unsigned release
-        run: ./gradlew assembleRelease --stacktrace
+        run: ./gradlew assembleRelease -PallowUntaggedRelease=true --stacktrace
         working-directory: android
 
       - name: Run all unit tests
