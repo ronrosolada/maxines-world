@@ -141,6 +141,14 @@ object MaxinesMigrations {
         }
     }
 
+    val MIGRATION_13_14 = object : Migration(13, 14) {
+        override fun migrate(db: SupportSQLiteDatabase) {
+            // T3.7: existing entitlements start with zero day-pass sessions, so
+            // an upgrade cannot grant retroactive play.
+            db.execSQL("ALTER TABLE `reward_break_entitlements` ADD COLUMN `dayPassSessions` INTEGER NOT NULL DEFAULT 0")
+        }
+    }
+
     val ALL_MIGRATIONS = arrayOf(
         MIGRATION_1_2,
         MIGRATION_2_3,
@@ -154,6 +162,7 @@ object MaxinesMigrations {
         MIGRATION_10_11,
         MIGRATION_11_12,
         MIGRATION_12_13,
+        MIGRATION_13_14,
     )
 
     private fun fixCollectedBadgesIndices(db: SupportSQLiteDatabase) {

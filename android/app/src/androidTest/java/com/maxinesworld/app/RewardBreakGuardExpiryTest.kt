@@ -7,6 +7,7 @@ import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import androidx.room.Room
+import androidx.lifecycle.SavedStateHandle
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.maxinesworld.coredatabase.GodModeManager
@@ -14,6 +15,7 @@ import com.maxinesworld.coredatabase.MaxinesDatabase
 import com.maxinesworld.coredatabase.RewardBreakEntitlementEntity
 import com.maxinesworld.coredatabase.RewardBreakPolicy
 import com.maxinesworld.coredatabase.RoomTransactionRunner
+import com.maxinesworld.coredatabase.WallClockGuard
 import com.maxinesworld.coredesignsystem.theme.MaxinesWorldTheme
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -81,6 +83,8 @@ class RewardBreakGuardExpiryTest {
             inventoryDao = database.inventoryDao(),
             transactionRunner = RoomTransactionRunner(database),
             godModeManager = GodModeManager(context),
+            wallClockGuard = WallClockGuard(context),
+            savedStateHandle = SavedStateHandle(),
         )
         var returnsRequested = 0
 

@@ -126,4 +126,36 @@ class RewardBreakEntitlementTest {
         assertEquals(300_000L, RewardBreakPolicy.remainingAt(resumed, 950_000L))
         assertEquals(290_000L, RewardBreakPolicy.remainingAt(resumed, 960_000L))
     }
+
+    @Test
+    fun dayPassAllowsThreeSessionsThenRefusesTheFourthAtomically() = runBlocking {
+        val dao = db.rewardBreakDao()
+        val key = RewardBreakPolicy.dailyQuestCompletionId("child-1", "2026-12-04")
+        dao.insertIgnoring(RewardBreakPolicy.newEntitlement("break-1", "child-1", key, 1_000L))
+
+        repeat(RewardBreakPolicy.MAX_DAY_PASS_SESSIONS) { index ->
+            assertEquals(
+                1,
+                dao.claimDayPassSession(
+                    id = "break-1",
+                    childId = "child-1",
+                    startedAtEpochMillis = 1_000L + index,
+                    remaining = RewardBreakPolicy.DEFAULT_DURATION_MILLIS,
+                    maxSessions = RewardBreakPolicy.MAX_DAY_PASS_SESSIONS,
+                ),
+            )
+        }
+
+        assertEquals(
+            0,
+            dao.claimDayPassSession(
+                id = "break-1",
+                childId = "child-1",
+                startedAtEpochMillis = 2_000L,
+                remaining = RewardBreakPolicy.DEFAULT_DURATION_MILLIS,
+                maxSessions = RewardBreakPolicy.MAX_DAY_PASS_SESSIONS,
+            ),
+        )
+        assertEquals(3, dao.getById("break-1")!!.dayPassSessions)
+    }
 }
