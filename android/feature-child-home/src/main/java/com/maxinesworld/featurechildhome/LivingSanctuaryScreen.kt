@@ -129,12 +129,12 @@ private fun atmosphereColor(period: SanctuaryTimePeriod) = when (period) {
 }
 
 /**
- * Badge ids map 1:1 onto bundled art: `badge_bird_eagle` -> `animal_bird_eagle`
+ * Badge ids map 1:1 onto bundled art: `bird_eagle` -> `animal_bird_eagle`
  * (H3). Resolution is by name because the drawables live in another module.
  */
 @android.annotation.SuppressLint("DiscouragedApi")
 internal fun residentDrawable(context: android.content.Context, badgeId: String): Int {
-    val name = "animal_" + badgeId.removePrefix("badge_")
+    val name = "animal_$badgeId"
     val id = context.resources.getIdentifier(name, "drawable", context.packageName)
     return if (id != 0) id else R.drawable.animal_philippine_crocodile
 }

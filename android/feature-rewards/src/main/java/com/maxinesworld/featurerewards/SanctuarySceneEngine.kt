@@ -51,15 +51,15 @@ class SanctuarySceneEngine {
 
     private fun anchorFor(species: WildlifeHabitatAffinity, index: Int, seed: Int): HabitatAnchor {
         val base = when (species.badgeId) {
-            "badge_bird_eagle" -> HabitatAnchor(.76f, .24f, .20f, 2f, .18f)
-            "badge_mammal_tarsier" -> HabitatAnchor(.61f, .42f, .17f, 3f, .38f)
-            "badge_mammal_tamaraw" -> HabitatAnchor(.48f, .69f, .25f, 5f, .72f)
-            "badge_fish_sinarapan" -> HabitatAnchor(.23f, .76f, .14f, 4f, .78f)
-            "badge_bird_peacock_pheasant" -> HabitatAnchor(.34f, .72f, .18f, 5f, .74f)
-            "badge_bird_cebu_flowerpecker" -> HabitatAnchor(.43f, .29f, .12f, 2f, .24f)
-            "badge_mammal_spotted_deer" -> HabitatAnchor(.68f, .66f, .24f, 5f, .69f)
-            "badge_mammal_pangolin" -> HabitatAnchor(.54f, .73f, .16f, 5f, .76f)
-            "badge_mammal_flying_fox" -> HabitatAnchor(.83f, .31f, .17f, 2f, .27f)
+            "bird_eagle" -> HabitatAnchor(.76f, .24f, .20f, 2f, .18f)
+            "mammal_tarsier" -> HabitatAnchor(.61f, .42f, .17f, 3f, .38f)
+            "mammal_tamaraw" -> HabitatAnchor(.48f, .69f, .25f, 5f, .72f)
+            "fish_sinarapan" -> HabitatAnchor(.23f, .76f, .14f, 4f, .78f)
+            "bird_peacock_pheasant" -> HabitatAnchor(.34f, .72f, .18f, 5f, .74f)
+            "bird_cebu_flowerpecker" -> HabitatAnchor(.43f, .29f, .12f, 2f, .24f)
+            "mammal_spotted_deer" -> HabitatAnchor(.68f, .66f, .24f, 5f, .69f)
+            "mammal_pangolin" -> HabitatAnchor(.54f, .73f, .16f, 5f, .76f)
+            "mammal_flying_fox" -> HabitatAnchor(.83f, .31f, .17f, 2f, .27f)
             else -> {
                 val hash = stableHash(species.badgeId, seed)
                 val column = hash % 11
