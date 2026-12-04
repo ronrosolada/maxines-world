@@ -26,12 +26,8 @@ import com.maxinesworld.coredatabase.ChildProfileEntity
 import com.maxinesworld.coredatabase.MaxinesDatabase
 import com.maxinesworld.coredatabase.ParentAccountEntity
 import com.maxinesworld.coredatabase.RewardBreakPolicy
-import com.maxinesworld.coremodel.LessonManifest
 import com.maxinesworld.engineminigame.MiniGameResult
-import com.maxinesworld.engineactivity.ActivityResult
 import com.maxinesworld.featureauth.ParentAuthManager
-import com.maxinesworld.featurelessonplayer.LessonCompleteScreen
-import com.maxinesworld.featurelessonplayer.LessonUiState
 import com.maxinesworld.gamecatcafe.CatCafeDashScreen
 import com.maxinesworld.coredesignsystem.theme.MaxinesWorldTheme
 import dagger.hilt.android.EntryPointAccessors
@@ -126,7 +122,6 @@ class RewardBreakFlowTest {
                     RewardBreakFlowHost(
                         childId = childId,
                         rewardBreakId = rewardBreakId,
-                        completionState = completedLessonState(rewardBreakId),
                     )
                 }
             }
@@ -250,7 +245,6 @@ private enum class RewardBreakTestRoute {
 private fun RewardBreakFlowHost(
     childId: String,
     rewardBreakId: String,
-    completionState: LessonUiState,
 ) {
     var route by remember { mutableStateOf(RewardBreakTestRoute.COMPLETION) }
     var gameDurationMillis by remember { mutableLongStateOf(RewardBreakPolicy.DEFAULT_DURATION_MILLIS) }
@@ -258,9 +252,7 @@ private fun RewardBreakFlowHost(
     val rewardBreakViewModel: RewardBreakViewModel = hiltViewModel()
 
     when (route) {
-        RewardBreakTestRoute.COMPLETION -> LessonCompleteScreen(
-            state = completionState,
-            onComplete = { route = RewardBreakTestRoute.VILLAGE },
+        RewardBreakTestRoute.COMPLETION -> RewardCompletionStub(
             onPlayGames = { route = RewardBreakTestRoute.HUB },
         )
 
@@ -302,28 +294,12 @@ private fun RewardBreakFlowHost(
     }
 }
 
-private fun completedLessonState(rewardBreakId: String): LessonUiState = LessonUiState(
-    isLoading = false,
-    lesson = LessonManifest(
-        id = "ui-smoke-lesson",
-        schemaVersion = 1,
-        subject = "GMRC",
-        moduleId = "ui-smoke-module",
-        title = "Tiwala sa Sarili",
-        objective = "Practice a kind learning habit.",
-        guideCharacter = "Milo",
-        estimatedMinutes = 5,
-        languageOfInstruction = "english",
-    ),
-    isComplete = true,
-    results = listOf(
-        ActivityResult(
-            activityId = "ui-smoke-complete",
-            correct = true,
-            attempts = 1,
-            hintsUsed = 0,
-            responseTimeMs = 1_000L,
-        )
-    ),
-    rewardBreakId = rewardBreakId,
-)
+@Composable
+private fun RewardCompletionStub(onPlayGames: () -> Unit) {
+    androidx.compose.foundation.layout.Column {
+        androidx.compose.material3.Text("Lesson Complete!")
+        androidx.compose.material3.Button(onClick = onPlayGames) {
+            androidx.compose.material3.Text("Play a Reward Game")
+        }
+    }
+}

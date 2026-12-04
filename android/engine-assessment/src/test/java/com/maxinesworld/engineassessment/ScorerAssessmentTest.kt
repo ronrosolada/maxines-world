@@ -2,7 +2,6 @@ package com.maxinesworld.engineassessment
 
 import com.maxinesworld.coremodel.ActivityStep
 import com.maxinesworld.coremodel.AssessmentBlock
-import com.maxinesworld.engineactivity.ActivityResult
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue

@@ -1,7 +1,6 @@
 package com.maxinesworld.engineassessment
 
 import com.maxinesworld.coremodel.AssessmentBlock
-import com.maxinesworld.engineactivity.ActivityResult
 import javax.inject.Inject
 import javax.inject.Singleton
 
