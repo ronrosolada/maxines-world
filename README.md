@@ -74,6 +74,15 @@ Release signing is configured through the user-level
 `~/.gradle/maxines-world-signing.properties` file; signing secrets are never
 stored in this repository.
 
+Pushing a `v*` tag runs the release gate (`.github/workflows/release-gate.yml`).
+It refuses to certify the tag unless every playable lesson is educator-approved,
+unit tests and lint pass, every content gate passes, CI already concluded green
+on the same commit, and the versionCode is higher than the previous tag. The
+gate uploads the verified unsigned APK as an artifact; sign and attach the
+release APK locally with the keystore described above. Build that signed APK
+from the tagged commit only, and record the APK's SHA-256 in the release notes
+so the artifact can be matched to the source it came from.
+
 ## Independent educator review
 
 The bundled Grade 3 lesson pack has a dedicated handoff for independent LLM or
