@@ -1,5 +1,7 @@
 package com.maxinesworld.corenetwork
 
+import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
+
 /**
  * Resolves the optional-media host from build configuration instead of source code.
  *
@@ -22,14 +24,32 @@ object ContentEndpoints {
         .takeIf { it.isNotEmpty() && it != baseUrl }
 
     /**
-     * Turns a catalog path into an absolute URL against [base].
-     * Values that are already absolute pass through untouched, so a catalog served by
-     * the content host keeps working whether it stores paths or full URLs.
+     * True only for http(s) URLs whose host matches one of [trustedBaseUrls].
+     * The catalog is fetched over a trusted host, so a hostile or corrupted
+     * catalog must not be able to point playback or downloads somewhere else.
      */
-    fun resolve(pathOrUrl: String, base: String = baseUrl): String = when {
-        pathOrUrl.startsWith("http://") || pathOrUrl.startsWith("https://") -> pathOrUrl
-        pathOrUrl.startsWith("/") -> base + pathOrUrl
-        else -> "$base/$pathOrUrl"
+    fun isTrustedUrl(
+        url: String,
+        trustedBaseUrls: List<String> = listOfNotNull(baseUrl, fallbackBaseUrl),
+    ): Boolean {
+        val parsed = url.toHttpUrlOrNull() ?: return false
+        val trustedHosts = trustedBaseUrls.mapNotNull { it.toHttpUrlOrNull()?.host }.toSet()
+        return parsed.host.lowercase() in trustedHosts
+    }
+
+    /**
+     * Turns a catalog path into an absolute URL against [base].
+     * Absolute URLs are allowed only when their host is trusted; anything else
+     * returns null so callers can drop the catalog item instead of fetching it.
+     */
+    fun resolve(pathOrUrl: String, base: String = baseUrl): String? {
+        val absolute = when {
+            pathOrUrl.startsWith("http://") || pathOrUrl.startsWith("https://") -> pathOrUrl
+            pathOrUrl.contains("://") -> return null // file:, content:, javascript: …
+            pathOrUrl.startsWith("/") -> base + pathOrUrl
+            else -> "$base/$pathOrUrl"
+        }
+        return absolute.takeIf { isTrustedUrl(it, listOfNotNull(base, baseUrl, fallbackBaseUrl)) }
     }
 
     /**

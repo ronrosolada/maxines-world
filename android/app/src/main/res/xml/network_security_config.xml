@@ -4,6 +4,7 @@
          Only these hostnames may use cleartext; everything else stays blocked.
          If you override maxines.contentBaseUrl / maxines.contentFallbackBaseUrl
          at build time, update this list so the override still resolves. -->
+    <base-config cleartextTrafficPermitted="false" />
     <domain-config cleartextTrafficPermitted="true">
         <domain includeSubdomains="false">maxines.home</domain>
         <domain includeSubdomains="false">maxines-guest.home</domain>
