@@ -25,6 +25,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
@@ -399,5 +400,54 @@ class AssessmentArenaViewModelTest {
         assertTrue(restored.isHintVisible)
         assertFalse(restored.isAnswerSubmitted)
         assertEquals(null, restored.selectedOptionId)
+    }
+
+    @Test
+    fun `missing pack shows a friendly error instead of an empty arena`() = runTest(testDispatcher) {
+        coEvery { assessmentRepository.getPack(any()) } returns null
+        val vm = createViewModel()
+        testDispatcher.scheduler.advanceUntilIdle()
+
+        vm.startQuiz("math-g3-ph")
+        testDispatcher.scheduler.advanceUntilIdle()
+
+        assertEquals("Hindi ma-load ang pagsusulit.", vm.state.value.error)
+        assertNull(vm.state.value.activeQuiz)
+        assertFalse(vm.state.value.isLoading)
+    }
+
+    @Test
+    fun `one malformed question is dropped and the quiz still loads`() = runTest(testDispatcher) {
+        val corrupt = sampleItems.first().copy(correctOptionIds = listOf("missing-option"))
+        coEvery { assessmentRepository.getPack("math-g3-ph") } returns
+            samplePack.copy(items = listOf(corrupt) + sampleItems.drop(1))
+        val vm = createViewModel()
+        testDispatcher.scheduler.advanceUntilIdle()
+
+        vm.startQuiz("math-g3-ph")
+        testDispatcher.scheduler.advanceUntilIdle()
+
+        val quiz = vm.state.value.activeQuiz
+        assertNotNull(quiz)
+        assertNull(vm.state.value.error)
+        assertEquals(9, quiz!!.total)
+        assertEquals(9, quiz.items.size)
+        assertEquals(9, quiz.itemOrder.size)
+        assertFalse(quiz.itemOrder.contains("1"))
+    }
+
+    @Test
+    fun `pack with fewer than five usable questions shows the error`() = runTest(testDispatcher) {
+        val corrupt = sampleItems.map { it.copy(correctOptionIds = listOf("missing-option")) }
+        coEvery { assessmentRepository.getPack("math-g3-ph") } returns
+            samplePack.copy(items = corrupt.take(6) + sampleItems.drop(6))
+        val vm = createViewModel()
+        testDispatcher.scheduler.advanceUntilIdle()
+
+        vm.startQuiz("math-g3-ph")
+        testDispatcher.scheduler.advanceUntilIdle()
+
+        assertEquals("Hindi ma-load ang pagsusulit.", vm.state.value.error)
+        assertNull(vm.state.value.activeQuiz)
     }
 }

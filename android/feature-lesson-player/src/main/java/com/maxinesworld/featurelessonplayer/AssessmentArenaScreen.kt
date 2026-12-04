@@ -335,6 +335,22 @@ private fun ArenaHubView(
                 pack.subjectId.equals(currentSubjNormalized, ignoreCase = true)
             }
 
+            state.error?.let { message ->
+                Surface(
+                    color = Color(0xFFFFEBEE),
+                    contentColor = Color(0xFFB71C1C),
+                    shape = RoundedCornerShape(12.dp),
+                    modifier = Modifier.fillMaxWidth().padding(bottom = 10.dp),
+                ) {
+                    Text(
+                        message,
+                        fontWeight = FontWeight.SemiBold,
+                        fontSize = if (isCompact) 14.sp else 15.sp,
+                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
+                    )
+                }
+            }
+
             if (subjectPacks.isEmpty() && state.isLoading) {
                 Box(Modifier.fillMaxWidth().weight(1f), contentAlignment = Alignment.Center) {
                     CircularProgressIndicator(color = VillageTeal)

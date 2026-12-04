@@ -1,5 +1,6 @@
 package com.maxinesworld.featurelessonplayer
 
+import android.util.Log
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
@@ -31,6 +32,7 @@ data class AssessmentArenaUiState(
     val totalStarsEarned: Int = 0,
     val totalTokensEarned: Int = 0,
     val showCelebrationDialog: Boolean = false,
+    val error: String? = null,
 )
 
 data class ActiveAssessmentQuizState(
@@ -146,14 +148,20 @@ class AssessmentArenaViewModel @Inject constructor(
     private fun restoreQuiz() {
         val packId = savedStateHandle.get<String>(KEY_PACK) ?: return
         viewModelScope.launch {
-            val pack = assessmentRepository.getPack(packId)
+            val loaded = assessmentRepository.getPack(packId)
+            val items = loaded?.let(::usableItems).orEmpty()
             val storedOrder = savedStateHandle.get<ArrayList<String>>(KEY_ITEM_ORDER)
             val orderSize = storedOrder?.size ?: 0
             val index = savedStateHandle.get<Int>(KEY_INDEX) ?: 0
-            if (pack == null || pack.items.isEmpty() || index !in 0 until orderSize) {
+            val orderIds = storedOrder.orEmpty().toSet()
+            val packIds = items.map { it.sequence.toString() }.toSet()
+            if (loaded == null || items.size < MIN_QUIZ_ITEMS || index !in 0 until orderSize ||
+                orderIds != packIds
+            ) {
                 persistQuiz(null)
                 return@launch
             }
+            val pack = loaded.copy(items = items)
             val storedOptions = savedStateHandle.get<HashMap<String, ArrayList<String>>>(KEY_OPTION_ORDER)
             val quiz = ActiveAssessmentQuizState(
                 packId = pack.id,
@@ -183,51 +191,85 @@ class AssessmentArenaViewModel @Inject constructor(
     }
 
     fun selectSubject(subjectId: String) {
-        _state.update { it.copy(selectedSubjectId = subjectId, currentPack = null, activeQuiz = null) }
+        _state.update {
+            it.copy(
+                selectedSubjectId = subjectId,
+                currentPack = null,
+                activeQuiz = null,
+                error = null,
+            )
+        }
     }
 
     fun selectCurriculum(curriculum: String) {
         _state.update { it.copy(selectedCurriculum = curriculum) }
     }
 
+    /**
+     * T6.5: a single corrupt question must not take down the whole pack. Drop
+     * items with no key or a key that points at a missing option, log how many
+     * were dropped, and let the caller decide whether enough remain to play.
+     */
+    private fun usableItems(pack: AssessmentPack): List<AssessmentQuestionItem> {
+        val valid = pack.items.filter { item ->
+            val optionIds = item.options.map { option -> option.id }.toSet()
+            item.correctOptionIds.isNotEmpty() && item.correctOptionIds.all { it in optionIds }
+        }
+        val dropped = pack.items.size - valid.size
+        if (dropped > 0) {
+            Log.w("AssessmentArena", "Dropped $dropped malformed item(s) from pack ${pack.id}")
+        }
+        return valid
+    }
+
     fun startQuiz(packId: String) {
         viewModelScope.launch {
-            _state.update { it.copy(isLoading = true) }
-            val pack = assessmentRepository.getPack(packId)
-            if (pack != null && pack.items.isNotEmpty()) {
-                val meta = _state.value.packs.firstOrNull { it.id == pack.id }
-                val order = buildQuizOrder(
-                    items = pack.items.map { item -> item.sequence.toString() to item.options.map { it.id } },
-                    random = quizRandom.randomFor(1),
-                )
-                val quiz = ActiveAssessmentQuizState(
-                    packId = pack.id,
-                    language = pack.language,
-                    items = pack.items,
-                    currentIndex = 0,
-                    selectedOptionId = null,
-                    isAnswerSubmitted = false,
-                    isCorrect = false,
-                    correctCount = 0,
-                    isFinished = false,
-                    isPassed = false,
-                    total = pack.items.size,
-                    passingCorrect = QuizPassRule.requiredCorrect(pack.items.size, meta?.passingCount),
-                    attemptNumber = 1,
-                    itemOrder = order.itemOrder,
-                    optionOrder = order.optionOrder,
-                )
+            _state.update { it.copy(isLoading = true, error = null) }
+            val loaded = assessmentRepository.getPack(packId)
+            val items = loaded?.let(::usableItems).orEmpty()
+            if (loaded == null || items.size < MIN_QUIZ_ITEMS) {
                 _state.update {
                     it.copy(
                         isLoading = false,
-                        currentPack = pack,
-                        activeQuiz = quiz,
+                        error = QUIZ_LOAD_ERROR,
+                        currentPack = null,
+                        activeQuiz = null,
                     )
                 }
-                persistQuiz(quiz)
-            } else {
-                _state.update { it.copy(isLoading = false) }
+                return@launch
             }
+            val pack = loaded.copy(items = items)
+            val meta = _state.value.packs.firstOrNull { it.id == pack.id }
+            val order = buildQuizOrder(
+                items = pack.items.map { item -> item.sequence.toString() to item.options.map { it.id } },
+                random = quizRandom.randomFor(1),
+            )
+            val quiz = ActiveAssessmentQuizState(
+                packId = pack.id,
+                language = pack.language,
+                items = pack.items,
+                currentIndex = 0,
+                selectedOptionId = null,
+                isAnswerSubmitted = false,
+                isCorrect = false,
+                correctCount = 0,
+                isFinished = false,
+                isPassed = false,
+                total = pack.items.size,
+                passingCorrect = QuizPassRule.requiredCorrect(pack.items.size, meta?.passingCount),
+                attemptNumber = 1,
+                itemOrder = order.itemOrder,
+                optionOrder = order.optionOrder,
+            )
+            _state.update {
+                it.copy(
+                    isLoading = false,
+                    currentPack = pack,
+                    activeQuiz = quiz,
+                    error = null,
+                )
+            }
+            persistQuiz(quiz)
         }
     }
 
@@ -421,6 +463,9 @@ class AssessmentArenaViewModel @Inject constructor(
         const val KEY_TOKENS = "arena_earned_tokens"
         const val KEY_ITEM_ORDER = "arena_item_order"
         const val KEY_OPTION_ORDER = "arena_option_order"
+
+        const val MIN_QUIZ_ITEMS = 5
+        const val QUIZ_LOAD_ERROR = "Hindi ma-load ang pagsusulit."
 
         val ARENA_KEYS = listOf(
             KEY_PACK, KEY_INDEX, KEY_SELECTED, KEY_SUBMITTED, KEY_CORRECT, KEY_HINT,
