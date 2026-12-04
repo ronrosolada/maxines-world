@@ -687,6 +687,14 @@ private fun VideoLibraryItemCard(
                             color = Ink.copy(alpha = 0.65f),
                         )
                     }
+                    if (!item.isPassed && !isLocked) {
+                        Spacer(Modifier.height(4.dp))
+                        Text(
+                            "Pass the quiz (80%) to count this video toward your next animal.",
+                            fontSize = 12.sp,
+                            color = KindnessTealText.copy(alpha = 0.85f),
+                        )
+                    }
                 }
 
                 when {

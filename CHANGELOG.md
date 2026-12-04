@@ -31,6 +31,7 @@ Android `versionName`.
 - **G-A7:** Arena stars and tokens commit in one Room transaction, so a failure on the second insert can no longer leave a star with no token.
 - **G-A5:** The always-zero "learning streak" card is now **Ranger days**: distinct daily-quest days this week, drawn as seven paws, with copy that says missed days simply stay unfilled and nothing is lost. Sourced from `daily_quest_completions` (the table the live loop actually writes) instead of the never-written `progress_events`.
 - **G-A4:** Treat Shop purchases now appear inside the sanctuary as a "Milo's decorations" shelf, and the first visit after a purchase names the new item in Milo's message (persisted via SharedPreferences so it only celebrates once). Inventory read failures degrade to no shelf instead of crashing.
+- **G-A2:** The Field Guide now opens with a concrete next-animal card — the first still-locked wildlife badge, the minutes of passed video still needed under the real 30-minute policy, and a progress bar. When everything is collected it congratulates her instead. Video cards also state the quiz rule inline: pass at 80% for the watch time to count.
 - **G-A9:** Mini-game keepsakes are no longer invisible: `MiniGameCollectibles` resolves the shipped ids (Teal Café Apron, Canopy Explorer Badge, Milo's Blue Paw) and an unknown id still gets a readable name, so every owned item joins the Playroom keepsake shelf beside Treat Shop items.
 
 ## [0.83.0] - 2026-12-02
