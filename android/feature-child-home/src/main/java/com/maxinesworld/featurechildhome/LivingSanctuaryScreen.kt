@@ -18,11 +18,14 @@ import androidx.compose.ui.*
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.*
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.*
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -60,15 +63,23 @@ fun LivingSanctuaryScreen(scene: SanctuaryScene, onBack: () -> Unit, onOpenJourn
     }
     LaunchedEffect(timePeriod) { audio.ambientCue(timePeriod == SanctuaryTimePeriod.NIGHT) }
 
+    var careBarHeight by remember { mutableStateOf(96.dp) }
+    val density = LocalDensity.current
     Box(Modifier.fillMaxSize().background(Color(0xFFCCE8C7))) {
         Image(painterResource(R.drawable.sanctuary_backdrop), null, Modifier.fillMaxSize().graphicsLayer { translationX = -8f }, contentScale = ContentScale.Crop)
         Box(Modifier.fillMaxSize().background(atmosphereColor(timePeriod)))
         BoxWithConstraints(Modifier.fillMaxSize()) {
             scene.residents.sortedBy { it.anchor.zIndex }.forEach { resident ->
                 val awake = SanctuaryCareEngine.isAwake(resident.species.activityPeriod, timePeriod)
+                val layout = sanctuaryResidentLayout(
+                    anchor = resident.anchor,
+                    width = maxWidth,
+                    height = maxHeight,
+                    careBarHeight = careBarHeight,
+                )
                 ResidentAnimal(resident, reduceMotion, awake, fedBadge == resident.species.badgeId, Modifier
-                    .offset(maxWidth * resident.anchor.x - 52.dp, maxHeight * resident.anchor.y - 52.dp)
-                    .size((resident.anchor.scale * 420).dp)
+                    .offset(layout.left, layout.top)
+                    .size(layout.size)
                     .clickable {
                         val treat = chosenTreat
                         if (treat != null) {
@@ -84,7 +95,15 @@ fun LivingSanctuaryScreen(scene: SanctuaryScene, onBack: () -> Unit, onOpenJourn
                 onPet = { audio.purr(); haptic.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.TextHandleMove); miloMessage = if (filipino) "Prrrr! Salamat sa lambing!" else "Prrrr! Thank you for the pets!" },
                 onTap = { miloMessage = if (scene.residents.isEmpty()) "Keep learning and wildlife friends will visit!" else "We have ${scene.residents.size} wildlife friends visiting today!" })
         }
-        CareBar(chosenTreat, filipino, { chosenTreat = it }, Modifier.align(Alignment.BottomCenter).padding(bottom = 74.dp))
+        CareBar(
+            chosenTreat,
+            filipino,
+            { chosenTreat = it },
+            Modifier
+                .align(Alignment.BottomCenter)
+                .padding(bottom = 74.dp)
+                .onSizeChanged { careBarHeight = density.run { it.height.toDp() } },
+        )
         Row(Modifier.fillMaxWidth().windowInsetsPadding(WindowInsets.safeDrawing).padding(16.dp), horizontalArrangement = Arrangement.SpaceBetween) {
             FilledIconButton(onClick = onBack, modifier = Modifier.size(56.dp).semantics { contentDescription = "Exit sanctuary" }) { Icon(Icons.Default.ArrowBack, null) }
             FilledIconButton(
@@ -111,6 +130,33 @@ fun LivingSanctuaryScreen(scene: SanctuaryScene, onBack: () -> Unit, onOpenJourn
     }
 }
 
+internal data class SanctuaryResidentLayout(val left: Dp, val top: Dp, val size: Dp)
+
+/**
+ * T3.11: residents are laid out in the band between the top controls and the
+ * treat bar, and sized from the smaller screen dimension. A percentage of the
+ * full window put animals underneath the bar on 640x360dp or landscape.
+ */
+internal fun sanctuaryResidentLayout(
+    anchor: HabitatAnchor,
+    width: Dp,
+    height: Dp,
+    careBarHeight: Dp,
+    topBarHeight: Dp = 96.dp,
+    careBarBottomPadding: Dp = 74.dp,
+    verticalGap: Dp = 8.dp,
+): SanctuaryResidentLayout {
+    val usableHeight = (height - topBarHeight - careBarHeight - careBarBottomPadding - verticalGap)
+        .coerceAtLeast(80.dp)
+    val size = (anchor.scale * minOf(width.value, height.value)).dp
+        .coerceIn(72.dp, minOf(420.dp, usableHeight))
+    val maxLeft = (width - size).coerceAtLeast(0.dp)
+    val maxTop = (topBarHeight + usableHeight - size).coerceAtLeast(topBarHeight)
+    val left = (width * anchor.x - size / 2f).coerceIn(0.dp, maxLeft)
+    val top = (topBarHeight + usableHeight * anchor.y - size / 2f).coerceIn(topBarHeight, maxTop)
+    return SanctuaryResidentLayout(left = left, top = top, size = size)
+}
+
 private fun atmosphereColor(period: SanctuaryTimePeriod) = when (period) {
     SanctuaryTimePeriod.MORNING_DAY -> Color.White.copy(alpha = .03f)
     SanctuaryTimePeriod.DUSK -> Color(0xFFFF9D45).copy(alpha = .18f)
@@ -118,7 +164,7 @@ private fun atmosphereColor(period: SanctuaryTimePeriod) = when (period) {
 }
 
 @Composable private fun CareBar(selected: SanctuaryTreat?, filipino: Boolean, onSelect: (SanctuaryTreat) -> Unit, modifier: Modifier) {
-    Surface(modifier.fillMaxWidth().padding(horizontal = 16.dp), RoundedCornerShape(22.dp), color = Color.White.copy(alpha = .92f)) {
+    Surface(modifier.fillMaxWidth().padding(horizontal = 16.dp).testTag("sanctuary-care-bar"), RoundedCornerShape(22.dp), color = Color.White.copy(alpha = .92f)) {
         Column(Modifier.padding(10.dp)) {
             Text(if (filipino) "Pumili ng pagkain, saka i-tap ang hayop" else "Choose a treat, then tap an animal", fontWeight = FontWeight.Bold)
             Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -144,7 +190,7 @@ internal fun residentDrawable(context: android.content.Context, badgeId: String)
     val motion by transition.animateFloat(0f, if (reduced || !awake) 0f else if (happy) 9f else 4f, infiniteRepeatable(tween(if (happy) 260 else 1400), RepeatMode.Reverse), label = "idle")
     val context = androidx.compose.ui.platform.LocalContext.current
     val drawable = remember(r.species.badgeId) { residentDrawable(context, r.species.badgeId) }
-    Box(modifier.graphicsLayer { translationY = motion; alpha = if (awake) 1f else .68f }) {
+    Box(modifier.graphicsLayer { translationY = motion; alpha = if (awake) 1f else .68f }.testTag("resident_${r.species.badgeId}")) {
         Image(painterResource(drawable), r.species.nameEnglish, Modifier.fillMaxSize(), contentScale = ContentScale.Fit)
         if (happy) Text("♥", Modifier.align(Alignment.TopCenter), color = Color(0xFFE84A67), fontSize = 28.sp)
     }
