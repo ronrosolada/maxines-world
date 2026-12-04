@@ -482,7 +482,7 @@ class Rehearsal:
                 dirty = run(
                     ["git", "-C", str(repo), "status", "--porcelain"]
                 ).stdout.strip()
-                if head != source_sha:
+                if not (head.startswith(source_sha) or source_sha.startswith(head)):
                     raise PreconditionError(
                         f"candidate has no embedded source; worktree HEAD is {head[:8]}, "
                         f"not {source_sha[:8]}"
