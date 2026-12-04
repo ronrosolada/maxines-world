@@ -63,6 +63,7 @@ object DatabaseModule {
     @Provides fun provideRewardDao(db: MaxinesDatabase): RewardDao = db.rewardDao()
     @Provides fun provideScreenTimeLimitDao(db: MaxinesDatabase): ScreenTimeLimitDao = db.screenTimeLimitDao()
     @Provides fun provideDailyQuestDao(db: MaxinesDatabase): DailyQuestDao = db.dailyQuestDao()
+    @Provides fun provideWallClockTrust(guard: WallClockGuard): WallClockTrust = guard
     @Provides fun provideRewardBreakDao(db: MaxinesDatabase): RewardBreakDao = db.rewardBreakDao()
     @Provides fun provideMiniGameResultDao(db: MaxinesDatabase): MiniGameResultDao = db.miniGameResultDao()
     @Provides fun provideDailyChallengeDao(db: MaxinesDatabase): DailyChallengeDao = db.dailyChallengeDao()

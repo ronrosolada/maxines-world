@@ -86,6 +86,9 @@ class ParentDashboardViewModelTest {
             videoPrefetchManager = videoPrefetchManager,
             appUpdateManager = appUpdateManager,
             parentSession = parentSession,
+            wallClockGuard = mockk<WallClockGuard>().also {
+                every { it.rollbackDetected() } returns kotlinx.coroutines.flow.flowOf(false)
+            },
         )
     }
 

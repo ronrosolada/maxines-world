@@ -5,6 +5,7 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import com.maxinesworld.coredatabase.MaxinesDatabase
 import com.maxinesworld.coredatabase.GodModeManager
+import com.maxinesworld.coredatabase.WallClockGuard
 import com.maxinesworld.coredatabase.PlaygroundUnlockReceiptEntity
 import com.maxinesworld.coredatabase.RewardBreakEntitlementEntity
 import com.maxinesworld.coredatabase.RewardBreakPolicy
@@ -27,6 +28,7 @@ class RewardBreakViewModelTest {
     private lateinit var database: MaxinesDatabase
     private lateinit var viewModel: RewardBreakViewModel
     private lateinit var godModeManager: GodModeManager
+    private lateinit var wallClockGuard: WallClockGuard
 
     @Before
     fun setUp() = runBlocking {
@@ -35,6 +37,7 @@ class RewardBreakViewModelTest {
             .allowMainThreadQueries()
             .build()
         godModeManager = GodModeManager(context)
+        wallClockGuard = WallClockGuard(context)
         godModeManager.setEnabled("child-1", false)
         viewModel = RewardBreakViewModel(
             rewardBreakDao = database.rewardBreakDao(),
@@ -44,6 +47,7 @@ class RewardBreakViewModelTest {
             inventoryDao = database.inventoryDao(),
             transactionRunner = RoomTransactionRunner(database),
             godModeManager = godModeManager,
+            wallClockGuard = wallClockGuard,
         )
         val now = System.currentTimeMillis()
         database.rewardBreakDao().insertIgnoring(

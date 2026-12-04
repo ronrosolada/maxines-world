@@ -12,6 +12,7 @@ import com.maxinesworld.coredatabase.RewardBreakPolicy
 import com.maxinesworld.coredatabase.RewardDao
 import com.maxinesworld.coredatabase.RewardEntity
 import com.maxinesworld.coredatabase.VideoWatchLedgerDao
+import com.maxinesworld.coredatabase.WallClockTrust
 import java.time.LocalDate
 import java.time.ZoneId
 import javax.inject.Inject
@@ -58,6 +59,7 @@ class DailyQuestRewardWriter @Inject constructor(
     private val rewardBreakDao: RewardBreakDao,
     private val playgroundUnlockReceiptDao: PlaygroundUnlockReceiptDao,
     private val videoWatchLedgerDao: VideoWatchLedgerDao,
+    private val wallClockGuard: WallClockTrust,
 ) {
     private val json = Json { ignoreUnknownKeys = true }
 
@@ -130,9 +132,12 @@ class DailyQuestRewardWriter @Inject constructor(
             -1L
         }
 
+        // A clock that moved backwards must not mint a fresh day pass or break.
+        // The sanctuary piece above is already keyed by child/day, so keep it.
+        val clockTrusted = wallClockGuard.isTrustedNow(now)
         val dailyQuestCompletionId = RewardBreakPolicy.dailyQuestCompletionId(childId, dayKey)
         val existingBreak = rewardBreakDao.getByQuestCompletion(dailyQuestCompletionId)
-        if (existingBreak == null) {
+        if (clockTrusted && existingBreak == null) {
             rewardBreakDao.insertIgnoring(
                 RewardBreakPolicy.newEntitlement(
                     id = "reward-break:$childId:$dayKey",
@@ -145,7 +150,7 @@ class DailyQuestRewardWriter @Inject constructor(
         // Day-pass: playground unlocked for the rest of this local calendar day
         // once the daily quest is complete. First-write-wins, idempotent within
         // the same transaction so retries / process death cannot double-mint.
-        playgroundUnlockReceiptDao.insertIgnoring(
+        if (clockTrusted) playgroundUnlockReceiptDao.insertIgnoring(
             PlaygroundUnlockReceiptEntity(
                 id = "$childId:$dayKey",
                 childId = childId,

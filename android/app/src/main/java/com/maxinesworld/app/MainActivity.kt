@@ -18,6 +18,7 @@ import kotlinx.coroutines.launch
 import androidx.navigation.compose.rememberNavController
 import com.maxinesworld.app.ui.theme.Baloo2
 import com.maxinesworld.app.ui.theme.Nunito
+import com.maxinesworld.coredatabase.WallClockGuard
 import com.maxinesworld.coredesignsystem.theme.MaxinesWorldTheme
 import dagger.hilt.android.AndroidEntryPoint
 
@@ -30,6 +31,11 @@ class MainActivity : ComponentActivity() {
         get() = EntryPointAccessors
             .fromApplication(applicationContext, StartupCheckEntryPoint::class.java)
             .parentSession()
+
+    private val wallClockGuard: WallClockGuard
+        get() = EntryPointAccessors
+            .fromApplication(applicationContext, StartupCheckEntryPoint::class.java)
+            .wallClockGuard()
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -55,6 +61,16 @@ class MainActivity : ComponentActivity() {
                     MaxinesNavGraph(navController)
                 }
             }
+        }
+    }
+
+    override fun onResume() {
+        super.onResume()
+        // T3.8: remember the latest wall clock seen in the foreground. A later
+        // resume that reports an earlier time is then untrusted instead of
+        // silently replaying yesterday's day pass.
+        lifecycleScope.launch(Dispatchers.IO) {
+            runCatching { wallClockGuard.recordForeground() }
         }
     }
 

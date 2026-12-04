@@ -12,6 +12,7 @@ import com.maxinesworld.coredatabase.DailyQuestSetEntity
 import com.maxinesworld.coredatabase.MasteryRecordEntity
 import com.maxinesworld.coredatabase.MaxinesDatabase
 import com.maxinesworld.coredatabase.VideoWatchLedgerEntity
+import com.maxinesworld.coredatabase.WallClockGuard
 import com.maxinesworld.corecontent.AssessmentRepository
 import com.maxinesworld.corenetwork.MediaCatalogClient
 import com.maxinesworld.corenetwork.MediaDownloader
@@ -464,6 +465,7 @@ class DailyQuestManagerTest {
                 rewardBreakDao = database.rewardBreakDao(),
                 playgroundUnlockReceiptDao = database.playgroundUnlockReceiptDao(),
                 videoWatchLedgerDao = database.videoWatchLedgerDao(),
+                wallClockGuard = WallClockGuard(context),
             ),
             caregiverPhraseRepository = CaregiverPhraseRepository(),
             childProfileDao = database.childProfileDao(),
