@@ -11,6 +11,8 @@ Android `versionName`.
 - **T1.8:** Deleted the stale copy of the 18 Arena packs under `core-content`; the app's packs are the only copy that ships.
 - **T3.1:** Living Sanctuary species ids now match `badge_catalog.json` (`mammal_tarsier`, not `badge_mammal_tarsier`), so earned animals actually appear. Added a catalog-consistency test.
 - **T3.3:** A stale home-phrase card no longer crashes the app (`require` replaced by a false return with no writes).
+- **T1.5:** Added arithmetic answer-key verification and a length-bias gate (35% default) to the content tooling, plus a Kotlin mirror; the uniqueness audit now compares prompts after stripping their `[Subject Qn Epn]` prefix and rejects Filipino tautologies.
+- **T7.4:** CI now runs the Arena validator, the arithmetic checker, `dedupe_lesson_titles --check` and `content_quality_audit --check`; the gate tests moved back from `archive/` and run in the tooling job. Length-bias, duplicate-group and weak-explanation allowances are ratcheted to today's measured values with `TODO(T1.6)`.
 
 ## [0.83.0] - 2026-12-02
 

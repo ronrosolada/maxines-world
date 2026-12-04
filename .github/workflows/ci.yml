@@ -79,8 +79,24 @@ jobs:
       - name: Validate catalog parity across server and content manifests
         run: python3 android/tools/validate_catalog_parity.py
 
+      - name: Validate Assessment Arena packs
+        # TODO(T1.6): drop --max-length-bias once the quiz rewrite reaches 35%.
+        run: python3 android/tools/validate_arena_packs.py --max-length-bias 0.56
+
+      - name: Verify arithmetic answer keys
+        run: python3 android/tools/arithmetic_fact_check.py
+
+      - name: Verify lesson titles are unique
+        run: python3 android/tools/dedupe_lesson_titles.py --check
+
       - name: Audit media assessment uniqueness and explanations
-        run: python3 android/tools/audit_media_assessment_uniqueness.py
+        # TODO(T1.6): ratchet the three allowances to 0 / 0 / 0.35 as the
+        # templated video quizzes are rewritten in batches.
+        run: >-
+          python3 android/tools/audit_media_assessment_uniqueness.py
+          --max-duplicate-groups 103
+          --max-template-explanations 408
+          --max-length-bias 0.72
 
       - name: Upload schema and asset report
         if: always()
@@ -105,7 +121,7 @@ jobs:
           python-version: '3.11'
 
       - name: Run semantic quality audit
-        run: python3 android/tools/content_quality_audit.py --summary
+        run: python3 android/tools/content_quality_audit.py --check
 
       - name: Run near-duplicate audit
         run: |
