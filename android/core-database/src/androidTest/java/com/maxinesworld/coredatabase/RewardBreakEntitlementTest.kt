@@ -8,6 +8,7 @@ import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -99,5 +100,30 @@ class RewardBreakEntitlementTest {
         assertNotNull(saved)
         assertEquals("session-1", saved!!.sessionId)
         assertEquals(2, saved.successfulActions)
+    }
+
+    @Test
+    fun pausingFreezesRemainingAndResumingReanchorsOnce() = runBlocking {
+        val dao = db.rewardBreakDao()
+        val key = RewardBreakPolicy.dailyQuestCompletionId("child-1", "2026-08-04")
+        dao.insertIgnoring(RewardBreakPolicy.newEntitlement("break-1", "child-1", key, 1_000L))
+        assertEquals(1, dao.startIfCreated("break-1", "child-1", 1_000L))
+
+        // Nine minutes later the host pauses with five minutes still unspent.
+        assertEquals(1, dao.pauseActive("break-1", "child-1", 300_000L))
+        val paused = dao.getById("break-1")!!
+        assertNull(paused.startedAtEpochMillis)
+        assertEquals(300_000L, paused.remainingMillis)
+        assertEquals(300_000L, RewardBreakPolicy.remainingAt(paused, 900_000L))
+
+        // Only the owning child can resume, and only once.
+        assertEquals(0, dao.resumePaused("break-1", "child-2", 950_000L))
+        assertEquals(1, dao.resumePaused("break-1", "child-1", 950_000L))
+        assertEquals(0, dao.resumePaused("break-1", "child-1", 960_000L))
+
+        val resumed = dao.getById("break-1")!!
+        assertEquals(950_000L, resumed.startedAtEpochMillis)
+        assertEquals(300_000L, RewardBreakPolicy.remainingAt(resumed, 950_000L))
+        assertEquals(290_000L, RewardBreakPolicy.remainingAt(resumed, 960_000L))
     }
 }

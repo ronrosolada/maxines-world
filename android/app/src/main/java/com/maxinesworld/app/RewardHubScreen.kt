@@ -20,6 +20,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
@@ -34,6 +35,9 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.foundation.shape.RoundedCornerShape
 import com.maxinesworld.coredesignsystem.theme.Coral
@@ -53,6 +57,7 @@ fun RewardHubScreen(
     onReturnToVillage: () -> Unit,
     viewModel: RewardBreakViewModel = androidx.hilt.navigation.compose.hiltViewModel(),
 ) {
+    RewardBreakHostLifecycle(viewModel, childId, rewardBreakId)
     MiniGameLibraryScreen(
         childId = childId,
         rewardBreakId = rewardBreakId,
@@ -78,6 +83,7 @@ fun RewardBreakRouteGuard(
     content: @Composable (Long) -> Unit,
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
+    RewardBreakHostLifecycle(viewModel, childId, rewardBreakId)
 
     LaunchedEffect(childId, rewardBreakId) {
         viewModel.load(childId, rewardBreakId, requireActive = true)
@@ -114,6 +120,32 @@ fun RewardBreakRouteGuard(
                 )
             }
         }
+    }
+}
+
+/**
+ * T3.4: both the hub and each game route keep the host clock in step with the
+ * activity. Without this the hosted game pauses but the entitlement keeps
+ * running on wall time, so a break can expire mid-round and drop the earned
+ * collectible.
+ */
+@Composable
+private fun RewardBreakHostLifecycle(
+    viewModel: RewardBreakViewModel,
+    childId: String,
+    rewardBreakId: String,
+) {
+    val lifecycleOwner = LocalLifecycleOwner.current
+    DisposableEffect(lifecycleOwner, childId, rewardBreakId) {
+        val observer = LifecycleEventObserver { _, event ->
+            when (event) {
+                Lifecycle.Event.ON_PAUSE -> viewModel.onHostPause(childId, rewardBreakId)
+                Lifecycle.Event.ON_RESUME -> viewModel.onHostResume(childId, rewardBreakId)
+                else -> Unit
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
     }
 }
 
