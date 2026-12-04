@@ -96,6 +96,15 @@ commands, educator rubric, high-risk patterns, and required findings format.
 Approval metadata and passing structural tests are not substitutes for factual,
 pedagogical, language, and safety review.
 
+An approval is bound to the exact bytes a reviewer approved. Each released lesson
+has an entry in `android/app/src/main/assets/content-pack/review-manifest.json`
+recording the reviewer, the review time, and the SHA-256 of the lesson file.
+`tools/mark_lessons_reviewed.py` writes that manifest (dry run by default; `--write`
+to apply; `--backfill` records existing approvals without touching lesson content).
+Editing an approved lesson invalidates its hash and fails `:app:verifyPlayableContent`
+until a human re-reviews the content and re-runs the tool — a passing build is never
+evidence that new curriculum was reviewed.
+
 ## Optional video lessons
 
 The current personal-use preview catalog contains 237 workbook-selected videos
