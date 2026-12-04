@@ -4,7 +4,11 @@ import android.database.sqlite.SQLiteException
 import androidx.lifecycle.SavedStateHandle
 import com.maxinesworld.corecontent.AssessmentRepository
 import com.maxinesworld.coredatabase.CollectedBadgeDao
+import com.maxinesworld.coredatabase.MasteryRecordDao
+import com.maxinesworld.coredatabase.MasteryRecordEntity
 import com.maxinesworld.coredatabase.MaxinesDatabase
+import com.maxinesworld.coredatabase.ProgressEventDao
+import com.maxinesworld.coredatabase.ProgressEventEntity
 import com.maxinesworld.coredatabase.RewardDao
 import com.maxinesworld.coredatabase.RoomTransactionRunner
 import com.maxinesworld.coredatabase.VideoWatchLedgerDao
@@ -13,6 +17,9 @@ import com.maxinesworld.coremodel.MediaAssessmentItem
 import com.maxinesworld.coremodel.MediaAssessmentOption
 import com.maxinesworld.coremodel.MediaAsset
 import com.maxinesworld.coremodel.MediaCatalog
+import com.maxinesworld.coremodel.MasteryState
+import com.maxinesworld.enginemastery.MasteryEngine
+import com.maxinesworld.enginemastery.MasteryRecorder
 import com.maxinesworld.corenetwork.MediaLibrary
 import com.maxinesworld.featurerewards.BadgeLoader
 import io.mockk.coEvery
@@ -23,6 +30,7 @@ import java.io.IOException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.resetMain
@@ -51,6 +59,9 @@ class VideoLibraryViewModelClaimTest {
     private val badgeDao = mockk<CollectedBadgeDao>(relaxed = true)
     private val badgeLoader = mockk<BadgeLoader>(relaxed = true)
     private val transactionRunner = FakeTransactionRunner()
+    private val progressEventDao = FakeProgressEventDao()
+    private val masteryRecordDao = FakeMasteryRecordDao()
+    private val masteryRecorder = MasteryRecorder(progressEventDao, masteryRecordDao, MasteryEngine())
 
     private val assessment = MediaAssessment(
         questionCount = 2,
@@ -115,8 +126,32 @@ class VideoLibraryViewModelClaimTest {
         collectedBadgeDao = badgeDao,
         badgeLoader = badgeLoader,
         transactionRunner = transactionRunner,
+        masteryRecorder = masteryRecorder,
         quizRandom = SeededQuizRandomSource(),
     )
+
+    @Test
+    fun `a first pass records mastery evidence and a mastery row`() = runTest(testDispatcher) {
+        coEvery { ledgerDao.claimFirstPassingAssessment(any(), any(), any(), any()) } returns 1
+        coEvery { ledgerDao.getTotalAccreditedSeconds("child_maxine") } returns 0
+        coEvery { badgeLoader.loadAll() } returns emptyList()
+        val vm = createViewModel()
+        testDispatcher.scheduler.advanceUntilIdle()
+
+        answerBothCorrectly(vm)
+        testDispatcher.scheduler.advanceUntilIdle()
+
+        assertEquals(1, progressEventDao.events.size)
+        val event = progressEventDao.events.single()
+        assertEquals("mathematics", event.skillId)
+        assertEquals("video_assessment", event.activityId)
+        assertEquals("ASSESSMENT_PASSED", event.eventType)
+        assertEquals(1.0, event.accuracy, 0.0001)
+
+        val record = masteryRecordDao.records.getValue("child_maxine_mathematics")
+        assertEquals(MasteryState.INTRODUCED.name, record.state)
+        assertEquals(1, record.totalAttempts)
+    }
 
     private fun answerBothCorrectly(vm: VideoLibraryViewModel) {
         vm.openAssessment("m1")
@@ -201,5 +236,35 @@ class VideoLibraryViewModelClaimTest {
             failure?.let { throw it }
             return block()
         }
+    }
+
+    private class FakeProgressEventDao : ProgressEventDao {
+        val events = mutableListOf<ProgressEventEntity>()
+        override fun observeByChild(childId: String): Flow<List<ProgressEventEntity>> =
+            flowOf(events.filter { it.childId == childId })
+        override fun observeTimestampsByChild(childId: String): Flow<List<Long>> =
+            flowOf(events.filter { it.childId == childId }.map { it.timestamp })
+        override suspend fun getByChildAndSkill(childId: String, skillId: String) =
+            events.filter { it.childId == childId && it.skillId == skillId }
+        override suspend fun getByChild(childId: String) = events.filter { it.childId == childId }
+        override suspend fun insert(event: ProgressEventEntity) { events += event }
+        override suspend fun insertIgnoring(event: ProgressEventEntity) { events += event }
+        override suspend fun updateSyncStatus(id: String, status: String) {
+            val index = events.indexOfFirst { it.id == id }
+            if (index >= 0) events[index] = events[index].copy(syncStatus = status)
+        }
+        override suspend fun getPendingSync() = events.filter { it.syncStatus == "PENDING" }
+        override suspend fun getPendingSyncByChild(childId: String) =
+            events.filter { it.childId == childId && it.syncStatus == "PENDING" }
+    }
+
+    private class FakeMasteryRecordDao : MasteryRecordDao {
+        val records = mutableMapOf<String, MasteryRecordEntity>()
+        override fun observeByChild(childId: String): Flow<List<MasteryRecordEntity>> =
+            flowOf(records.values.filter { it.childId == childId })
+        override suspend fun getByChildAndSkill(childId: String, skillId: String) =
+            records["${childId}_$skillId"]
+        override suspend fun upsert(record: MasteryRecordEntity) { records[record.id] = record }
+        override suspend fun getByChild(childId: String) = records.values.filter { it.childId == childId }
     }
 }

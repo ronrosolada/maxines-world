@@ -13,6 +13,7 @@ import com.maxinesworld.coredatabase.RoomTransactionRunner
 import com.maxinesworld.coredatabase.RewardEntity
 import com.maxinesworld.coredatabase.VideoWatchLedgerDao
 import com.maxinesworld.coredatabase.VideoWatchLedgerEntity
+import com.maxinesworld.enginemastery.MasteryRecorder
 import com.maxinesworld.featurerewards.BadgeLoader
 import com.maxinesworld.coremodel.CollectibleBadge
 import com.maxinesworld.featurerewards.VideoWatchRewardPolicy
@@ -74,6 +75,7 @@ class VideoLibraryViewModel @Inject constructor(
     private val collectedBadgeDao: CollectedBadgeDao,
     private val badgeLoader: BadgeLoader,
     private val transactionRunner: RoomTransactionRunner,
+    private val masteryRecorder: MasteryRecorder,
     private val quizRandom: QuizRandomSource,
 ) : ViewModel() {
 
@@ -474,7 +476,27 @@ class VideoLibraryViewModel @Inject constructor(
             }
         }
         persistAssessmentQuiz(finishedQuiz)
-        if (!passed) return
+        if (!passed) {
+            // T7.3: failures are evidence too, but they earn nothing — record in
+            // their own transaction so a failed write cannot touch the ledger.
+            if (!quiz.isReplay) {
+                viewModelScope.launch {
+                    runCatching {
+                        transactionRunner.run {
+                            masteryRecorder.record(
+                                childId = childId.ifBlank { "default_child" },
+                                skillId = asset.subjectId.ifBlank { asset.mediaId },
+                                lessonId = asset.mediaId,
+                                activityId = "video_assessment",
+                                eventType = "ASSESSMENT_FAILED",
+                                accuracy = advanced.correctCount.toDouble() / total.toDouble(),
+                            )
+                        }
+                    }
+                }
+            }
+            return
+        }
 
         viewModelScope.launch {
             recordAssessmentPass(asset, advanced.correctCount, total)
@@ -615,6 +637,17 @@ class VideoLibraryViewModel @Inject constructor(
                     emptyList()
                 } else {
                     firstPassGranted = true
+                    // T7.3: evidence commits with the reward. Accuracy is this
+                    // attempt's score; a replay never reaches this branch.
+                    masteryRecorder.record(
+                        childId = actualChildId,
+                        skillId = asset.subjectId.ifBlank { asset.mediaId },
+                        lessonId = asset.mediaId,
+                        activityId = "video_assessment",
+                        eventType = "ASSESSMENT_PASSED",
+                        accuracy = score.toDouble(),
+                        timestamp = now,
+                    )
                     // G-A6: the earned set is read inside the same transaction
                     // as the insert, so a concurrent caregiver award can never
                     // make us report a sticker that was not actually inserted.

@@ -2,6 +2,7 @@ package com.maxinesworld.enginemastery
 
 import com.maxinesworld.coremodel.MasteryState
 import com.maxinesworld.coremodel.ProgressEvent
+import java.time.ZoneId
 import org.junit.Assert.*
 import org.junit.Before
 import org.junit.Test
@@ -58,6 +59,35 @@ class MasteryEngineTest {
     @Test
     fun `poor accuracy with many attempts returns NEEDS_REVIEW`() {
         val events = (1..10).map { createEvent(accuracy = 0.3) }
+        assertEquals(MasteryState.NEEDS_REVIEW, engine.computeMastery(events))
+    }
+
+    @Test
+    fun `two attempts on the same Manila calendar day are not delayed review`() {
+        val manila = ZoneId.of("Asia/Manila")
+        fun at(hour: Int, minute: Int) = java.time.ZonedDateTime
+            .of(2026, 12, 4, hour, minute, 0, 0, manila)
+            .toInstant().toEpochMilli()
+
+        val events = (1..10).map { i ->
+            createEvent(
+                accuracy = 1.0,
+                activityId = if (i % 2 == 0) "video_assessment" else "assessment_arena",
+                timestamp = at(if (i % 2 == 0) 7 else 8, 30),
+            )
+        }
+
+        // Same local day => distinctDays == 1 => cannot be MASTERED even though
+        // lifetime accuracy, activity variety and attempt count all qualify.
+        assertEquals(MasteryState.PROFICIENT, engine.computeMastery(events, manila))
+    }
+
+    @Test
+    fun `recent failures outweigh a healthy lifetime average`() {
+        val events = (1..5).map { createEvent(accuracy = 1.0, timestamp = 1_000L + it) } +
+            (1..5).map { createEvent(accuracy = 0.4, timestamp = 2_000L + it) }
+
+        // Lifetime 0.7, last five 0.0 of 5 correct => NEEDS_REVIEW.
         assertEquals(MasteryState.NEEDS_REVIEW, engine.computeMastery(events))
     }
 
