@@ -10,6 +10,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ArrowBack
 import androidx.compose.material.icons.filled.Language
+import androidx.compose.material.icons.filled.Pets
 import androidx.compose.material.icons.filled.PhotoCamera
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -41,11 +42,17 @@ fun LivingSanctuaryRoute(
     onOpenJournal: () -> Unit = {},
 ) {
     val scene by viewModel.scene.collectAsStateWithLifecycle()
-    LivingSanctuaryScreen(scene, onBack, onOpenJournal)
+    val decorations by viewModel.decorations.collectAsStateWithLifecycle()
+    LivingSanctuaryScreen(scene, onBack, onOpenJournal, decorations)
 }
 
 @Composable
-fun LivingSanctuaryScreen(scene: SanctuaryScene, onBack: () -> Unit, onOpenJournal: () -> Unit = {}) {
+fun LivingSanctuaryScreen(
+    scene: SanctuaryScene,
+    onBack: () -> Unit,
+    onOpenJournal: () -> Unit = {},
+    decorations: List<TreatShopItem> = emptyList(),
+) {
     val context = LocalContext.current
     val haptic = LocalHapticFeedback.current
     val reduceMotion = LocalAnimationsDisabled.current
@@ -62,6 +69,22 @@ fun LivingSanctuaryScreen(scene: SanctuaryScene, onBack: () -> Unit, onOpenJourn
         onDispose { tts?.shutdown(); audio.close() }
     }
     LaunchedEffect(timePeriod) { audio.ambientCue(timePeriod == SanctuaryTimePeriod.NIGHT) }
+    // G-A4: name a just-bought decoration once, the first time she sees it here.
+    LaunchedEffect(decorations) {
+        if (decorations.isEmpty()) return@LaunchedEffect
+        val prefs = context.getSharedPreferences("sanctuary_decorations", android.content.Context.MODE_PRIVATE)
+        val seen = prefs.getStringSet("seen", emptySet()) ?: emptySet()
+        val fresh = decorations.filterNot { it.id in seen }
+        if (fresh.isNotEmpty()) {
+            val names = fresh.joinToString(", ") { it.name }
+            miloMessage = if (filipino) {
+                "Bago sa tahanan ni Milo: $names!"
+            } else {
+                "New in Milo's home: $names!"
+            }
+            prefs.edit().putStringSet("seen", seen + fresh.map { it.id }).apply()
+        }
+    }
 
     var careBarHeight by remember { mutableStateOf(96.dp) }
     val density = LocalDensity.current
@@ -114,6 +137,53 @@ fun LivingSanctuaryScreen(scene: SanctuaryScene, onBack: () -> Unit, onOpenJourn
             }
             FilledTonalButton(onClick = { filipino = !filipino }, modifier = Modifier.heightIn(min = 52.dp)) {
                 Icon(Icons.Default.Language, null); Spacer(Modifier.width(8.dp)); Text(if (filipino) "Filipino" else "English", fontWeight = FontWeight.Bold)
+            }
+        }
+        if (decorations.isNotEmpty()) {
+            Column(
+                Modifier
+                    .align(Alignment.TopStart)
+                    .padding(top = 88.dp, start = 16.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                Text(
+                    if (filipino) "Mga palamuti ni Milo" else "Milo's decorations",
+                    color = Color(0xFF23433A),
+                    fontWeight = FontWeight.ExtraBold,
+                    fontSize = 14.sp,
+                )
+                decorations.forEach { item ->
+                    Surface(
+                        shape = RoundedCornerShape(99.dp),
+                        color = Color.White.copy(alpha = 0.9f),
+                        shadowElevation = 1.dp,
+                        modifier = Modifier
+                            .clickable {
+                                miloMessage = if (filipino) {
+                                    "${item.name}. Palamuti para sa tahanan ni Milo."
+                                } else {
+                                    "${item.name}. ${item.description}"
+                                }
+                                haptic.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.TextHandleMove)
+                            }
+                            .semantics(mergeDescendants = true) {
+                                contentDescription = if (filipino) {
+                                    "Palamuti ni Milo: ${item.name}"
+                                } else {
+                                    "Milo's decoration: ${item.name}"
+                                }
+                            },
+                    ) {
+                        Row(
+                            Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        ) {
+                            Icon(Icons.Default.Pets, null, tint = Color(0xFF2E7D6E), modifier = Modifier.size(16.dp))
+                            Text(item.name, fontWeight = FontWeight.Bold, fontSize = 14.sp, color = Color(0xFF23433A))
+                        }
+                    }
+                }
             }
         }
         miloMessage?.let { Surface(Modifier.align(Alignment.Center).padding(22.dp).widthIn(max = 420.dp), RoundedCornerShape(20.dp), color = Color.White.copy(.94f)) { Text(it, Modifier.padding(16.dp), fontSize = 17.sp, fontWeight = FontWeight.Bold) } }

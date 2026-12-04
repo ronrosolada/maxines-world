@@ -30,6 +30,8 @@ Android `versionName`.
 - **G-A6:** Sticker awards read the earned set inside the claim transaction and use the insert's return value, so a sticker won by a concurrent caregiver award is never reported twice. `CollectedBadgeDao.insert` now returns the row id (`-1` when ignored).
 - **G-A7:** Arena stars and tokens commit in one Room transaction, so a failure on the second insert can no longer leave a star with no token.
 - **G-A5:** The always-zero "learning streak" card is now **Ranger days**: distinct daily-quest days this week, drawn as seven paws, with copy that says missed days simply stay unfilled and nothing is lost. Sourced from `daily_quest_completions` (the table the live loop actually writes) instead of the never-written `progress_events`.
+- **G-A4:** Treat Shop purchases now appear inside the sanctuary as a "Milo's decorations" shelf, and the first visit after a purchase names the new item in Milo's message (persisted via SharedPreferences so it only celebrates once). Inventory read failures degrade to no shelf instead of crashing.
+- **G-A9:** Mini-game keepsakes are no longer invisible: `MiniGameCollectibles` resolves the shipped ids (Teal Café Apron, Canopy Explorer Badge, Milo's Blue Paw) and an unknown id still gets a readable name, so every owned item joins the Playroom keepsake shelf beside Treat Shop items.
 
 ## [0.83.0] - 2026-12-02
 
