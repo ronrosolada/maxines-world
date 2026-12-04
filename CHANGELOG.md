@@ -35,6 +35,7 @@ Android `versionName`.
 - **G-A8:** God mode is now a 30-minute preview window stored as an expiry timestamp (`enabled_until_*`), not a permanent boolean; legacy `enabled_*` flags are ignored and cleared. `isEnabledNow`/`isEnabled` agree across screens, the Playroom shows a "Preview mode — ends in N min" banner, and the parent toggle explains the time limit. God mode still writes no reward rows.
 - **T3.9:** Home-phrase practice now needs a grown-up hold-to-confirm button (1.5 s, visible fill). A quick tap never records practice, the whole mission card is not tappable while a home phrase is pending, and TalkBack gets an explicit Confirm action instead of a motor-only gate.
 - **T3.7:** a Playground day pass now buys at most three 5-minute sessions per day. The count is claimed atomically on the per-day entitlement row (migration 13→14 adds `dayPassSessions`), a still-running window resumes without spending another session, and a fourth entry shows “Tapos na ang laro ngayon — balik bukas!”.
+- **T3.10:** a quest video passed just after midnight now completes yesterday’s unfinished quest set. Only videos, only when the pass is timestamped today, only while that set is incomplete; rewards reconcile against yesterday’s day key.
 - **G-A9:** Mini-game keepsakes are no longer invisible: `MiniGameCollectibles` resolves the shipped ids (Teal Café Apron, Canopy Explorer Badge, Milo's Blue Paw) and an unknown id still gets a readable name, so every owned item joins the Playroom keepsake shelf beside Treat Shop items.
 
 ## [0.83.0] - 2026-12-02
