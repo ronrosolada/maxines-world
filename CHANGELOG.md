@@ -8,6 +8,9 @@ Android `versionName`.
 
 - **T1.1:** Corrected the video-quiz math keys — `yt-inczdfejnyc` no longer teaches that 41 is even, and four place-value items now have exactly one correct option.
 - **T1.2:** Fixed the named item-level content errors (tadpole options, answer-in-prompt Filipino items, Grade 3 rounding wording, Banaue age, duplicated Agila, Kami/Tayo context, fraction-interval wording, Filipino rounding explanation, iris/pupil explanation, monotreme caveat) and replaced joke distractors in the GMRC and Makabansa packs.
+- **T1.8:** Deleted the stale copy of the 18 Arena packs under `core-content`; the app's packs are the only copy that ships.
+- **T3.1:** Living Sanctuary species ids now match `badge_catalog.json` (`mammal_tarsier`, not `badge_mammal_tarsier`), so earned animals actually appear. Added a catalog-consistency test.
+- **T3.3:** A stale home-phrase card no longer crashes the app (`require` replaced by a false return with no writes).
 
 ## [0.83.0] - 2026-12-02
 

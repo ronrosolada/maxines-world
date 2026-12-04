@@ -7,21 +7,21 @@ class SanctuarySceneEngineTest {
     @Test fun catalogContainsExpandedIconicRosterWithBilingualFacts() {
         assertEquals(63, SanctuarySpeciesCatalog.species.size)
         val expected = mapOf(
-            "badge_mammal_tarsier" to "sanctuary-meadow", "badge_mammal_tamaraw" to "sanctuary-meadow",
-            "badge_bird_eagle" to "sanctuary-lookout", "badge_bird_peacock_pheasant" to "sanctuary-lookout",
-            "badge_reptile_philippine_crocodile" to "sanctuary-wildlife-sign", "badge_fish_sinarapan" to "sanctuary-pond",
+            "mammal_tarsier" to "sanctuary-meadow", "mammal_tamaraw" to "sanctuary-meadow",
+            "bird_eagle" to "sanctuary-lookout", "bird_peacock_pheasant" to "sanctuary-lookout",
+            "reptile_philippine_crocodile" to "sanctuary-wildlife-sign", "fish_sinarapan" to "sanctuary-pond",
         )
         expected.forEach { (badge, habitat) -> assertEquals(habitat, SanctuarySpeciesCatalog.requireByBadgeId(badge).primaryHabitatId) }
         assertTrue(SanctuarySpeciesCatalog.species.all { it.factEnglish.isNotBlank() && it.factFilipino.isNotBlank() && it.signatureBehavior.isNotBlank() })
-        val wildlife = SanctuarySpeciesCatalog.species.filterNot { it.badgeId == "badge_milestone_first_steps" }
+        val wildlife = SanctuarySpeciesCatalog.species.filterNot { it.badgeId == "milestone_first_steps" }
         assertEquals(wildlife.size, wildlife.map { it.animalAssetId }.distinct().size)
     }
 
     @Test fun residentRequiresBothBadgeAndCompatibleUnlockedHabitat() {
         val engine = SanctuarySceneEngine()
         assertTrue(engine.build(setOf("sanctuary-lookout"), emptySet(), 7).residents.isEmpty())
-        assertTrue(engine.build(emptySet(), setOf("badge_bird_eagle"), 7).residents.isEmpty())
-        assertEquals("badge_bird_eagle", engine.build(setOf("sanctuary-lookout"), setOf("badge_bird_eagle"), 7).residents.single().species.badgeId)
+        assertTrue(engine.build(emptySet(), setOf("bird_eagle"), 7).residents.isEmpty())
+        assertEquals("bird_eagle", engine.build(setOf("sanctuary-lookout"), setOf("bird_eagle"), 7).residents.single().species.badgeId)
     }
 
     @Test fun sameSeedProducesSameOrderingAndValidDistinctAnchors() {
@@ -44,7 +44,7 @@ class SanctuarySceneEngineTest {
     }
 
     @Test fun feedingAcceptsPreferredTreatAndReturnsBilingualObservation() {
-        val fox = SanctuarySpeciesCatalog.requireByBadgeId("badge_mammal_flying_fox")
+        val fox = SanctuarySpeciesCatalog.requireByBadgeId("mammal_flying_fox")
         assertEquals(SanctuaryTreat.SWEET_NECTAR, SanctuaryCareEngine.preferredTreat(fox))
         val happy = SanctuaryCareEngine.feed(fox, SanctuaryTreat.SWEET_NECTAR)
         assertTrue(happy.accepted); assertTrue(happy.messageEnglish.contains(fox.nameEnglish)); assertTrue(happy.messageFilipino.isNotBlank())
@@ -54,11 +54,11 @@ class SanctuarySceneEngineTest {
 
 class WildlifeHabitatAffinityTest {
     @Test fun badgeAndAssetIdsResolveToSameSpecies() {
-        SanctuarySpeciesCatalog.species.filterNot { it.badgeId == "badge_milestone_first_steps" }
+        SanctuarySpeciesCatalog.species.filterNot { it.badgeId == "milestone_first_steps" }
             .forEach { assertEquals(it, SanctuarySpeciesCatalog.byAnimalAssetId(it.animalAssetId)) }
     }
     @Test fun alternateHabitatAlsoMakesResidentEligible() {
-        val scene = SanctuarySceneEngine().build(setOf("sanctuary-nest"), setOf("badge_bird_eagle"), 9)
+        val scene = SanctuarySceneEngine().build(setOf("sanctuary-nest"), setOf("bird_eagle"), 9)
         assertEquals(1, scene.residents.size)
     }
 }

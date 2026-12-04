@@ -299,6 +299,24 @@ class ContentPackIntegrityTest {
     }
 
     @Test
+    fun `core-content ships no stale Assessment Arena pack copy`() {
+        // The live packs live in the :app module's assets. A second copy under
+        // core-content had different answer keys for every item, so whichever
+        // copy won at merge decided what the child was taught. T1.8.
+        val candidates = listOf(
+            File("src/main/assets/assessment-packs"),
+            File("core-content/src/main/assets/assessment-packs"),
+            File("android/core-content/src/main/assets/assessment-packs"),
+        )
+        val present = candidates.filter { it.exists() }
+        assertTrue(
+            "Stale Arena packs must not ship from core-content: " +
+                present.joinToString { it.absolutePath },
+            present.isEmpty(),
+        )
+    }
+
+    @Test
     fun `every lesson declares a five item assessment`() {
         val failures = mutableListOf<String>()
         for (file in allLessonFiles()) {

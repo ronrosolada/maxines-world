@@ -353,11 +353,16 @@ class PlayroomHomeViewModel @Inject constructor(
     /** Marks the BEGINNER home-phrase mission done for today (C3). */
     fun onHomePhrasePracticed(questId: String) {
         viewModelScope.launch {
-            dailyQuestManager.markHomePhrasePracticed(
-                childId = childId,
-                dayKey = LocalDate.now(ZoneId.systemDefault()).toString(),
-                questId = questId,
-            )
+            runCatching {
+                dailyQuestManager.markHomePhrasePracticed(
+                    childId = childId,
+                    dayKey = LocalDate.now(ZoneId.systemDefault()).toString(),
+                    questId = questId,
+                )
+            }.onFailure {
+                // A stale card (day rollover, revoked assignment) is not an
+                // error: the UI refreshes from the quest flow. Never crash.
+            }
         }
     }
 
