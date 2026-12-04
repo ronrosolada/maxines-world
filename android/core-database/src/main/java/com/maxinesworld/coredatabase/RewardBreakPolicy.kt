@@ -58,9 +58,12 @@ object RewardBreakPolicy {
     /**
      * Validates a game result against the persisted active session.
      *
-     * The game callback is app-internal today, but keeping the temporal checks
-     * here prevents stale or malformed results from being recorded if another
-     * route or future integration supplies one.
+     * The result must start after the entitlement was created (a paused host
+     * moves `startedAtEpochMillis` forward on resume, so anchoring on that
+     * would reject rounds that began before a pause) and must end while the
+     * break is still usable. The game callback is app-internal today, but
+     * keeping the temporal checks here prevents stale or malformed results
+     * from being recorded if another route or future integration supplies one.
      */
     fun isValidResultWindow(
         entitlement: RewardBreakEntitlementEntity,
@@ -68,9 +71,8 @@ object RewardBreakPolicy {
         resultEndedAtEpochMillis: Long,
         nowEpochMillis: Long,
     ): Boolean {
-        val entitlementStartedAt = entitlement.startedAtEpochMillis ?: return false
         return entitlement.state == ACTIVE &&
-            resultStartedAtEpochMillis >= entitlementStartedAt &&
+            resultStartedAtEpochMillis >= entitlement.createdAtEpochMillis &&
             resultEndedAtEpochMillis >= resultStartedAtEpochMillis &&
             resultEndedAtEpochMillis <= nowEpochMillis &&
             canUse(entitlement, resultEndedAtEpochMillis)

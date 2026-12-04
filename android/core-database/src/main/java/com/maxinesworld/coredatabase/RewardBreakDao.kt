@@ -36,6 +36,27 @@ interface RewardBreakDao {
     @Query("UPDATE reward_break_entitlements SET remainingMillis = :remaining, state = :state WHERE id = :id AND childId = :childId")
     suspend fun updateRemaining(id: String, childId: String, remaining: Long, state: String): Int
 
+    /**
+     * T3.4: the host owns the clock. Pausing freezes the remaining time and
+     * clears the anchor, so wall time spent in another app does not burn the
+     * break while the game itself is paused.
+     */
+    @Query("""
+        UPDATE reward_break_entitlements
+        SET remainingMillis = :remaining, startedAtEpochMillis = NULL
+        WHERE id = :id AND childId = :childId AND state = 'ACTIVE'
+    """)
+    suspend fun pauseActive(id: String, childId: String, remaining: Long): Int
+
+    /** Resumes a paused ACTIVE break from its frozen remaining time. */
+    @Query("""
+        UPDATE reward_break_entitlements
+        SET startedAtEpochMillis = :startedAtEpochMillis
+        WHERE id = :id AND childId = :childId AND state = 'ACTIVE'
+          AND startedAtEpochMillis IS NULL AND remainingMillis > 0
+    """)
+    suspend fun resumePaused(id: String, childId: String, startedAtEpochMillis: Long): Int
+
     @Query("""
         UPDATE reward_break_entitlements
         SET state = 'ACTIVE',

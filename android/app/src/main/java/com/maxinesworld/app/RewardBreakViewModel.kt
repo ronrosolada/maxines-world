@@ -27,6 +27,8 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 
 sealed interface RewardBreakUiState {
     object Loading : RewardBreakUiState
@@ -56,6 +58,9 @@ class RewardBreakViewModel @Inject constructor(
     val state: StateFlow<RewardBreakUiState> = _state.asStateFlow()
 
     private var tickerJob: Job? = null
+
+    /** Serialises pause/resume so a fast background-foreground flip cannot interleave. */
+    private val lifecycleMutex = Mutex()
 
     fun load(childId: String, rewardBreakId: String, requireActive: Boolean = false) {
         tickerJob?.cancel()
@@ -145,6 +150,65 @@ class RewardBreakViewModel @Inject constructor(
         publishReady(active, remaining)
         startTicker(childId, rewardBreakId)
         return remaining
+    }
+
+    /**
+     * T3.4: the host owns the clock. When the activity pauses (home button,
+     * another app, screen off), freeze the remaining time instead of letting
+     * wall time burn the break while the game clock is paused.
+     */
+    fun onHostPause(childId: String, rewardBreakId: String) {
+        viewModelScope.launch {
+            lifecycleMutex.withLock {
+                tickerJob?.cancel()
+                if (godModeManager.isEnabledNow(childId)) return@withLock
+                val entitlement = rewardBreakDao.getById(rewardBreakId) ?: return@withLock
+                if (entitlement.childId != childId) return@withLock
+                if (entitlement.state != RewardBreakPolicy.ACTIVE) return@withLock
+                val now = System.currentTimeMillis()
+                val remaining = RewardBreakPolicy.remainingAt(entitlement, now)
+                if (remaining <= 0L) {
+                    consumeIfOwned(entitlement, childId, now)
+                    unavailable("This reward break has finished.")
+                    return@withLock
+                }
+                rewardBreakDao.pauseActive(rewardBreakId, childId, remaining)
+                _state.update { current ->
+                    (current as? RewardBreakUiState.Ready)?.copy(remainingMillis = remaining)
+                        ?: current
+                }
+            }
+        }
+    }
+
+    /** Resumes a frozen break from its persisted remaining time. */
+    fun onHostResume(childId: String, rewardBreakId: String) {
+        viewModelScope.launch {
+            lifecycleMutex.withLock {
+                if (godModeManager.isEnabledNow(childId)) {
+                    publishGodModeReady()
+                    return@withLock
+                }
+                val entitlement = rewardBreakDao.getById(rewardBreakId) ?: return@withLock
+                if (entitlement.childId != childId) return@withLock
+                if (entitlement.state != RewardBreakPolicy.ACTIVE) return@withLock
+                val now = System.currentTimeMillis()
+                if (entitlement.startedAtEpochMillis == null) {
+                    val frozen = entitlement.remainingMillis.coerceAtLeast(0L)
+                    if (frozen <= 0L) {
+                        consumeIfOwned(entitlement, childId, now)
+                        unavailable("This reward break has finished.")
+                        return@withLock
+                    }
+                    rewardBreakDao.resumePaused(rewardBreakId, childId, now)
+                }
+                val resumed = rewardBreakDao.getById(rewardBreakId) ?: return@withLock
+                publishReady(resumed, RewardBreakPolicy.remainingAt(resumed, now))
+                if (resumed.state == RewardBreakPolicy.ACTIVE) {
+                    startTicker(childId, rewardBreakId)
+                }
+            }
+        }
     }
 
     private companion object {

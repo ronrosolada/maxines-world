@@ -100,10 +100,11 @@ class RewardBreakPolicyTest {
             state = "ACTIVE",
         )
 
+        // A result that claims to start before the entitlement existed is stale.
         assertFalse(
             RewardBreakPolicy.isValidResultWindow(
                 entitlement,
-                resultStartedAtEpochMillis = 900L,
+                resultStartedAtEpochMillis = 400L,
                 resultEndedAtEpochMillis = 1_500L,
                 nowEpochMillis = 1_500L,
             )
@@ -141,5 +142,46 @@ class RewardBreakPolicyTest {
 
         assertFalse(RewardBreakPolicy.canStart(entitlement))
         assertFalse(RewardBreakPolicy.canUse(entitlement, 20_000L))
+    }
+
+    @Test
+    fun `a round that began before a pause is accepted after resume`() {
+        // Paused at t=20_000 with 280_000 ms left, resumed at t=80_000.
+        val entitlement = RewardBreakEntitlementEntity(
+            id = "break-1",
+            childId = "child-1",
+            dailyQuestCompletionId = "child-1:2026-08-04",
+            durationMillis = 300_000L,
+            remainingMillis = 280_000L,
+            createdAtEpochMillis = 1_000L,
+            startedAtEpochMillis = 80_000L,
+            state = "ACTIVE",
+        )
+
+        assertTrue(
+            RewardBreakPolicy.isValidResultWindow(
+                entitlement = entitlement,
+                resultStartedAtEpochMillis = 19_000L,
+                resultEndedAtEpochMillis = 81_000L,
+                nowEpochMillis = 81_000L,
+            )
+        )
+    }
+
+    @Test
+    fun `a paused entitlement keeps its frozen remaining time`() {
+        val paused = RewardBreakEntitlementEntity(
+            id = "break-1",
+            childId = "child-1",
+            dailyQuestCompletionId = "child-1:2026-08-04",
+            durationMillis = 300_000L,
+            remainingMillis = 120_000L,
+            createdAtEpochMillis = 1_000L,
+            startedAtEpochMillis = null,
+            state = "ACTIVE",
+        )
+
+        assertEquals(120_000L, RewardBreakPolicy.remainingAt(paused, 999_999L))
+        assertTrue(RewardBreakPolicy.canUse(paused, 999_999L))
     }
 }
