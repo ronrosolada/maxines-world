@@ -240,6 +240,13 @@ interface LessonCompletionDao {
     )
     fun observeRecentByChild(childId: String, limit: Int): Flow<List<LessonCompletionEntity>>
 
+    /** Every completion for a child, newest first; the dashboard dedupes per lesson in memory. */
+    @Query(
+        "SELECT * FROM lesson_completions WHERE childId = :childId AND length(trim(lessonId)) > 0 " +
+            "ORDER BY completedAtEpochMillis DESC, id DESC"
+    )
+    fun observeByChild(childId: String): Flow<List<LessonCompletionEntity>>
+
     @Query("SELECT COUNT(DISTINCT lessonId) FROM lesson_completions WHERE childId = :childId AND length(trim(lessonId)) > 0")
     fun observeDistinctLessonCount(childId: String): Flow<Int>
 
