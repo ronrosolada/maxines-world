@@ -35,10 +35,19 @@ class LegacyMigrationCoverageTest {
         val published = context.assets.list(SCHEMA_DIR).orEmpty()
             .mapNotNull { name -> Regex("(\\d+)\\.json").matchEntire(name)?.groupValues?.get(1)?.toInt() }
             .sorted()
-        val current = published.maxOrNull() ?: error("no exported Room schemas found under $SCHEMA_DIR")
+        val current = MaxinesDatabase::class.java
+            .getAnnotation(androidx.room.Database::class.java)?.version
+            ?: published.maxOrNull()
+            ?: error("no exported Room schemas found under $SCHEMA_DIR")
         assertTrue("expected schemas below v$current", published.any { it < current })
 
         val starts = buildList {
+            // v5 shipped twice but never had an exported 5.json; keep both
+            // real device shapes in the matrix even though the export is absent.
+            if (5 !in published) {
+                add(5 to SchemaSource.Asset("legacy/5-snake.json"))
+                add(5 to SchemaSource.Asset("legacy/5-camel.json"))
+            }
             published.filter { it < current }.forEach { version ->
                 when (version) {
                     // Version 5 shipped twice: snake_case and camelCase devices.
@@ -57,6 +66,8 @@ class LegacyMigrationCoverageTest {
                 }
             }
         }
+        assertTrue("v5 snake/camel matrix missing", starts.count { it.first == 5 } == 2)
+        assertTrue("v11 shipped/filipino matrix missing", starts.count { it.first == 11 } == 2)
         starts.forEachIndexed { index, (version, source) ->
             verifyUpgrade("legacy-$version-$index.db", version, source, current)
         }

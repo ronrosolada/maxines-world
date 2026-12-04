@@ -17,6 +17,18 @@ fun isReleaseBuildRequested(): Boolean =
 fun allowUntaggedReleaseBuild(): Boolean =
     providers.gradleProperty("allowUntaggedRelease").orNull?.toBoolean() == true
 
+/**
+ * Explicit rehearsal identity for an untagged release build. Tagged releases
+ * ignore these so the tag remains the single source of truth.
+ */
+fun releaseCandidateVersionCode(): Int? =
+    if (!allowUntaggedReleaseBuild()) null
+    else providers.gradleProperty("releaseCandidateVersionCode").orNull?.toIntOrNull()
+
+fun releaseCandidateVersionName(): String? =
+    if (!allowUntaggedReleaseBuild()) null
+    else providers.gradleProperty("releaseCandidateVersionName").orNull?.takeIf { it.isNotBlank() }
+
 fun isReleaseSmokeBuild(): Boolean =
     gradle.startParameter.taskNames.any { it.contains("ReleaseSmoke", ignoreCase = true) }
 
@@ -72,8 +84,8 @@ android {
         applicationId = "com.maxinesworld.app"
         minSdk = 26
         targetSdk = 35
-        versionCode = getGitVersionCode()
-        versionName = getGitVersionName()
+        versionCode = releaseCandidateVersionCode() ?: getGitVersionCode()
+        versionName = releaseCandidateVersionName() ?: getGitVersionName()
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }

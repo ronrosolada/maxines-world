@@ -15,43 +15,54 @@ row when the candidate APK migrates it.
 curl -o ~/.hermes/cache/scratch/wp9/v0.83.0.apk \
     http://maxines.home/releases/v0.83.0/app-release.apk
 
-# Candidate build (an untagged branch is allowed for a rehearsal build).
-(cd android && ./gradlew :app:assembleRelease -PallowUntaggedRelease=true)
+# Candidate build: explicit rehearsal identity, embedded source commit.
+SHA=$(git rev-parse --short=8 HEAD)
+(cd android && ./gradlew :app:assembleRelease \
+    -PallowUntaggedRelease=true \
+    -PreleaseCandidateVersionCode=8400 \
+    -PreleaseCandidateVersionName="0.84.0-g$SHA")
 
 python3 android/tools/release_upgrade_check.py \
     --old ~/.hermes/cache/scratch/wp9/v0.83.0.apk \
     --new android/app/build/outputs/apk/release/app-release.apk \
     --serial emulator-5554 \
+    --expect-version 14 --source-sha "$SHA" \
     --report ~/.hermes/cache/scratch/wp9/upgrade-check.json
 ```
 
 The script:
 
-1. requires a disposable emulator with `adb root` and a candidate versionCode
-   above the shipped one; a physical device is refused unless
-   `--i-am-on-a-disposable-device` is passed and it allows `adb root`;
-2. installs the shipped APK on cleared data, finishes onboarding through the
-   UI (six-digit PIN and one child), and seeds five feature rows: a passed
-   video quiz, a completed Arena pack, one phrase, one treat, one reward entry;
-3. snapshots every Room table plus the media file list;
+1. requires a fresh disposable emulator (`ro.kernel.qemu=1`) with `adb root`,
+   an empty app slot, and a candidate versionCode above the shipped one;
+   physical devices are refused;
+2. installs the shipped APK, finishes onboarding through the UI (six-digit PIN
+   and one child), and seeds eight marker rows: a passed video quiz, a
+   completed Arena pack, one phrase, one treat, reward ledger plus rewards,
+   one badge, and one daily-quest completion;
+3. snapshots every Room table and every persistent file with a SHA-256; media
+   and journal bytes must stay identical, while other files need only survive;
 4. installs the candidate with `adb install -r`, launches it, reboots the
-   emulator, launches it again, then snapshots the same tables;
-5. fails if the database version did not advance, any old row changed or
-   disappeared, a marker row is absent, the media catalog is missing, the app
-   process never starts, `MainActivity` is not resumed, or logcat shows a fatal
-   exception or ANR.
+   emulator, launches it again, then snapshots the same state;
+5. fails unless the database lands on exactly `--expect-version`, every old
+   row survives with all original columns (including NULLs and duplicate
+   counts), a marker row is missing, media/journal bytes changed or a file was
+   lost, the app process never starts, `MainActivity` is not resumed, or
+   logcat shows a fatal exception or ANR. The candidate must embed the SHA
+   passed with `--source-sha`.
 
-Seeding is SQL, not five UI walks: the archived APK is release-signed and not
-debuggable, so the `run-as` recipe is unavailable, and the app exposes no UI
-automation hooks for those flows. Onboarding and database creation are real UI
-actions; the migration and schema are the shipped ones. The check therefore
-proves row survival, not that the five write paths themselves still work —
+Seeding is SQL, not feature UI walks: the archived APK is release-signed and
+not debuggable, so the `run-as` recipe is unavailable, and the app exposes no
+UI automation hooks for those flows. Onboarding and database creation are real
+UI actions; the migration and schema are the shipped ones. The check therefore
+proves row survival, not that those write paths themselves still work —
 `release_smoke.py` covers Arena/Quick Bits UI and the instrumented suites cover
 the write paths.
 
-Exit `2` is a precondition failure (no emulator, wrong APK, candidate not
-newer); exit `1` is a rehearsal failure. On failure, leave the device and its
-database untouched for forensics.
+Exit `2` is a precondition failure (no fresh emulator, occupied app slot,
+wrong APK, candidate not newer, source SHA mismatch); exit `1` is a rehearsal
+failure. The report is deleted before the run and rewritten with an error
+status on either failure, so a stale pass is never read as current. On failure,
+leave the device and its database untouched for forensics.
 
 ## Launch-only smoke
 

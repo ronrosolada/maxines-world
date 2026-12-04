@@ -19,8 +19,10 @@ Exit codes: 0 rehearsal passed, 1 rehearsal failed, 2 precondition failure.
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
 import os
+import re
 import shutil
 import sqlite3
 import subprocess
@@ -84,8 +86,10 @@ class PreconditionError(RuntimeError):
     pass
 
 
-def run(cmd: list[str], check: bool = True) -> subprocess.CompletedProcess:
-    result = subprocess.run(cmd, text=True, capture_output=True)
+def run(
+    cmd: list[str], check: bool = True, timeout: float = 120
+) -> subprocess.CompletedProcess:
+    result = subprocess.run(cmd, text=True, capture_output=True, timeout=timeout)
     if check and result.returncode != 0:
         raise RuntimeError(
             f"command failed ({result.returncode}): {' '.join(cmd)}\n"
@@ -108,30 +112,52 @@ class Rehearsal:
         return self.adb("shell", command, check=check).stdout.strip()
 
     def preconditions(self) -> None:
-        if not self.serial.startswith("emulator-") and not self.disposable:
+        if not self.serial.startswith("emulator-"):
             raise PreconditionError(
-                "refusing a physical device without --i-am-on-a-disposable-device: "
-                "the archived release APK is not debuggable and snapshotting needs root"
+                "only a fresh disposable emulator is supported: the archived "
+                "release APK is not debuggable and the harness clears app data"
             )
-        state = run(["adb", "-s", self.serial, "get-state"], check=False).stdout.strip()
+        state = run(
+            ["adb", "-s", self.serial, "get-state"], check=False
+        ).stdout.strip()
         if state != "device":
             raise PreconditionError(f"{self.serial} is not ready ({state or 'offline'})")
+        qemu = run(
+            ["adb", "-s", self.serial, "shell", "getprop", "ro.kernel.qemu"],
+            check=False,
+        ).stdout.strip()
+        if qemu != "1":
+            raise PreconditionError(
+                f"{self.serial} is not an emulator (ro.kernel.qemu={qemu or 'unset'})"
+            )
         root = run(["adb", "-s", self.serial, "root"], check=False)
         run(["adb", "-s", self.serial, "wait-for-device"])
         if "cannot run as root" in (root.stdout + root.stderr).lower():
             raise PreconditionError("emulator is not userdebug; adb root unavailable")
+        uid = self.shell("id -u")
+        if uid != "0":
+            raise PreconditionError(f"adb root did not yield uid 0 (got {uid!r})")
+        installed = self.shell(f"pm path {PACKAGE}", check=False).strip()
+        if installed:
+            raise PreconditionError(
+                f"{PACKAGE} is already installed on {self.serial}; "
+                "remove it manually before a clean rehearsal"
+            )
         self.api = int(self.shell("getprop ro.build.version.sdk"))
 
     def install(self, apk: Path, keep_data: bool) -> None:
         if not keep_data:
-            self.shell(f"pm uninstall {PACKAGE}", check=False)
-            self.adb("uninstall", PACKAGE, check=False)
+            installed = self.shell(f"pm path {PACKAGE}", check=False).strip()
+            if installed:
+                raise PreconditionError(
+                    f"{PACKAGE} is already installed; refusing to uninstall it"
+                )
         args = ["install", "-r"]
         result = self.adb(*args, str(apk), check=False)
         if result.returncode != 0:
             raise RuntimeError(f"install failed for {apk}:\n{result.stdout}\n{result.stderr}")
 
-    def version_code(self, apk: Path) -> int:
+    def apk_identity(self, apk: Path) -> dict:
         aapt = Path(
             os.environ.get(
                 "AAPT2", "/home/ron/android-sdk/build-tools/36.0.0/aapt2"
@@ -140,12 +166,29 @@ class Rehearsal:
         if not aapt.exists():
             raise PreconditionError(f"aapt2 not found at {aapt}")
         out = run([str(aapt), "dump", "badging", str(apk)]).stdout
+        package = version_name = ""
+        version_code = 0
         for line in out.splitlines():
-            if line.startswith("package:"):
-                for token in line.split():
-                    if token.startswith("versionCode="):
-                        return int(token.split("=", 1)[1].strip("'"))
-        raise RuntimeError(f"no versionCode in {apk}")
+            if not line.startswith("package:"):
+                continue
+            for token in line.split():
+                if token.startswith("name="):
+                    package = token.split("=", 1)[1].strip("'")
+                elif token.startswith("versionName="):
+                    version_name = token.split("=", 1)[1].strip("'")
+                elif token.startswith("versionCode="):
+                    version_code = int(token.split("=", 1)[1].strip("'"))
+        if not package or not version_code:
+            raise RuntimeError(f"cannot parse package/versionCode from {apk}")
+        match = re.search(r"-g([0-9a-f]{7,40})", version_name)
+        return {
+            "apk": str(apk),
+            "sha256": hashlib.sha256(apk.read_bytes()).hexdigest(),
+            "package": package,
+            "versionName": version_name,
+            "versionCode": version_code,
+            "embeddedSourceSha": match.group(1) if match else None,
+        }
 
     # ---- UI onboarding -------------------------------------------------
     def dump(self) -> str:
@@ -242,7 +285,12 @@ class Rehearsal:
         dest.mkdir(parents=True)
         self.adb("pull", "/sdcard/wp9-state.tar", str(self.workdir / f"{name}.tar"))
         with tarfile.open(self.workdir / f"{name}.tar") as tar:
-            tar.extractall(dest)
+            members = tar.getmembers()
+            for member in members:
+                target = (dest / member.name).resolve()
+                if not str(target).startswith(str(dest.resolve()) + os.sep):
+                    raise RuntimeError(f"unsafe tar member: {member.name}")
+            tar.extractall(dest, members=members, filter="data")
         return dest
 
     @staticmethod
@@ -266,16 +314,24 @@ class Rehearsal:
             out["tables"][table] = rows
         db.close()
         files = directory / "files"
-        out["files"] = sorted(
-            str(p.relative_to(directory))
-            for p in files.rglob("*")
-            if p.is_file()
-        ) if files.exists() else []
+        out["files"] = {}
+        if files.exists():
+            for path in sorted(p for p in files.rglob("*") if p.is_file()):
+                rel = str(path.relative_to(directory))
+                out["files"][rel] = {
+                    "sha256": hashlib.sha256(path.read_bytes()).hexdigest(),
+                    "size": path.stat().st_size,
+                }
         return out
 
     def seed(self) -> None:
+        self.adb("shell", "am", "force-stop", PACKAGE)
         script = self.workdir / "seed.sql"
-        script.write_text("BEGIN;\n" + ";\n".join(SEED_SQL) + ";\nCOMMIT;\n")
+        script.write_text(
+            ".bail on\n.timeout 5000\nBEGIN;\n"
+            + ";\n".join(SEED_SQL)
+            + ";\nCOMMIT;\n"
+        )
         self.adb("push", str(script), "/sdcard/wp9-seed.sql")
         self.shell(
             f"sqlite3 {self.database_path()} < /sdcard/wp9-seed.sql"
@@ -294,8 +350,19 @@ class Rehearsal:
         if counts.replace("|", ",") != "1,1,1,1,1,1,1,1":
             raise RuntimeError(f"seed rows missing: {counts}")
 
-    def compare(self, before: dict, after: dict) -> None:
-        if after["user_version"] <= before["user_version"]:
+    def compare(self, before: dict, after: dict, expect_version: int | None = None) -> None:
+        if expect_version is not None:
+            if before["user_version"] >= expect_version:
+                self.failures.append(
+                    f"old database is already at {before['user_version']}, "
+                    f"expected a version below {expect_version}"
+                )
+            if after["user_version"] != expect_version:
+                self.failures.append(
+                    f"database version is {after['user_version']}, "
+                    f"expected exactly {expect_version}"
+                )
+        elif after["user_version"] <= before["user_version"]:
             self.failures.append(
                 f"database version did not advance: {before['user_version']} -> {after['user_version']}"
             )
@@ -304,12 +371,28 @@ class Rehearsal:
             if rows_after is None:
                 self.failures.append(f"table lost in upgrade: {table}")
                 continue
+            # Each old row must still exist, including a NULL column that the
+            # candidate may not silently drop. Count duplicates so collapsing
+            # two identical rows into one fails.
+            signatures = {}
             for row in rows_before:
-                if not any(
-                    all(candidate.get(k) == v for k, v in row.items())
+                signature = json.dumps(row, sort_keys=True, default=str)
+                signatures.setdefault(signature, [0, row])[0] += 1
+            for signature, (needed, sample) in signatures.items():
+                wanted = json.loads(signature)
+                present = sum(
+                    1
                     for candidate in rows_after
-                ):
-                    self.failures.append(f"row changed or lost in {table}: {row}")
+                    if all(
+                        key in candidate and candidate[key] == value
+                        for key, value in wanted.items()
+                    )
+                )
+                if present < needed:
+                    self.failures.append(
+                        f"row changed or lost in {table} "
+                        f"({present}/{needed}): {sample}"
+                    )
         for table, expected in EXPECT.items():
             rows = after["tables"].get(table, [])
             for row in rows:
@@ -317,7 +400,24 @@ class Rehearsal:
                     break
             else:
                 self.failures.append(f"expected row not found in {table}: {expected}")
-        if "files/maxines-media/catalog.json" not in after["files"]:
+        before_files = before.get("files", {})
+        if isinstance(before_files, list):
+            before_files = {path: None for path in before_files}
+        for path, identity in before_files.items():
+            if path not in after.get("files", {}):
+                self.failures.append(f"file lost after upgrade: {path}")
+                continue
+            after_identity = after["files"][path]
+            if (
+                isinstance(identity, dict)
+                and identity.get("sha256") != after_identity.get("sha256")
+                and (
+                    path.startswith("files/maxines-media/")
+                    or path.startswith("files/journal/")
+                )
+            ):
+                self.failures.append(f"file content changed after upgrade: {path}")
+        if "files/maxines-media/catalog.json" not in after.get("files", {}):
             self.failures.append("media catalog file missing after upgrade")
 
     def app_started(self) -> None:
@@ -341,14 +441,39 @@ class Rehearsal:
         if crash:
             self.failures.append(f"crash/ANR markers after upgrade:\n{crash}")
 
-    def run(self, old_apk: Path, new_apk: Path, report: Path) -> int:
+    def run(
+        self,
+        old_apk: Path,
+        new_apk: Path,
+        report: Path,
+        expect_version: int,
+        source_sha: str | None = None,
+    ) -> int:
+        report.parent.mkdir(parents=True, exist_ok=True)
+        if report.exists():
+            report.unlink()
         self.preconditions()
-        old_code = self.version_code(old_apk)
-        new_code = self.version_code(new_apk)
-        if new_code <= old_code:
+        old = self.apk_identity(old_apk)
+        new = self.apk_identity(new_apk)
+        if old["package"] != PACKAGE or new["package"] != PACKAGE:
             raise PreconditionError(
-                f"candidate versionCode {new_code} must exceed shipped {old_code}"
+                f"APKs must be {PACKAGE}: old={old['package']} new={new['package']}"
             )
+        if new["versionCode"] <= old["versionCode"]:
+            raise PreconditionError(
+                f"candidate versionCode {new['versionCode']} must exceed shipped {old['versionCode']}"
+            )
+        if source_sha:
+            embedded = new.get("embeddedSourceSha")
+            if not embedded:
+                raise PreconditionError(
+                    "candidate versionName carries no source commit; build it with "
+                    "releaseCandidateVersionName='<version>-g<sha>'"
+                )
+            if not (source_sha.startswith(embedded) or embedded.startswith(source_sha)):
+                raise PreconditionError(
+                    f"candidate was built from {embedded}, not requested {source_sha}"
+                )
 
         self.install(old_apk, keep_data=False)
         self.onboard()
@@ -377,21 +502,24 @@ class Rehearsal:
         after = self.pull_state("after")
         after_snap = self.snapshot(after)
 
-        self.compare(before_snap, after_snap)
+        self.compare(before_snap, after_snap, expect_version=expect_version)
         result = {
+            "status": "passed" if not self.failures else "failed",
             "package": PACKAGE,
             "serial": self.serial,
             "api": self.api,
-            "old": {"apk": str(old_apk), "versionCode": old_code},
-            "new": {"apk": str(new_apk), "versionCode": new_code},
+            "sourceSha": source_sha,
+            "old": old,
+            "new": new,
+            "expectedDatabaseVersion": expect_version,
             "database": {
                 "before": before_snap["user_version"],
                 "after": after_snap["user_version"],
             },
             "tables": {t: len(r) for t, r in after_snap["tables"].items()},
+            "fileCount": len(after_snap["files"]),
             "failures": self.failures,
         }
-        report.parent.mkdir(parents=True, exist_ok=True)
         report.write_text(json.dumps(result, indent=2) + "\n")
         return 0 if not self.failures else 1
 
@@ -401,7 +529,8 @@ def main() -> int:
     parser.add_argument("--old", "--old-apk", dest="old_apk", required=True, type=Path)
     parser.add_argument("--new", "--new-apk", dest="new_apk", required=True, type=Path)
     parser.add_argument("--serial", default="emulator-5554")
-    parser.add_argument("--i-am-on-a-disposable-device", action="store_true")
+    parser.add_argument("--expect-version", required=True, type=int)
+    parser.add_argument("--source-sha")
     parser.add_argument(
         "--report",
         type=Path,
@@ -409,13 +538,36 @@ def main() -> int:
     )
     args = parser.parse_args()
     work = Path(tempfile.mkdtemp(prefix="wp9-upgrade-"))
+
+    def write_error(status: str, exc: Exception) -> None:
+        args.report.parent.mkdir(parents=True, exist_ok=True)
+        args.report.write_text(
+            json.dumps(
+                {
+                    "status": status,
+                    "errorType": type(exc).__name__,
+                    "error": str(exc),
+                },
+                indent=2,
+            )
+            + "\n"
+        )
+
     try:
-        rehearsal = Rehearsal(args.serial, work, args.i_am_on_a_disposable_device)
-        return rehearsal.run(args.old_apk, args.new_apk, args.report)
+        rehearsal = Rehearsal(args.serial, work)
+        return rehearsal.run(
+            args.old_apk,
+            args.new_apk,
+            args.report,
+            args.expect_version,
+            args.source_sha,
+        )
     except PreconditionError as exc:
+        write_error("precondition", exc)
         print(f"PRECONDITION: {exc}", file=sys.stderr)
         return 2
     except Exception as exc:  # noqa: BLE001 - CLI boundary
+        write_error("error", exc)
         print(f"REHEARSAL ERROR: {exc}", file=sys.stderr)
         return 1
     finally:
