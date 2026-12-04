@@ -51,6 +51,7 @@ object MaxinesMigrations {
      */
     val MIGRATION_5_7 = object : Migration(5, 7) {
         override fun migrate(db: SupportSQLiteDatabase) {
+            rebaseLegacyLedgerTables(db)
             fixCollectedBadgesIndices(db)
             createV6Tables(db)
             normalizeLedgerIndices(db)
@@ -60,6 +61,8 @@ object MaxinesMigrations {
 
     val MIGRATION_6_7 = object : Migration(6, 7) {
         override fun migrate(db: SupportSQLiteDatabase) {
+            rebaseLegacyLedgerTables(db)
+            fixCollectedBadgesIndices(db)
             normalizeLedgerIndices(db)
             createV4Tables(db)
         }
@@ -165,6 +168,36 @@ object MaxinesMigrations {
         MIGRATION_13_14,
     )
 
+    /**
+     * The earliest v5 lineage stored ledger columns in snake_case. `normalizeLedgerIndices`
+     * assumes the camelCase names, so a real v5 install would crash on its first query.
+     * Rebuild both tables with the canonical columns and copy the data across.
+     */
+    private fun rebaseLegacyLedgerTables(db: SupportSQLiteDatabase) {
+        if (!hasColumn(db, "reward_ledger", "child_id")) return
+        db.execSQL("DROP INDEX IF EXISTS `idx_reward_source`")
+        db.execSQL("DROP INDEX IF EXISTS `idx_inventory_owner`")
+        db.execSQL("ALTER TABLE `reward_ledger` RENAME TO `reward_ledger_legacy`")
+        db.execSQL("CREATE TABLE IF NOT EXISTS `reward_ledger` (`id` TEXT NOT NULL, `childId` TEXT NOT NULL, `amount` INTEGER NOT NULL, `sourceKey` TEXT NOT NULL, `occurredAtEpochMillis` INTEGER NOT NULL, PRIMARY KEY(`id`))")
+        db.execSQL("INSERT INTO `reward_ledger` (`id`, `childId`, `amount`, `sourceKey`, `occurredAtEpochMillis`) SELECT `id`, `child_id`, `amount`, `source_key`, `created_at_epoch` FROM `reward_ledger_legacy`")
+        db.execSQL("DROP TABLE `reward_ledger_legacy`")
+
+        db.execSQL("ALTER TABLE `inventory` RENAME TO `inventory_legacy`")
+        db.execSQL("CREATE TABLE IF NOT EXISTS `inventory` (`id` TEXT NOT NULL, `childId` TEXT NOT NULL, `itemId` TEXT NOT NULL, `acquiredAtEpochMillis` INTEGER NOT NULL, PRIMARY KEY(`id`))")
+        db.execSQL("INSERT INTO `inventory` (`id`, `childId`, `itemId`, `acquiredAtEpochMillis`) SELECT `id`, `child_id`, `item_id`, `acquired_at_epoch` FROM `inventory_legacy`")
+        db.execSQL("DROP TABLE `inventory_legacy`")
+    }
+
+    private fun hasColumn(db: SupportSQLiteDatabase, table: String, column: String): Boolean {
+        db.query("PRAGMA table_info(`$table`)").use { cursor ->
+            val nameIndex = cursor.getColumnIndex("name")
+            while (cursor.moveToNext()) {
+                if (nameIndex >= 0 && cursor.getString(nameIndex) == column) return true
+            }
+        }
+        return false
+    }
+
     private fun fixCollectedBadgesIndices(db: SupportSQLiteDatabase) {
         db.execSQL("DROP INDEX IF EXISTS `index_collected_badges_badgeId`")
         db.execSQL("DROP INDEX IF EXISTS `index_collected_badges_childId`")
@@ -199,6 +232,9 @@ object MaxinesMigrations {
         for (name in listOf(
             "idx_reward_source",
             "idx_inventory_owner",
+            "idx_dqs_child_day",
+            "idx_dqc_child_day_quest",
+            "idx_pur_child_day",
             "index_reward_ledger_childId",
             "index_reward_ledger_sourceKey",
             "index_inventory_childId_itemId",
