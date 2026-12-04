@@ -204,10 +204,17 @@ class DailyQuestManager @Inject constructor(
         )
     }
 
-    suspend fun markHomePhrasePracticed(childId: String, dayKey: String, questId: String) {
-        require(questId.startsWith(HOME_PHRASE_PREFIX))
+    /**
+     * Marks the BEGINNER home-phrase mission done for today.
+     *
+     * Returns false (and writes nothing) when the card is not part of today's
+     * assignment — a stale card left on screen after a day rollover must never
+     * crash the app or mint a star (T3.3).
+     */
+    suspend fun markHomePhrasePracticed(childId: String, dayKey: String, questId: String): Boolean {
+        if (!questId.startsWith(HOME_PHRASE_PREFIX)) return false
         val assigned = dailyQuestSetDao.getByChildAndDay(childId, dayKey)?.let { parseIds(it.assignedQuestIds) }.orEmpty()
-        require(questId in assigned) { "Home phrase is not assigned for this day" }
+        if (questId !in assigned) return false
         dailyQuestCompletionDao.insertIgnoring(
             DailyQuestCompletionEntity(
                 id = "$childId:$dayKey:$questId",
@@ -228,6 +235,7 @@ class DailyQuestManager @Inject constructor(
             )
         )
         dailyQuestRewardWriter.reconcile(childId, dayKey)
+        return true
     }
 
     private suspend fun createSet(
