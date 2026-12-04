@@ -188,6 +188,8 @@ sealed interface PlayroomHomeUiState {
         val ownedKeepsakes: List<KeepsakeUi> = emptyList(),
         /** Daily Quest rewards build a persistent, child-visible sanctuary. */
         val sanctuary: SanctuaryUi = SanctuaryUi(),
+        /** The local day this content was built for (T3.2). */
+        val dayKey: String = "",
     ) : PlayroomHomeUiState
 
     data class Error(

@@ -34,6 +34,8 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flow
@@ -214,10 +216,17 @@ class PlayroomHomeViewModel @Inject constructor(
 
         stateJob = viewModelScope.launch {
             try {
-                val playgroundUnlockFlow = playgroundUnlockReceiptDao.observeByChildAndDay(
-                    childId = childId,
-                    dayKey = LocalDate.now(ZoneId.systemDefault()).toString(),
-                )
+                val zone = ZoneId.systemDefault()
+                // T3.2: the home follows the calendar instead of the process
+                // lifetime. Every downstream read is keyed to the day the
+                // source emitted, so midnight swaps the quest set and resets
+                // the playground without a relaunch.
+                val days = localDateChangeSource.observe(zone).flatMapLatest { day ->
+                    val dayKey = day.toString()
+                    val playgroundUnlockFlow = playgroundUnlockReceiptDao.observeByChildAndDay(
+                        childId = childId,
+                        dayKey = dayKey,
+                    )
                 val coreQuestInputs = combine(
                     profileFlow,
                     lessonIdsFlow,
@@ -255,9 +264,12 @@ class PlayroomHomeViewModel @Inject constructor(
                         godModeEnabled = godMode,
                         playgroundUnlocked = playgroundReceipt != null,
                     )
-                }.collect { data ->
+                }.map { data -> dayKey to data }
+                }
+                days.collect { (dayKey, data) ->
                     val dailyQuest = dailyQuestManager.ensureToday(
                         childId = childId,
+                        dayKey = dayKey,
                         passedMediaIds = data.passedMediaIds,
                         passedArenaPackIdsOverride = data.passedArenaPackIds,
                     )
@@ -322,7 +334,7 @@ class PlayroomHomeViewModel @Inject constructor(
                         sanctuary,
                         data.godModeEnabled,
                         data.playgroundUnlocked,
-                    ).copy(openingSubjectId = openingSubjectId)
+                    ).copy(openingSubjectId = openingSubjectId, dayKey = dailyQuest.dayKey)
                 }
             } catch (cancelled: CancellationException) {
                 throw cancelled
@@ -352,11 +364,18 @@ class PlayroomHomeViewModel @Inject constructor(
 
     /** Marks the BEGINNER home-phrase mission done for today (C3). */
     fun onHomePhrasePracticed(questId: String) {
+        // A tap belongs to the day the card was rendered for; after midnight
+        // the flow will already have replaced the card, and a stale tap must
+        // never write into the new day's quest set.
+        val dayKey = (_state.value as? PlayroomHomeUiState.Content)
+            ?.dayKey
+            ?.takeIf { it.isNotBlank() }
+            ?: return
         viewModelScope.launch {
             runCatching {
                 dailyQuestManager.markHomePhrasePracticed(
                     childId = childId,
-                    dayKey = LocalDate.now(ZoneId.systemDefault()).toString(),
+                    dayKey = dayKey,
                     questId = questId,
                 )
             }.onFailure {
