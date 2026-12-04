@@ -1,7 +1,6 @@
 package com.maxinesworld.featurerangerjournal
 
 import android.content.Intent
-import android.widget.Toast
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -92,10 +91,13 @@ fun RangerJournalScreen(
     onBack: () -> Unit,
     onTakePhoto: () -> Unit,
     modifier: Modifier = Modifier,
-    /** True only while a caregiver session is live; with it false no export surface exists. */
-    exportAvailable: Boolean = false,
     /** Re-checked at dispatch so an expired session cannot open the share chooser. */
     isExportAuthorized: () -> Boolean = { false },
+    /**
+     * Opens the caregiver PIN gate. The callback must only run after a correct
+     * PIN has started a live [com.maxinesworld.featureauth.ParentSession].
+     */
+    onRequestExportAuthorization: ((() -> Unit) -> Unit) = {},
     viewModel: RangerJournalViewModel = rangerJournalViewModel(childId),
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
@@ -107,14 +109,6 @@ fun RangerJournalScreen(
 
     // Re-sync when the screen re-enters composition (e.g. returning from the camera).
     LaunchedEffect(Unit) { viewModel.refresh() }
-    // A session can expire mid-selection; drop the export UI with it.
-    LaunchedEffect(exportAvailable) {
-        if (!exportAvailable) {
-            selecting = false
-            selected.clear()
-        }
-    }
-
     val sceneNames = JournalScenes.all.associate { scene -> scene.id to sceneDisplayName(scene.id) }
     val totalLabel = stringResource(R.string.ranger_export_section_total)
     val takenLabel = stringResource(R.string.ranger_export_field_taken)
@@ -131,9 +125,9 @@ fun RangerJournalScreen(
         val entries = state.entries.filter { selected[it.id] == true }
         if (entries.isEmpty()) return
         if (!isExportAuthorized()) {
-            Toast.makeText(context, R.string.ranger_export_locked, Toast.LENGTH_SHORT).show()
-            selecting = false
-            selected.clear()
+            // Keep the selection while the caregiver unlocks; the callback
+            // re-enters this function only after a correct PIN.
+            onRequestExportAuthorization { dispatchExport() }
             return
         }
         val markdown = RangerJournalExporter.exportMarkdown(
@@ -160,10 +154,12 @@ fun RangerJournalScreen(
                 photoCount = state.entries.size,
                 onBack = onBack,
                 onTakePhoto = onTakePhoto,
-                onStartExport = if (exportAvailable) {
-                    { selecting = true }
-                } else {
-                    null
+                onStartExport = {
+                    if (isExportAuthorized()) {
+                        selecting = true
+                    } else {
+                        onRequestExportAuthorization { selecting = true }
+                    }
                 },
                 backLabel = backLabel,
                 takePhotoLabel = takePhotoLabel,

@@ -11,7 +11,10 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -113,6 +116,14 @@ object Routes {
 
     fun rangerCamera(childId: String, sceneId: String? = null) =
         "ranger_camera/${segment(childId)}?sceneId=${segment(sceneId.orEmpty())}"
+}
+
+/** Revokes the caregiver session as soon as the dashboard leaves composition. */
+@Composable
+internal fun CloseParentSessionOnLeave(parentSession: ParentSession) {
+    DisposableEffect(Unit) {
+        onDispose { parentSession.revoke() }
+    }
 }
 
 @Composable
@@ -299,15 +310,42 @@ fun MaxinesNavGraph(navController: NavHostController) {
         ) { backStackEntry ->
             val childId = backStackEntry.arguments?.getString("childId") ?: return@composable
             val parentSession = entryPoint.parentSession()
+            var pendingExport by remember { mutableStateOf<(() -> Unit)?>(null) }
+            var showExportGate by remember { mutableStateOf(false) }
             RangerJournalScreen(
                 childId = childId,
                 onBack = { navController.popBackStack() },
                 onTakePhoto = { navController.navigate(Routes.rangerCamera(childId)) },
-                // Export exists only while a caregiver session is live, and the screen
-                // re-checks at dispatch so an expiry cannot open the share chooser.
-                exportAvailable = rememberSessionAuthorized(parentSession),
                 isExportAuthorized = { parentSession.isAuthorized() },
+                onRequestExportAuthorization = { action ->
+                    pendingExport = action
+                    showExportGate = true
+                },
             )
+            if (showExportGate) {
+                Dialog(
+                    onDismissRequest = {
+                        showExportGate = false
+                        pendingExport = null
+                    },
+                    properties = DialogProperties(usePlatformDefaultWidth = false),
+                ) {
+                    Surface(modifier = Modifier.fillMaxSize()) {
+                        ParentGateScreen(
+                            onAuthenticated = {
+                                val action = pendingExport
+                                showExportGate = false
+                                pendingExport = null
+                                action?.invoke()
+                            },
+                            onBack = {
+                                showExportGate = false
+                                pendingExport = null
+                            },
+                        )
+                    }
+                }
+            }
         }
 
         composable(
@@ -439,10 +477,16 @@ fun MaxinesNavGraph(navController: NavHostController) {
                     }
                 }
             }
+            // Leaving the dashboard ends the caregiver session immediately;
+            // the TTL is a backstop, not the primary lock.
+            CloseParentSessionOnLeave(parentSession)
             if (authorized) {
                 ParentDashboardScreen(
                     childId = childId,
-                    onBack = { navController.popBackStack() }
+                    onBack = {
+                        parentSession.revoke()
+                        navController.popBackStack()
+                    }
                 )
             }
         }
