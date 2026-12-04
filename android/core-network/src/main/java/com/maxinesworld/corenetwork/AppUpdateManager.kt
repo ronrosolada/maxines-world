@@ -14,6 +14,7 @@ import dagger.hilt.android.qualifiers.ApplicationContext
 import java.io.File
 import java.io.FileInputStream
 import java.io.FileOutputStream
+import java.io.IOException
 import java.net.HttpURLConnection
 import java.net.URL
 import java.security.MessageDigest
@@ -92,7 +93,7 @@ class AppUpdateManager @Inject constructor(
         for (endpoint in candidateEndpoints) {
             try {
                 onStatus("Downloading APK from $endpoint...")
-                val file = downloadApk(endpoint, onProgress)
+                val file = stageDownload(endpoint, onProgress)
                 downloadedFile = file
                 servedFromUrl = endpoint
                 break
@@ -188,7 +189,7 @@ class AppUpdateManager @Inject constructor(
      * Hands a verified APK to the system package installer via FileProvider.
      * Safe to call from any thread; the activity launch is posted to the main looper.
      */
-    fun install(apkFile: File) {
+    fun install(apkFile: File, onLaunched: () -> Unit = {}) {
         postToMain {
             try {
                 val authority = "${context.packageName}.fileprovider"
@@ -200,12 +201,17 @@ class AppUpdateManager @Inject constructor(
                 context.startActivity(intent)
             } catch (e: Exception) {
                 Toast.makeText(context, "Could not launch installer: ${e.message}", Toast.LENGTH_LONG).show()
+            } finally {
+                onLaunched()
             }
         }
     }
 
-    /** Streams [endpoint] into the cache dir, reporting fractional progress. */
-    private suspend fun downloadApk(endpoint: String, onProgress: suspend (Float) -> Unit): File {
+    /** Streams [endpoint] into a unique staged file, reporting fractional progress. */
+    internal suspend fun stageDownload(
+        endpoint: String,
+        onProgress: suspend (Float) -> Unit,
+    ): File = withContext(Dispatchers.IO) {
         val url = URL(endpoint)
         val conn = (url.openConnection() as HttpURLConnection).apply {
             connectTimeout = CONNECT_TIMEOUT_MS
@@ -215,29 +221,45 @@ class AppUpdateManager @Inject constructor(
         try {
             conn.connect()
             if (conn.responseCode !in 200..299) {
-                throw IllegalStateException("HTTP ${conn.responseCode} from $endpoint")
+                throw IOException("HTTP ${conn.responseCode} from $endpoint")
             }
             val contentLength = conn.contentLength.toLong()
+            if (contentLength > MAX_APK_BYTES) {
+                throw IOException("Update APK is larger than the ${MAX_APK_BYTES / MIB} MB limit")
+            }
             val cacheDir = File(context.cacheDir, "updates").apply { mkdirs() }
-            val apkFile = File(cacheDir, UPDATE_APK_FILENAME)
-            if (apkFile.exists()) apkFile.delete()
-
-            conn.inputStream.use { input ->
-                FileOutputStream(apkFile).use { output ->
-                    val buffer = ByteArray(DOWNLOAD_BUFFER_BYTES)
-                    var totalBytes = 0L
-                    while (true) {
-                        val read = input.read(buffer)
-                        if (read < 0) break
-                        output.write(buffer, 0, read)
-                        totalBytes += read
-                        if (contentLength > 0) {
-                            onProgress((totalBytes.toFloat() / contentLength.toFloat()).coerceIn(0f, 1f))
+            val staleCutoff = System.currentTimeMillis() - STALE_STAGING_MILLIS
+            cacheDir.listFiles { file ->
+                file.isFile && file.name.startsWith(STAGING_PREFIX) &&
+                    file.name.endsWith(".apk") && file.lastModified() < staleCutoff
+            }?.forEach { it.delete() }
+            // A unique file per attempt means a cancelled or concurrent download cannot
+            // truncate the APK another request is still writing.
+            val apkFile = File.createTempFile(STAGING_PREFIX, ".apk", cacheDir)
+            try {
+                conn.inputStream.use { input ->
+                    FileOutputStream(apkFile).use { output ->
+                        val buffer = ByteArray(DOWNLOAD_BUFFER_BYTES)
+                        var totalBytes = 0L
+                        while (true) {
+                            val read = input.read(buffer)
+                            if (read < 0) break
+                            totalBytes += read
+                            if (totalBytes > MAX_APK_BYTES) {
+                                throw IOException("Update APK exceeded the ${MAX_APK_BYTES / MIB} MB limit")
+                            }
+                            output.write(buffer, 0, read)
+                            if (contentLength > 0) {
+                                onProgress((totalBytes.toFloat() / contentLength.toFloat()).coerceIn(0f, 1f))
+                            }
                         }
                     }
                 }
+            } catch (e: Exception) {
+                apkFile.delete()
+                throw e
             }
-            return apkFile
+            apkFile
         } finally {
             conn.disconnect()
         }
@@ -300,7 +322,10 @@ class AppUpdateManager @Inject constructor(
     }
 
     companion object {
-        private const val UPDATE_APK_FILENAME = "maxines_world_update.apk"
+        internal const val MAX_APK_BYTES = 200L * 1024L * 1024L
+        internal const val STAGING_PREFIX = "update-"
+        private const val MIB = 1024L * 1024L
+        private const val STALE_STAGING_MILLIS = 60L * 60L * 1000L
         private const val CONNECT_TIMEOUT_MS = 8_000
         private const val READ_TIMEOUT_MS = 15_000
         private const val DOWNLOAD_BUFFER_BYTES = 8_192
