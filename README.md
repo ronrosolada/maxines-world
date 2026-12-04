@@ -79,7 +79,9 @@ It refuses to certify the tag unless every playable lesson is educator-approved,
 unit tests and lint pass, every content gate passes, CI already concluded green
 on the same commit, and the versionCode is higher than the previous tag. The
 gate uploads the verified unsigned APK as an artifact; sign and attach the
-release APK locally with the keystore described above.
+release APK locally with the keystore described above. Build that signed APK
+from the tagged commit only, and record the APK's SHA-256 in the release notes
+so the artifact can be matched to the source it came from.
 
 ## Independent educator review
 

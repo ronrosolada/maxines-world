@@ -99,6 +99,10 @@ jobs:
           python3 android/tools/check_schema_immutability.py --base-ref origin/main
           PYTHONPATH="android:android/tools" python3 -m unittest discover -s android/tools -p 'test_*.py'
 
+      - name: Run unit tests and lint
+        run: ./gradlew :app:testDebugUnitTest :app:lintDebug --stacktrace
+        working-directory: android
+
       - name: Verify all playable lessons are educator-reviewed
         run: ./gradlew :app:verifyPlayableContent --stacktrace
         working-directory: android
