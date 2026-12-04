@@ -448,6 +448,7 @@ class Rehearsal:
         report: Path,
         expect_version: int,
         source_sha: str | None = None,
+        expect_version_name: str | None = None,
     ) -> int:
         report.parent.mkdir(parents=True, exist_ok=True)
         if report.exists():
@@ -463,17 +464,33 @@ class Rehearsal:
             raise PreconditionError(
                 f"candidate versionCode {new['versionCode']} must exceed shipped {old['versionCode']}"
             )
+        if expect_version_name and new["versionName"] != expect_version_name:
+            raise PreconditionError(
+                f"candidate versionName is {new['versionName']!r}, "
+                f"expected {expect_version_name!r}"
+            )
         if source_sha:
             embedded = new.get("embeddedSourceSha")
-            if not embedded:
-                raise PreconditionError(
-                    "candidate versionName carries no source commit; build it with "
-                    "releaseCandidateVersionName='<version>-g<sha>'"
-                )
-            if not (source_sha.startswith(embedded) or embedded.startswith(source_sha)):
-                raise PreconditionError(
-                    f"candidate was built from {embedded}, not requested {source_sha}"
-                )
+            if embedded:
+                if not (source_sha.startswith(embedded) or embedded.startswith(source_sha)):
+                    raise PreconditionError(
+                        f"candidate was built from {embedded}, not requested {source_sha}"
+                    )
+            else:
+                repo = Path(__file__).resolve().parents[2]
+                head = run(["git", "-C", str(repo), "rev-parse", "HEAD"]).stdout.strip()
+                dirty = run(
+                    ["git", "-C", str(repo), "status", "--porcelain"]
+                ).stdout.strip()
+                if head != source_sha:
+                    raise PreconditionError(
+                        f"candidate has no embedded source; worktree HEAD is {head[:8]}, "
+                        f"not {source_sha[:8]}"
+                    )
+                if dirty:
+                    raise PreconditionError(
+                        "candidate has no embedded source and the worktree is dirty"
+                    )
 
         self.install(old_apk, keep_data=False)
         self.onboard()
@@ -509,6 +526,10 @@ class Rehearsal:
             "serial": self.serial,
             "api": self.api,
             "sourceSha": source_sha,
+            "sourceProvenance": (
+                "embedded" if new.get("embeddedSourceSha") else
+                ("git-head-clean" if source_sha else None)
+            ),
             "old": old,
             "new": new,
             "expectedDatabaseVersion": expect_version,
@@ -530,6 +551,7 @@ def main() -> int:
     parser.add_argument("--new", "--new-apk", dest="new_apk", required=True, type=Path)
     parser.add_argument("--serial", default="emulator-5554")
     parser.add_argument("--expect-version", required=True, type=int)
+    parser.add_argument("--expect-version-name")
     parser.add_argument("--source-sha")
     parser.add_argument(
         "--report",
@@ -561,6 +583,7 @@ def main() -> int:
             args.report,
             args.expect_version,
             args.source_sha,
+            args.expect_version_name,
         )
     except PreconditionError as exc:
         write_error("precondition", exc)

@@ -15,18 +15,18 @@ row when the candidate APK migrates it.
 curl -o ~/.hermes/cache/scratch/wp9/v0.83.0.apk \
     http://maxines.home/releases/v0.83.0/app-release.apk
 
-# Candidate build: explicit rehearsal identity, embedded source commit.
-SHA=$(git rev-parse --short=8 HEAD)
+# Candidate build: exact release identity from the clean worktree.
+SHA=$(git rev-parse HEAD)
 (cd android && ./gradlew :app:assembleRelease \
     -PallowUntaggedRelease=true \
     -PreleaseCandidateVersionCode=8400 \
-    -PreleaseCandidateVersionName="0.84.0-g$SHA")
+    -PreleaseCandidateVersionName=0.84.0)
 
 python3 android/tools/release_upgrade_check.py \
     --old ~/.hermes/cache/scratch/wp9/v0.83.0.apk \
     --new android/app/build/outputs/apk/release/app-release.apk \
     --serial emulator-5554 \
-    --expect-version 14 --source-sha "$SHA" \
+    --expect-version 14 --expect-version-name 0.84.0 --source-sha "$SHA" \
     --report ~/.hermes/cache/scratch/wp9/upgrade-check.json
 ```
 
@@ -47,8 +47,9 @@ The script:
    row survives with all original columns (including NULLs and duplicate
    counts), a marker row is missing, media/journal bytes changed or a file was
    lost, the app process never starts, `MainActivity` is not resumed, or
-   logcat shows a fatal exception or ANR. The candidate must embed the SHA
-   passed with `--source-sha`.
+   logcat shows a fatal exception or ANR. The candidate must carry the exact
+   `--expect-version-name`; the SHA passed with `--source-sha` must be embedded
+   or, for a suffix-free release identity, match a clean worktree HEAD.
 
 Seeding is SQL, not feature UI walks: the archived APK is release-signed and
 not debuggable, so the `run-as` recipe is unavailable, and the app exposes no
