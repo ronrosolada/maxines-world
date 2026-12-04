@@ -131,6 +131,78 @@ class DailyQuestRewardWriterTest {
     }
 
     @Test
+    fun aBeginnerHomePhrasePlusOnePassedVideoCompletesTheQuest() = runBlocking {
+        // C3 as a child would hit it: BEGINNER assignments prepend a home-phrase mission.
+        database.dailyQuestSetDao().insertIgnoring(
+            DailyQuestSetEntity(
+                id = "beginner-1:2026-12-03",
+                childId = "beginner-1",
+                dayKey = "2026-12-03",
+                assignedQuestIds = "[\"home-phrase:matatag-card-1\",\"video-9\"]",
+            )
+        )
+        database.videoWatchLedgerDao().insertOrUpdate(
+            VideoWatchLedgerEntity(
+                id = "beginner-1:video-9",
+                childId = "beginner-1",
+                mediaId = "video-9",
+                subjectId = "filipino",
+                accreditedSeconds = 600,
+                quizPassed = true,
+            )
+        )
+        database.dailyQuestCompletionDao().insertIgnoring(
+            DailyQuestCompletionEntity(
+                id = "beginner-1:2026-12-03:home-phrase:matatag-card-1",
+                childId = "beginner-1",
+                dayKey = "2026-12-03",
+                questId = "home-phrase:matatag-card-1",
+                completionEventId = "home-phrase-practice:beginner-1:2026-12-03:matatag-card-1",
+            )
+        )
+
+        val result = writer.reconcile("beginner-1", "2026-12-03", "video-9")
+
+        assertTrue("the home-phrase mission must count", result.questComplete)
+        assertTrue(result.newlyAwarded)
+        assertEquals(
+            1,
+            database.rewardDao().getTotalByType("beginner-1", DailyQuestRewardWriter.SANCTUARY_PIECE_TYPE),
+        )
+        assertNotNull(database.rewardBreakDao().getByQuestCompletion("beginner-1:2026-12-03"))
+        assertTrue(database.playgroundUnlockReceiptDao().existsByChildAndDay("beginner-1", "2026-12-03"))
+    }
+
+    @Test
+    fun aHomePhraseRowWithoutAPassedVideoStillBlocksCompletion() = runBlocking {
+        database.dailyQuestSetDao().insertIgnoring(
+            DailyQuestSetEntity(
+                id = "beginner-2:2026-12-03",
+                childId = "beginner-2",
+                dayKey = "2026-12-03",
+                assignedQuestIds = "[\"home-phrase:matatag-card-1\",\"video-9\"]",
+            )
+        )
+        database.dailyQuestCompletionDao().insertIgnoring(
+            DailyQuestCompletionEntity(
+                id = "beginner-2:2026-12-03:home-phrase:matatag-card-1",
+                childId = "beginner-2",
+                dayKey = "2026-12-03",
+                questId = "home-phrase:matatag-card-1",
+                completionEventId = "home-phrase-practice:beginner-2:2026-12-03:matatag-card-1",
+            )
+        )
+
+        val result = writer.reconcile("beginner-2", "2026-12-03")
+
+        assertTrue("a home-phrase row alone is not the whole quest", !result.questComplete)
+        assertEquals(
+            0,
+            database.rewardDao().getTotalByType("beginner-2", DailyQuestRewardWriter.SANCTUARY_PIECE_TYPE) ?: 0,
+        )
+    }
+
+    @Test
     fun lessonCompletionRowsCannotCompleteVideoMission() = runBlocking {
         database.dailyQuestCompletionDao().insertIgnoring(
             DailyQuestCompletionEntity(

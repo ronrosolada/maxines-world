@@ -9,6 +9,7 @@ import com.maxinesworld.coremodel.VideoQuestPlanner
 import com.maxinesworld.coredatabase.ChildProfileEntity
 import com.maxinesworld.coredatabase.DailyQuestCompletionEntity
 import com.maxinesworld.coredatabase.DailyQuestSetEntity
+import com.maxinesworld.coredatabase.MasteryRecordEntity
 import com.maxinesworld.coredatabase.MaxinesDatabase
 import com.maxinesworld.coredatabase.VideoWatchLedgerEntity
 import com.maxinesworld.corecontent.AssessmentRepository
@@ -317,6 +318,65 @@ class DailyQuestManagerTest {
         assertTrue(refreshed.completedMediaIds.isEmpty())
         assertEquals(0, database.rewardDao().getTotalByType("child-1", DailyQuestRewardWriter.SANCTUARY_PIECE_TYPE) ?: 0)
     }
+
+    @Test
+    fun aPersistedReviewIdFromAnEarlierDayIsRebuiltNotServed() = runBlocking {
+        // C4: review ids embed the child and lesson but no day, so serving them from a previous
+        // day's persisted set silently starves the quest once the record stops being due.
+        val dayKey = "2026-08-11"
+        val now = System.currentTimeMillis()
+        database.childProfileDao().upsert(childProfile("child-1"))
+        database.masteryRecordDao().upsert(
+            MasteryRecordEntity(
+                id = "child-1:mathematics-place-value",
+                childId = "child-1",
+                skillId = "mathematics-place-value",
+                state = "PROFICIENT",
+                accuracy = 0.9,
+                totalAttempts = 5,
+                lastActivityAt = now - 86_400_000L,
+                nextReviewAt = now - 1_000L,
+            ),
+        )
+        val staleReviewId = "review:child-1:mathematics-old-lesson"
+        database.dailyQuestSetDao().insertIgnoring(
+            DailyQuestSetEntity(
+                id = "child-1:$dayKey",
+                childId = "child-1",
+                dayKey = dayKey,
+                assignedQuestIds = Json.encodeToString(listOf(staleReviewId, "math-video", "english-video")),
+            ),
+        )
+
+        val progress = manager(
+            listOf(
+                asset("math-video", "mathematics", 1, 900),
+                asset("english-video", "english", 1, 900),
+            ),
+        ).ensureToday("child-1", dayKey)
+
+        assertFalse(
+            "a stale review id must not survive the rebuild",
+            progress.assignedMediaIds.contains(staleReviewId),
+        )
+        assertTrue(
+            "review missions are disabled until their completion path exists",
+            progress.assignedMediaIds.none { it.startsWith("review:") },
+        )
+        assertTrue(
+            "the rebuilt set still carries real missions (got ${progress.assignedMediaIds})",
+            progress.assignedMediaIds.isNotEmpty(),
+        )
+    }
+
+    private fun childProfile(childId: String) = ChildProfileEntity(
+        id = childId,
+        parentId = "parent-1",
+        name = "Child",
+        avatarId = "cat_orange_default",
+        grade = 3,
+        createdAt = 0L,
+    )
 
     @Test
     fun unavailableCatalogFallsBackToAssessmentArenaWithoutCrash() = runBlocking {
