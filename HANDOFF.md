@@ -41,9 +41,18 @@ Key boundaries:
 
 Requirements: JDK 17, Android SDK (compileSdk 35), Python 3.11+.
 
+The gate is one script — it mirrors `.github/workflows/ci.yml` (content gates,
+python tooling tests, assemble + lint, schema immutability, unit tests) and
+refuses to run on a dirty tree:
+
 ```bash
-cd android
-./gradlew testDebugUnitTest lintDebug assembleDebug --console=plain
+tools/check-local.sh
+```
+
+Paste the last 30 lines of its output in every PR. With an emulator attached:
+
+```bash
+WITH_DEVICE=1 tools/check-local.sh
 ```
 
 `./gradlew check assembleRelease` additionally runs the release gates, including
