@@ -11,6 +11,9 @@ data class MediaAssessmentQuizState(
     val correctCount: Int = 0,
     val finished: Boolean = false,
     val isReplay: Boolean = false,
+    val isPassed: Boolean = false,
+    val rewardGranted: Boolean = false,
+    val error: String? = null,
 )
 
 internal fun selectQuizOption(

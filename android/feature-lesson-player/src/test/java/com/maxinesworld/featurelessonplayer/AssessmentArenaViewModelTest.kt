@@ -187,4 +187,104 @@ class AssessmentArenaViewModelTest {
             })
         }
     }
+
+    @Test
+    fun `five item pack passes at four using the authored passing count`() = runTest(testDispatcher) {
+        val fiveItems = sampleItems.take(5)
+        coEvery { assessmentRepository.getCatalog() } returns AssessmentCatalog(
+            schemaVersion = 1,
+            packs = listOf(sampleMetadata.copy(questionCount = 5, passingCount = 4)),
+        )
+        coEvery { assessmentRepository.getPack("math-g3-ph") } returns samplePack.copy(items = fiveItems)
+        val vm = createViewModel()
+        testDispatcher.scheduler.advanceUntilIdle()
+        vm.startQuiz("math-g3-ph")
+        testDispatcher.scheduler.advanceUntilIdle()
+
+        repeat(4) {
+            vm.selectOption("a")
+            vm.submitAnswer()
+            vm.nextQuestion()
+        }
+        vm.selectOption("b")
+        vm.submitAnswer()
+        vm.nextQuestion()
+        testDispatcher.scheduler.advanceUntilIdle()
+
+        val quiz = vm.state.value.activeQuiz
+        assertTrue(quiz?.isFinished == true)
+        assertEquals(5, quiz?.total)
+        assertEquals(4, quiz?.passingCorrect)
+        assertTrue(quiz?.isPassed == true)
+        assertEquals(10, quiz?.earnedStars)
+    }
+
+    @Test
+    fun `nine of twelve with no authored threshold does not pass`() = runTest(testDispatcher) {
+        val twelve = (1..12).map { sampleItems.first().copy(sequence = it) }
+        coEvery { assessmentRepository.getCatalog() } returns AssessmentCatalog(
+            schemaVersion = 1,
+            packs = listOf(sampleMetadata.copy(questionCount = 12, passingCount = 8)),
+        )
+        coEvery { assessmentRepository.getPack("math-g3-ph") } returns samplePack.copy(items = twelve)
+        val vm = createViewModel()
+        testDispatcher.scheduler.advanceUntilIdle()
+        vm.startQuiz("math-g3-ph")
+        testDispatcher.scheduler.advanceUntilIdle()
+
+        repeat(9) {
+            vm.selectOption("a")
+            vm.submitAnswer()
+            vm.nextQuestion()
+        }
+        repeat(3) {
+            vm.selectOption("b")
+            vm.submitAnswer()
+            vm.nextQuestion()
+        }
+        testDispatcher.scheduler.advanceUntilIdle()
+
+        val quiz = vm.state.value.activeQuiz
+        assertTrue(quiz?.isFinished == true)
+        assertEquals(12, quiz?.total)
+        assertEquals(10, quiz?.passingCorrect)
+        assertFalse(quiz?.isPassed == true)
+        assertEquals(0, quiz?.earnedStars)
+    }
+
+    @Test
+    fun `a second pass after an earned pass is practice and grants nothing`() = runTest(testDispatcher) {
+        every { rewardDao.observeByChild("child_maxine") } returns flowOf(
+            listOf(
+                RewardEntity(
+                    id = "assessment-arena:child_maxine:math-g3-ph:STAR",
+                    childId = "child_maxine",
+                    type = "STAR",
+                    subject = "mathematics",
+                    amount = 15,
+                    earnedAt = 0L,
+                    metadata = "assessment_arena_passed:math-g3-ph",
+                )
+            )
+        )
+        val vm = createViewModel()
+        testDispatcher.scheduler.advanceUntilIdle()
+        vm.startQuiz("math-g3-ph")
+        testDispatcher.scheduler.advanceUntilIdle()
+
+        repeat(10) {
+            vm.selectOption("a")
+            vm.submitAnswer()
+            vm.nextQuestion()
+        }
+        testDispatcher.scheduler.advanceUntilIdle()
+
+        val quiz = vm.state.value.activeQuiz
+        assertTrue(quiz?.isPassed == true)
+        assertTrue(quiz?.isPractice == true)
+        assertEquals(0, quiz?.earnedStars)
+        assertEquals(0, quiz?.earnedTokens)
+        assertFalse(vm.state.value.showCelebrationDialog)
+        coVerify(exactly = 0) { rewardDao.insertIgnoring(any()) }
+    }
 }

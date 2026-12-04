@@ -9,6 +9,7 @@ import com.maxinesworld.coredatabase.RewardEntity
 import com.maxinesworld.coremodel.AssessmentPack
 import com.maxinesworld.coremodel.AssessmentPackMetadata
 import com.maxinesworld.coremodel.AssessmentQuestionItem
+import com.maxinesworld.engineassessment.QuizPassRule
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -42,6 +43,9 @@ data class ActiveAssessmentQuizState(
     val correctCount: Int = 0,
     val isFinished: Boolean = false,
     val isPassed: Boolean = false,
+    val isPractice: Boolean = false,
+    val total: Int = 0,
+    val passingCorrect: Int = 0,
     val earnedStars: Int = 0,
     val earnedTokens: Int = 0,
 )
@@ -106,6 +110,7 @@ class AssessmentArenaViewModel @Inject constructor(
             _state.update { it.copy(isLoading = true) }
             val pack = assessmentRepository.getPack(packId)
             if (pack != null && pack.items.isNotEmpty()) {
+                val meta = _state.value.packs.firstOrNull { it.id == pack.id }
                 val quiz = ActiveAssessmentQuizState(
                     packId = pack.id,
                     items = pack.items,
@@ -116,6 +121,8 @@ class AssessmentArenaViewModel @Inject constructor(
                     correctCount = 0,
                     isFinished = false,
                     isPassed = false,
+                    total = pack.items.size,
+                    passingCorrect = QuizPassRule.requiredCorrect(pack.items.size, meta?.passingCount),
                 )
                 _state.update {
                     it.copy(
@@ -181,14 +188,19 @@ class AssessmentArenaViewModel @Inject constructor(
                 )
             }
         } else {
-            // Quiz finished!
-            val passed = quiz.correctCount >= 8 // >= 80%
-            val starsAwarded = if (passed) {
-                if (quiz.correctCount == 10) 15 else 10
-            } else 0
-            val tokensAwarded = if (passed) 2 else 0
+            // Quiz finished! One pass rule for every surface (T2.2); a retake
+            // after a pass is practice and grants nothing (T2.3).
+            val total = quiz.total.takeIf { it > 0 } ?: quiz.items.size
+            val passed = QuizPassRule.passed(quiz.correctCount, total, quiz.passingCorrect)
+            val isPractice = quiz.packId in _state.value.passedPackIds
+            val starsAwarded = when {
+                !passed || isPractice -> 0
+                QuizPassRule.perfect(quiz.correctCount, total) -> 15
+                else -> 10
+            }
+            val tokensAwarded = if (passed && !isPractice) 2 else 0
 
-            if (passed) {
+            if (passed && !isPractice) {
                 awardRewards(quiz.packId, starsAwarded, tokensAwarded)
             }
 
@@ -197,10 +209,11 @@ class AssessmentArenaViewModel @Inject constructor(
                     activeQuiz = quiz.copy(
                         isFinished = true,
                         isPassed = passed,
+                        isPractice = isPractice,
                         earnedStars = starsAwarded,
                         earnedTokens = tokensAwarded,
                     ),
-                    showCelebrationDialog = passed,
+                    showCelebrationDialog = passed && !isPractice,
                 )
             }
         }

@@ -145,6 +145,7 @@ fun AssessmentArenaScreen(
                     stars = quiz.earnedStars,
                     tokens = quiz.earnedTokens,
                     score = quiz.correctCount,
+                    total = quiz.total.takeIf { it > 0 } ?: quiz.items.size,
                     onDismiss = onDismissCelebration,
                 )
             }
@@ -440,7 +441,7 @@ private fun CurriculumPackCard(
                         horizontalArrangement = Arrangement.SpaceBetween,
                     ) {
                         Text(
-                            "10 questions • Passing 8/10",
+                            "${pack.questionCount} questions • Passing ${pack.passingCount}/${pack.questionCount}",
                             fontWeight = FontWeight.Bold,
                             fontSize = 11.sp,
                             color = VillageTeal,
@@ -522,7 +523,7 @@ private fun CurriculumPackCard(
                             )
                             Spacer(Modifier.height(4.dp))
                             Text(
-                                "10 questions • Passing score 8/10",
+                                "${pack.questionCount} questions • Passing score ${pack.passingCount}/${pack.questionCount}",
                                 fontWeight = FontWeight.Bold,
                                 fontSize = 11.sp,
                                 color = VillageTeal,
@@ -760,7 +761,14 @@ private fun ActiveQuizView(
                     )
                     Spacer(Modifier.height(14.dp))
 
-                    if (quiz.isPassed) {
+                    if (quiz.isPassed && quiz.isPractice) {
+                        Text(
+                            if (copy.isFilipino) "Practice round — magaling sa pagbalik-aral!" else "Practice round — great review!",
+                            fontWeight = FontWeight.ExtraBold,
+                            fontSize = 15.sp,
+                            color = VillageTeal,
+                        )
+                    } else if (quiz.isPassed) {
                         Surface(
                             shape = RoundedCornerShape(16.dp),
                             color = SunshineGold.copy(alpha = 0.2f),
@@ -1044,6 +1052,7 @@ private fun MiloCelebrationDialog(
     stars: Int,
     tokens: Int,
     score: Int,
+    total: Int,
     onDismiss: () -> Unit,
 ) {
     AlertDialog(
@@ -1058,7 +1067,7 @@ private fun MiloCelebrationDialog(
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Text(
-                    "Congratulations Maxine! You scored $score/10 on this Grade 3 assessment.",
+                    "Congratulations Maxine! You scored $score/$total on this Grade 3 assessment.",
                     fontSize = 15.sp,
                     color = DeepNight,
                 )
