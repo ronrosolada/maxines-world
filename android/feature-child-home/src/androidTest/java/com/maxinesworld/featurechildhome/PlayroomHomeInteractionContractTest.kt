@@ -319,7 +319,8 @@ class PlayroomHomeInteractionContractTest {
             .assertExists()
             .assertHasClickAction()
         composeRule.onNodeWithTag(PlayroomHomeTestTags.TodayQuest).assertExists()
-        composeRule.onNodeWithText("2 days learning").assertExists()
+        // G-A5 replaced the always-zero "days learning" streak with Ranger days.
+        composeRule.onNodeWithText("2 Ranger days this week", useUnmergedTree = true).assertExists()
         composeRule.onNodeWithContentDescription(
             "2 Ranger days this week. Finish a daily quest to light up a paw.",
             useUnmergedTree = true,
