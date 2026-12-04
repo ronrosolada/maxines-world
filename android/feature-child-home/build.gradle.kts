@@ -14,6 +14,12 @@ android {
     compileOptions { sourceCompatibility = JavaVersion.VERSION_17; targetCompatibility = JavaVersion.VERSION_17 }
     kotlinOptions { jvmTarget = "17" }
     buildFeatures { compose = true }
+    sourceSets {
+        // Instrumented tests exercise the shipped Assessment Arena catalog, which
+        // lives in :app assets. A library's own test APK ships no assets, so link
+        // the app asset root instead of duplicating the catalog here.
+        getByName("androidTest").assets.srcDir("../app/src/main/assets")
+    }
 }
 
 dependencies {
