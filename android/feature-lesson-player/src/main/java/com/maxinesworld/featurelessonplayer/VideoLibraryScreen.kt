@@ -64,12 +64,15 @@ import com.maxinesworld.coredesignsystem.theme.Ink
 import com.maxinesworld.coredesignsystem.theme.SuccessGreen
 import com.maxinesworld.coredesignsystem.theme.KindnessTealText
 import com.maxinesworld.coredesignsystem.theme.VillageTeal
+import com.maxinesworld.featurerewards.BadgeRevealScreen
+import com.maxinesworld.featurerewards.ChallengeProgress
 import java.io.File
 
 
 @Composable
 fun VideoLibraryScreen(
     onBack: () -> Unit,
+    onOpenFieldGuide: (badgeId: String) -> Unit = {},
     viewModel: VideoLibraryViewModel = hiltViewModel(),
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
@@ -87,6 +90,8 @@ fun VideoLibraryScreen(
         onCloseAssessment = viewModel::closeAssessment,
         onRestartAssessment = viewModel::restartAssessment,
         onRetryAssessmentClaim = viewModel::retryAssessmentClaim,
+        onStickerRevealShown = viewModel::onStickerRevealShown,
+        onOpenFieldGuide = onOpenFieldGuide,
         onRetry = viewModel::refresh,
         onBack = onBack,
     )
@@ -108,9 +113,28 @@ private fun VideoLibraryContent(
     onCloseAssessment: () -> Unit,
     onRestartAssessment: () -> Unit,
     onRetryAssessmentClaim: () -> Unit,
+    onStickerRevealShown: (String) -> Unit,
+    onOpenFieldGuide: (badgeId: String) -> Unit,
     onRetry: () -> Unit,
     onBack: () -> Unit,
 ) {
+    // G-A1: a straddled threshold (e.g. a long offline batch) can queue several
+    // stickers; reveal them one at a time. Wait until the quiz card is closed so
+    // the celebration never covers a question the child is still answering.
+    val reveal = state.pendingStickerReveals.firstOrNull()
+    if (reveal != null && state.assessmentQuiz == null) {
+        BadgeRevealScreen(
+            badge = reveal,
+            challengeProgress = ChallengeProgress(),
+            onViewFieldGuide = {
+                onStickerRevealShown(reveal.id)
+                onOpenFieldGuide(reveal.id)
+            },
+            onReturnToVillage = { onStickerRevealShown(reveal.id) },
+        )
+        return
+    }
+
     Scaffold(
         containerColor = Cream,
         topBar = {

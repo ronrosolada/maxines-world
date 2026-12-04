@@ -386,9 +386,13 @@ fun MaxinesNavGraph(navController: NavHostController) {
                     defaultValue = null
                 }
             ),
-        ) {
+        ) { backStackEntry ->
+            val childId = backStackEntry.arguments?.getString("childId") ?: return@composable
             VideoLibraryScreen(
                 onBack = { navController.popBackStack() },
+                onOpenFieldGuide = { badgeId ->
+                    navController.navigate(Routes.wildlifeFieldGuide(childId, badgeId))
+                },
             )
         }
 

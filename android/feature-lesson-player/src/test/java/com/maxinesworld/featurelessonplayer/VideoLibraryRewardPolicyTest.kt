@@ -89,7 +89,7 @@ class VideoLibraryRewardPolicyTest {
         coEvery { mediaLibrary.refreshCatalog() } returns MediaCatalog(catalogVersion = 1, generatedAt = "2026-08-23", media = listOf(testAsset))
         coEvery { mediaLibrary.getCatalog() } returns MediaCatalog(catalogVersion = 1, generatedAt = "2026-08-23", media = listOf(testAsset))
         every { mediaLibrary.getCachedCatalog() } returns MediaCatalog(catalogVersion = 1, generatedAt = "2026-08-23", media = listOf(testAsset))
-        coEvery { collectedBadgeDao.insert(any()) } returns Unit
+        coEvery { collectedBadgeDao.insert(any()) } returns 1L
         coEvery { rewardDao.insert(any()) } returns Unit
         coEvery { videoWatchLedgerDao.insertOrUpdate(any()) } returns Unit
         every { mediaLibrary.localFile(any()) } returns java.io.File("/tmp/test.mp4")
@@ -135,7 +135,33 @@ class VideoLibraryRewardPolicyTest {
         testDispatcher.scheduler.advanceUntilIdle()
 
         coVerify(exactly = 1) { collectedBadgeDao.insert(match { it.badgeId == "badge_tarsier" }) }
-        assertEquals("Philippine Tarsier", vm.state.value.newlyAwardedStickerName)
+        assertEquals(listOf("badge_tarsier"), vm.state.value.newlyAwardedBadgeIds)
+
+        vm.onStickerRevealShown("badge_tarsier")
+        assertEquals(emptyList<String>(), vm.state.value.newlyAwardedBadgeIds)
+    }
+
+    @Test
+    fun `an insert ignored by a concurrent caregiver award is never reported as new`() = runTest(testDispatcher) {
+        coEvery { videoWatchLedgerDao.getEntry("maxine", "test-video-1") } returns null
+        coEvery { videoWatchLedgerDao.claimFirstPassingAssessment("maxine", "test-video-1", any(), any()) } returns 1
+        coEvery { videoWatchLedgerDao.getTotalAccreditedSeconds("maxine") } returnsMany listOf(0, 1800)
+        // Simulate the race G-A6 closes: the earned-set read saw no tarsier, but a
+        // caregiver award lands first and our INSERT OR IGNORE returns -1.
+        coEvery { collectedBadgeDao.insert(match { it.badgeId == "badge_tarsier" }) } returns -1L
+
+        val vm = createViewModel()
+        testDispatcher.scheduler.advanceUntilIdle()
+
+        vm.openAssessment("test-video-1")
+        repeat(5) {
+            vm.selectAssessmentOption("a")
+            vm.checkAssessmentAnswer()
+            vm.nextAssessmentQuestion()
+        }
+        testDispatcher.scheduler.advanceUntilIdle()
+
+        assertEquals(emptyList<String>(), vm.state.value.newlyAwardedBadgeIds)
     }
 
     @Test
@@ -167,6 +193,6 @@ class VideoLibraryRewardPolicyTest {
 
         // Verify zero badge inserts and zero newly awarded sticker
         coVerify(exactly = 0) { collectedBadgeDao.insert(any()) }
-        assertNull(vm.state.value.newlyAwardedStickerName)
+        assertNull(vm.state.value.pendingStickerReveals.firstOrNull())
     }
 }

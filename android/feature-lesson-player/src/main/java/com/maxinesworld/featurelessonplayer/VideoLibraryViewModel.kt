@@ -14,6 +14,7 @@ import com.maxinesworld.coredatabase.RewardEntity
 import com.maxinesworld.coredatabase.VideoWatchLedgerDao
 import com.maxinesworld.coredatabase.VideoWatchLedgerEntity
 import com.maxinesworld.featurerewards.BadgeLoader
+import com.maxinesworld.coremodel.CollectibleBadge
 import com.maxinesworld.featurerewards.VideoWatchRewardPolicy
 import dagger.hilt.android.lifecycle.HiltViewModel
 import java.time.LocalDate
@@ -50,10 +51,18 @@ data class VideoLibraryUiState(
     val downloadAllProgress: Float = 0f,
     val downloadAllCompletedCount: Int = 0,
     val downloadAllTotalCount: Int = 0,
-    val newlyAwardedStickerName: String? = null,
+    /**
+     * G-A1/G-A6: stickers actually inserted by the last claim, in award order.
+     * The reveal screen shows the first one and [onStickerRevealShown] removes
+     * it, so a pass that crosses several thresholds reveals each in turn.
+     */
+    val pendingStickerReveals: List<CollectibleBadge> = emptyList(),
 ) {
     val allItems: List<VideoLibraryItemUi>
         get() = upcomingItems + completedItems
+
+    val newlyAwardedBadgeIds: List<String>
+        get() = pendingStickerReveals.map { it.id }
 }
 
 @HiltViewModel
@@ -410,8 +419,7 @@ class VideoLibraryViewModel @Inject constructor(
                             rewardGranted = result.rewardGranted,
                             error = null,
                         ),
-                        newlyAwardedStickerName = result.badgeNames.lastOrNull()
-                            ?: current.newlyAwardedStickerName,
+                        pendingStickerReveals = current.pendingStickerReveals + result.badges,
                     )
                 },
                 onFailure = {
@@ -438,7 +446,7 @@ class VideoLibraryViewModel @Inject constructor(
     }
 
     private data class VideoPassOutcome(
-        val badgeNames: List<String>,
+        val badges: List<CollectibleBadge>,
         val rewardGranted: Boolean,
         val replay: Boolean,
     )
@@ -465,13 +473,15 @@ class VideoLibraryViewModel @Inject constructor(
             return VideoPassOutcome(emptyList(), rewardGranted = false, replay = true)
         }
 
-        // Catalog and badge reads are transaction inputs, so they happen first:
-        // awaiting them inside would hold the write lock across IO (M-VIDEO1).
+        // Catalog is a transaction input, so it is loaded first: awaiting it
+        // inside would hold the write lock across asset IO (M-VIDEO1). The
+        // earned set, however, must be read *inside* the transaction (G-A6):
+        // a concurrent caregiver award between the read and the insert would
+        // otherwise let us report a sticker whose insert was ignored.
         val allBadges = badgeLoader.loadAll()
-        val earnedBadges = collectedBadgeDao.getAllByChild(actualChildId).map { it.badgeId }.toSet()
         var firstPassGranted = false
 
-        val awardedBadgeNames = transactionRunner.run {
+        val awardedBadges = transactionRunner.run {
             // Re-read inside the transaction: a concurrent completion may have won.
             val current = videoWatchLedgerDao.getEntry(actualChildId, asset.mediaId)
             if (current?.quizPassed == true) {
@@ -521,6 +531,13 @@ class VideoLibraryViewModel @Inject constructor(
                     emptyList()
                 } else {
                     firstPassGranted = true
+                    // G-A6: the earned set is read inside the same transaction
+                    // as the insert, so a concurrent caregiver award can never
+                    // make us report a sticker that was not actually inserted.
+                    val earnedBadges = collectedBadgeDao
+                        .getAllByChild(actualChildId)
+                        .map { it.badgeId }
+                        .toSet()
                     // A plain (aborting) insert: swallowing a conflict here would
                     // commit the claim with no reward. Any failure escapes the
                     // transaction and rolls the claim back.
@@ -547,7 +564,7 @@ class VideoLibraryViewModel @Inject constructor(
                         buildList {
                             for (i in 0 until stickersToAward) {
                                 val badgeToAward = availableBadges.getOrNull(i) ?: continue
-                                collectedBadgeDao.insert(
+                                val rowId = collectedBadgeDao.insert(
                                     CollectedBadgeEntity(
                                         id = "${actualChildId}_${badgeToAward.id}",
                                         childId = actualChildId,
@@ -556,7 +573,9 @@ class VideoLibraryViewModel @Inject constructor(
                                         earnedDate = LocalDate.now().toString(),
                                     )
                                 )
-                                add(badgeToAward.name)
+                                // insertIgnoring semantics: -1 means a concurrent
+                                // writer already owns this sticker. Do not report it.
+                                if (rowId != -1L) add(badgeToAward)
                             }
                         }
                     } else {
@@ -567,10 +586,19 @@ class VideoLibraryViewModel @Inject constructor(
         }
 
         return VideoPassOutcome(
-            badgeNames = awardedBadgeNames,
+            badges = awardedBadges,
             rewardGranted = firstPassGranted,
             replay = false,
         )
+    }
+
+    /**
+     * G-A1: the child has seen the reveal for [badgeId]; queue the next one.
+     */
+    fun onStickerRevealShown(badgeId: String) {
+        _state.update { current ->
+            current.copy(pendingStickerReveals = current.pendingStickerReveals.filterNot { it.id == badgeId })
+        }
     }
 
     fun restartAssessment() {

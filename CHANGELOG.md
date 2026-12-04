@@ -25,6 +25,9 @@ Android `versionName`.
 - **T2.2:** One `QuizPassRule` in `engine-assessment` decides every pass (80%, or a stricter authored count). The Arena and the video quiz both use it, packs of any size work, and the hardcoded “8/10” labels are gone.
 - **T2.3:** Replaying a pack that is already passed is labelled a practice round and grants no stars, tokens or badges the second time.
 - **T2.4:** The video quiz decides once. A claim that fails rolls back, leaves the video locked, shows a retryable message and no longer crashes; the UI never unlocks ahead of the database.
+- **G-A1:** Earning a sticker now shows the reveal celebration in the Video Library instead of setting a name nothing read. `pendingStickerReveals` queues every sticker a claim actually inserted, "See it in my Field Guide" opens that card, and each reveal clears itself.
+- **G-A3:** The Field Guide no longer tells a child to "complete lessons" (the lesson path is retired); locked cards now say "pass quizzes to meet this animal".
+- **G-A6:** Sticker awards read the earned set inside the claim transaction and use the insert's return value, so a sticker won by a concurrent caregiver award is never reported twice. `CollectedBadgeDao.insert` now returns the row id (`-1` when ignored).
 
 ## [0.83.0] - 2026-12-02
 
