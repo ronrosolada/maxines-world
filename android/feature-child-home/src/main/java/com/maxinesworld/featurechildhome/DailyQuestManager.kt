@@ -208,6 +208,7 @@ class DailyQuestManager @Inject constructor(
         val assigned = parseIds(set.assignedQuestIds)
         creditPassedQuestIds(childId, dayKey, assigned, passedMediaIds, passedArenaPackIds)
         dailyQuestRewardWriter.reconcile(childId, dayKey)
+        creditCarriedOverQuestIds(childId, dayKey, passedMediaIds)
         val completed = dailyQuestCompletionDao
             .getCompletedQuestIds(childId, dayKey)
             .filter { it in assigned && (it.startsWith(HOME_PHRASE_PREFIX) || isPassedQuest(it, passedMediaIds, passedArenaPackIds)) }
@@ -374,6 +375,47 @@ class DailyQuestManager @Inject constructor(
                 )
             )
         }
+    }
+
+    /**
+     * T3.10: a video watched and passed just after midnight still belongs to the
+     * quest set that was open when the child started it. Credit that pass to
+     * yesterday's set (only while it is incomplete, only for videos, and only
+     * when the pass itself happened today), then let the normal reconciler pay
+     * out the rewards for that day.
+     */
+    private suspend fun creditCarriedOverQuestIds(
+        childId: String,
+        dayKey: String,
+        passedMediaIds: Set<String>,
+    ) {
+        val yesterdayKey = runCatching { LocalDate.parse(dayKey).minusDays(1).toString() }.getOrNull() ?: return
+        val set = dailyQuestSetDao.getByChildAndDay(childId, yesterdayKey) ?: return
+        val assigned = parseIds(set.assignedQuestIds)
+        if (assigned.isEmpty()) return
+        val completed = dailyQuestCompletionDao.getCompletedQuestIds(childId, yesterdayKey).toSet()
+        if (completed.containsAll(assigned)) return
+
+        var credited = false
+        for (questId in assigned.distinct()) {
+            if (questId.startsWith(ARENA_PREFIX) || questId.startsWith(HOME_PHRASE_PREFIX)) continue
+            if (questId in completed || questId !in passedMediaIds) continue
+            val passedAt = runCatching {
+                videoWatchLedgerDao.getEntry(childId, questId)?.firstPassedAtEpochMillis
+            }.getOrNull() ?: continue
+            if (!wasPassedOnDay(passedAt, dayKey)) continue
+            val inserted = dailyQuestCompletionDao.insertIgnoring(
+                DailyQuestCompletionEntity(
+                    id = "$childId:$yesterdayKey:$questId",
+                    childId = childId,
+                    dayKey = yesterdayKey,
+                    questId = questId,
+                    completionEventId = "video-pass:$childId:$questId",
+                )
+            )
+            if (inserted != -1L) credited = true
+        }
+        if (credited) dailyQuestRewardWriter.reconcile(childId, yesterdayKey)
     }
 
     private fun isPassedQuest(

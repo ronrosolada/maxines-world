@@ -576,4 +576,90 @@ class DailyQuestManagerTest {
 
         assertEquals(listOf("math-1"), progress.completedMediaIds)
     }
+
+    @Test
+    fun aVideoPassedJustAfterMidnightCompletesYesterdaysQuestSet() = runBlocking {
+        val manager = manager(emptyList())
+        database.dailyQuestSetDao().insertIgnoring(
+            DailyQuestSetEntity(
+                id = "child-1:2026-08-03",
+                childId = "child-1",
+                dayKey = "2026-08-03",
+                assignedQuestIds = Json.encodeToString(listOf("math-1")),
+                assignedAtEpochMillis = 0L,
+            ),
+        )
+        val justAfterMidnight = java.time.LocalDate.of(2026, 8, 4)
+            .atTime(0, 5)
+            .atZone(java.time.ZoneId.systemDefault())
+            .toInstant()
+            .toEpochMilli()
+        database.videoWatchLedgerDao().insertOrUpdate(
+            VideoWatchLedgerEntity(
+                id = "child-1_math-1",
+                childId = "child-1",
+                mediaId = "math-1",
+                subjectId = "mathematics",
+                accreditedSeconds = 900,
+                quizPassed = true,
+                bestQuizScore = 1.0f,
+                firstPassedAtEpochMillis = justAfterMidnight,
+                lastWatchedAtEpochMillis = justAfterMidnight,
+            ),
+        )
+
+        val progress = manager.ensureToday(
+            childId = "child-1",
+            dayKey = "2026-08-04",
+            passedMediaIds = setOf("math-1"),
+        )
+
+        assertTrue("the pass must not be claimed by today's set", progress.completedMediaIds.isEmpty())
+        assertEquals(
+            listOf("math-1"),
+            database.dailyQuestCompletionDao().getCompletedQuestIds("child-1", "2026-08-03"),
+        )
+    }
+
+    @Test
+    fun aVideoPassedTwoDaysAgoDoesNotCompleteYesterdaysQuestSet() = runBlocking {
+        val manager = manager(emptyList())
+        database.dailyQuestSetDao().insertIgnoring(
+            DailyQuestSetEntity(
+                id = "child-1:2026-08-03",
+                childId = "child-1",
+                dayKey = "2026-08-03",
+                assignedQuestIds = Json.encodeToString(listOf("math-1")),
+                assignedAtEpochMillis = 0L,
+            ),
+        )
+        val twoDaysAgo = java.time.LocalDate.of(2026, 8, 2)
+            .atTime(23, 59)
+            .atZone(java.time.ZoneId.systemDefault())
+            .toInstant()
+            .toEpochMilli()
+        database.videoWatchLedgerDao().insertOrUpdate(
+            VideoWatchLedgerEntity(
+                id = "child-1_math-1",
+                childId = "child-1",
+                mediaId = "math-1",
+                subjectId = "mathematics",
+                accreditedSeconds = 900,
+                quizPassed = true,
+                bestQuizScore = 1.0f,
+                firstPassedAtEpochMillis = twoDaysAgo,
+                lastWatchedAtEpochMillis = twoDaysAgo,
+            ),
+        )
+
+        manager.ensureToday(
+            childId = "child-1",
+            dayKey = "2026-08-04",
+            passedMediaIds = setOf("math-1"),
+        )
+
+        assertTrue(
+            database.dailyQuestCompletionDao().getCompletedQuestIds("child-1", "2026-08-03").isEmpty(),
+        )
+    }
 }

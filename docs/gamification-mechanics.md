@@ -165,4 +165,4 @@ Automated tests cover:
 - offline/restart reconciliation;
 - TalkBack labels, large text, and reduced-motion behaviour.
 
-Known gap tracked in the review plan: **T3.10** credit a quest video passed just after midnight.
+A video watched and passed just after midnight still credits **yesterday's** unfinished quest set: the pass must be timestamped today, the quest must belong to yesterday's incomplete set, and the normal reconciler pays that day's rewards.
