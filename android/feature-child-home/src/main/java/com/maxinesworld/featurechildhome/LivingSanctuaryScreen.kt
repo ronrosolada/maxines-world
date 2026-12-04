@@ -1,5 +1,8 @@
 package com.maxinesworld.featurechildhome
 
+import android.content.Context
+import android.net.ConnectivityManager
+import android.net.NetworkCapabilities
 import android.speech.tts.TextToSpeech
 import androidx.compose.animation.core.*
 import androidx.compose.foundation.*
@@ -64,8 +67,9 @@ fun LivingSanctuaryScreen(
     var fedBadge by remember { mutableStateOf<String?>(null) }
     val timePeriod = remember { SanctuaryCareEngine.timePeriod(Calendar.getInstance().get(Calendar.HOUR_OF_DAY)) }
     var tts by remember { mutableStateOf<TextToSpeech?>(null) }
+    var ttsReady by remember { mutableStateOf(false) }
     DisposableEffect(Unit) {
-        tts = TextToSpeech(context) {}
+        tts = TextToSpeech(context) { status -> ttsReady = status == TextToSpeech.SUCCESS }
         onDispose { tts?.shutdown(); audio.close() }
     }
     LaunchedEffect(timePeriod) { audio.ambientCue(timePeriod == SanctuaryTimePeriod.NIGHT) }
@@ -192,12 +196,40 @@ fun LivingSanctuaryScreen(
         AlertDialog(onDismissRequest = { selected = null }, confirmButton = { Button(onClick = {
             val text = if (filipino) animal.factFilipino else animal.factEnglish
             val locale = if (filipino) Locale.Builder().setLanguage("fil").setRegion("PH").build() else Locale.US
-            val languageResult = tts?.setLanguage(locale)
-            if (languageResult != TextToSpeech.LANG_MISSING_DATA && languageResult != TextToSpeech.LANG_NOT_SUPPORTED) tts?.speak(text, TextToSpeech.QUEUE_FLUSH, null, animal.badgeId)
+            val voice = tts
+            val unavailable = if (filipino) {
+                "Walang boses na naka-install para sa wikang ito. Sabay tayong magbasa!"
+            } else {
+                "No voice is installed for this language. Let's read it together!"
+            }
+            val languageResult = voice?.setLanguage(locale)
+            val spoke = voice != null && ttsReady &&
+                hasInstalledVoice(voice, locale, isOnline(context)) &&
+                languageResult != TextToSpeech.LANG_MISSING_DATA &&
+                languageResult != TextToSpeech.LANG_NOT_SUPPORTED &&
+                voice.speak(text, TextToSpeech.QUEUE_FLUSH, null, animal.badgeId) != TextToSpeech.ERROR
+            if (!spoke) miloMessage = unavailable
         }) { Text(if (filipino) "Pakinggan" else "Listen") } }, dismissButton = { TextButton(onClick = { selected = null }) { Text(if (filipino) "Isara" else "Close") } },
             title = { Text(if (filipino) animal.nameFilipino else animal.nameEnglish) },
             text = { Column(verticalArrangement = Arrangement.spacedBy(8.dp)) { Text(if (filipino) animal.habitatFilipino else animal.habitatEnglish, fontWeight = FontWeight.Bold); Text(if (filipino) animal.factFilipino else animal.factEnglish); Text(animal.signatureBehavior, style = MaterialTheme.typography.labelLarge) } })
     }
+}
+
+internal fun hasInstalledVoice(tts: TextToSpeech, locale: Locale, online: Boolean): Boolean {
+    val voices = tts.voices ?: return true
+    val exact = voices.firstOrNull {
+        it.locale.language == locale.language &&
+            (locale.country.isEmpty() || it.locale.country == locale.country)
+    }
+    val voice = exact ?: voices.firstOrNull { it.locale.language == locale.language } ?: return false
+    if (voice.features.contains(TextToSpeech.Engine.KEY_FEATURE_NOT_INSTALLED)) return false
+    return !voice.isNetworkConnectionRequired || online
+}
+
+internal fun isOnline(context: Context): Boolean {
+    val manager = context.getSystemService(ConnectivityManager::class.java) ?: return false
+    val capabilities = manager.getNetworkCapabilities(manager.activeNetwork) ?: return false
+    return capabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
 }
 
 internal data class SanctuaryResidentLayout(val left: Dp, val top: Dp, val size: Dp)

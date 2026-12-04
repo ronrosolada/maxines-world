@@ -19,6 +19,8 @@ class ArenaExperiencePolicyTest {
             assertEquals("Tapusin ang pagsusulit", copy.finishQuiz)
             assertEquals("Muling subukan", copy.retry)
             assertEquals("fil-PH", copy.ttsLanguage)
+            assertEquals("Sagot", copy.optionSpeechPrefix)
+            assertEquals("Pakinggan", copy.listen)
         }
     }
 

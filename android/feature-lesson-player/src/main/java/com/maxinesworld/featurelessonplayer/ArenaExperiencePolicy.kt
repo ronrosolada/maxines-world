@@ -13,6 +13,9 @@ internal data class ArenaCopy(
     val retry: String,
     val reviewClues: String,
     val ttsLanguage: String,
+    val optionSpeechPrefix: String,
+    val listen: String,
+    val voiceUnavailable: String,
 )
 
 internal fun isFilipinoArena(language: String?): Boolean {
@@ -26,11 +29,13 @@ internal fun arenaCopy(language: String?): ArenaCopy {
         true, "Tama! Napakagaling!", "Pahiwatig ni Milo:", "Tama! ", "Pahiwatig ni Milo: ",
         "Basahing mabuti ang bawat pagpipilian at alisin ang mga hindi tumutugma sa tanong.",
         "Tingnan ang Sagot", "Susunod na tanong", "Tapusin ang pagsusulit", "Muling subukan",
-        "Balikan ang mga pahiwatig", "fil-PH",
+        "Balikan ang mga pahiwatig", "fil-PH", "Sagot", "Pakinggan",
+        "Walang boses na naka-install para sa wikang ito. Sabay tayong magbasa!",
     ) else ArenaCopy(
         false, "Correct! Awesome job!", "Milo's learning clue:", "Correct! ", "Milo's Learning Clue: ",
         "Read each choice carefully and eliminate options that do not match the question requirements!",
-        "Check Answer", "Next question", "Finish quiz", "Try Again", "Review clues", "en-US",
+        "Check Answer", "Next question", "Finish quiz", "Try Again", "Review clues", "en-US", "Option", "Listen",
+        "No voice is installed for this language. Let's read it together!",
     )
 }
 

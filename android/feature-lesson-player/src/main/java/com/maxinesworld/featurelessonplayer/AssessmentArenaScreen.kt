@@ -55,6 +55,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.maxinesworld.coredesignsystem.theme.*
 import com.maxinesworld.coremodel.AssessmentPackMetadata
 import com.maxinesworld.coremodel.AssessmentQuestionItem
+import kotlinx.coroutines.launch
 
 @Composable
 fun AssessmentArenaRoute(
@@ -570,6 +571,12 @@ private fun ActiveQuizView(
     }.orEmpty()
     val copy = arenaCopy(quiz.language)
     var showExitDialog by remember { mutableStateOf(false) }
+    val snackbarHostState = remember { SnackbarHostState() }
+    val scope = rememberCoroutineScope()
+    val showVoiceUnavailable = {
+        scope.launch { snackbarHostState.showSnackbar(copy.voiceUnavailable) }
+        Unit
+    }
 
     val ttsContext = androidx.compose.ui.platform.LocalContext.current
     val ttsPlayer = remember { LessonTtsPlayer(ttsContext) }
@@ -652,12 +659,13 @@ private fun ActiveQuizView(
         )
     }
 
-    Column(
-        modifier = modifier
-            .fillMaxSize()
-            .padding(horizontal = 24.dp, vertical = 16.dp)
-            .verticalScroll(rememberScrollState()),
-    ) {
+    Box(modifier = modifier.fillMaxSize()) {
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(horizontal = 24.dp, vertical = 16.dp)
+                .verticalScroll(rememberScrollState()),
+        ) {
         // Quiz Header with Progress
         Row(
             modifier = Modifier.fillMaxWidth(),
@@ -675,9 +683,13 @@ private fun ActiveQuizView(
                     modifier = Modifier.clickable {
                         if (currentItem != null) {
                             val fullSpeechText = "${currentItem.prompt}. " + attemptOptions.mapIndexed { index, option ->
-                                "Option ${optionLabel(index)}: ${option.text}"
+                                "${copy.optionSpeechPrefix} ${optionLabel(index)}: ${option.text}"
                             }.joinToString(". ") + "."
-                            ttsPlayer.speak(fullSpeechText, copy.ttsLanguage)
+                            ttsPlayer.speak(
+                                fullSpeechText,
+                                copy.ttsLanguage,
+                                onUnavailable = showVoiceUnavailable,
+                            )
                         }
                     }
                 ) {
@@ -685,9 +697,9 @@ private fun ActiveQuizView(
                         modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Icon(Icons.Default.VolumeUp, contentDescription = "Listen", tint = VillageTeal, modifier = Modifier.size(18.dp))
+                        Icon(Icons.Default.VolumeUp, contentDescription = copy.listen, tint = VillageTeal, modifier = Modifier.size(18.dp))
                         Spacer(Modifier.width(4.dp))
-                        Text("Listen", fontWeight = FontWeight.Bold, fontSize = 13.sp, color = VillageTeal)
+                        Text(copy.listen, fontWeight = FontWeight.Bold, fontSize = 13.sp, color = VillageTeal)
                     }
                 }
 
@@ -993,7 +1005,11 @@ private fun ActiveQuizView(
                                 color = if (quiz.isCorrect) SuccessGreen.copy(alpha = 0.25f) else SunshineGold.copy(alpha = 0.35f),
                                 modifier = Modifier.clickable {
                                     val prefix = if (quiz.isCorrect) copy.correctTtsPrefix else copy.clueTtsPrefix
-                                    ttsPlayer.speak(prefix + currentItem.explanation, copy.ttsLanguage)
+                                    ttsPlayer.speak(
+                                        prefix + currentItem.explanation,
+                                        copy.ttsLanguage,
+                                        onUnavailable = showVoiceUnavailable,
+                                    )
                                 }
                             ) {
                                 Row(
@@ -1049,6 +1065,13 @@ private fun ActiveQuizView(
                 }
             }
         }
+        }
+        SnackbarHost(
+            hostState = snackbarHostState,
+            modifier = Modifier
+                .align(Alignment.BottomCenter)
+                .padding(16.dp),
+        )
     }
 }
 

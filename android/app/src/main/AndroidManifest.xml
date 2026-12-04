@@ -4,6 +4,8 @@
     <!-- INTERNET is used only for optional, LAN-hosted media downloads. Core
          lessons remain bundled and playable without a network. -->
     <uses-permission android:name="android.permission.INTERNET" />
+    <!-- Reads the active network so network-only TTS voices are rejected offline. -->
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
     <!-- No USE_BIOMETRIC: biometric auth is not implemented (audit #13);
          re-add the permission together with BiometricPrompt when shipped. -->
