@@ -190,8 +190,6 @@ fun PlayroomHomeScreen(
         val columns = maxColumns(widthClass, maxWidth)
         val fontScale = LocalDensity.current.fontScale
         val fullWidth = maxWidth
-        val showRailBeside = widthClass == HomeWidthClass.Wide
-
         Column(
             modifier = Modifier
                 .fillMaxSize()
@@ -227,7 +225,6 @@ fun PlayroomHomeScreen(
                     is PlayroomHomeUiState.Content -> ContentLayout(
                         content = state,
                         columns = columns,
-                        railBeside = showRailBeside,
                         onSubjectClick = onSubjectClick,
                         onQuestAction = onQuestAction,
                         onQuestTargetClick = onQuestTargetClick,
@@ -235,7 +232,6 @@ fun PlayroomHomeScreen(
                         onVisitSanctuary = onVisitSanctuary,
                         onOpenJournal = onOpenJournal,
                         onTreatShopClick = onTreatShopClick,
-                        onVideosClick = onVideosClick,
                         onAssessmentsClick = onAssessmentsClick,
                         onQuickBitsClick = onQuickBitsClick,
                     )
@@ -259,7 +255,6 @@ fun PlayroomHomeScreen(
 private fun ContentLayout(
     content: PlayroomHomeUiState.Content,
     columns: Int,
-    railBeside: Boolean,
     onSubjectClick: (String) -> Unit,
     onQuestAction: (QuestAction) -> Unit,
     onQuestTargetClick: (QuestTargetUi) -> Unit,
@@ -267,7 +262,6 @@ private fun ContentLayout(
     onVisitSanctuary: () -> Unit,
     onOpenJournal: () -> Unit = {},
     onTreatShopClick: () -> Unit,
-    onVideosClick: () -> Unit,
     onAssessmentsClick: () -> Unit = {},
     onQuickBitsClick: () -> Unit,
 ) {

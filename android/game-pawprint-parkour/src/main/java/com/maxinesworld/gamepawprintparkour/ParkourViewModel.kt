@@ -15,10 +15,11 @@ import kotlinx.coroutines.launch
 data class ParkourUiState(val game:ParkourState,val remainingMillis:Long,val durationMillis:Long,val breakExpired:Boolean=false,val paused:Boolean=false,val soundEnabled:Boolean=true)
 class ParkourViewModel(
     private val childId:String, private val rewardBreakId:String, private val durationMillis:Long,
+    private val sessionId:String=java.util.UUID.randomUUID().toString(),
     private val wallTime:()->Long=System::currentTimeMillis, monotonic:()->Long=SystemClock::elapsedRealtime
 ):ViewModel(){
     private val startedAt=wallTime(); private val engine=ParkourEngine(); private val clock=RewardBreakClock(durationMillis,monotonic)
-    private val _state=MutableStateFlow(ParkourUiState(engine.initial(rewardBreakId.hashCode()),durationMillis,durationMillis)); val state=_state.asStateFlow()
+    private val _state=MutableStateFlow(ParkourUiState(engine.initial(sessionId.hashCode()),durationMillis,durationMillis)); val state=_state.asStateFlow()
     init { clock.resume(); viewModelScope.launch { var previous=monotonic(); while(isActive){ delay(16); val now=monotonic(); val dt=(now-previous)/1000f; previous=now
         _state.update { u -> val rem=clock.remainingMillis(); val active=!u.paused && u.game.phase==ParkourPhase.RUNNING; u.copy(game=if(active)engine.tick(u.game,dt) else u.game,remainingMillis=rem,breakExpired=rem==0L) }
     } } }

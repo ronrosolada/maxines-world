@@ -26,11 +26,12 @@ class KittenMatchViewModel(
     private val childId: String,
     private val rewardBreakId: String,
     private val durationMillis: Long,
+    private val sessionId: String = java.util.UUID.randomUUID().toString(),
     private val wallTimeMillis: () -> Long = System::currentTimeMillis,
     monotonicMillis: () -> Long = SystemClock::elapsedRealtime
 ) : ViewModel() {
     private val startedAt = wallTimeMillis()
-    private val engine = KittenMatchEngine(rewardBreakId.hashCode())
+    private val engine = KittenMatchEngine(sessionId.hashCode())
     private val clock = RewardBreakClock(durationMillis, monotonicMillis)
     private val _state = MutableStateFlow(
         KittenMatchUiState(engine.initialState(), durationMillis, durationMillis)
@@ -66,6 +67,7 @@ class KittenMatchViewModel(
     fun result(): MiniGameResult {
         val g = state.value.game
         return MiniGameResult(
+            sessionId = sessionId,
             rewardBreakId = rewardBreakId,
             gameId = GAME_ID,
             childId = childId,

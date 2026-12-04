@@ -28,11 +28,12 @@ class CatCafeViewModel(
     private val childId: String,
     private val rewardBreakId: String,
     private val durationMillis: Long,
+    private val sessionId: String = java.util.UUID.randomUUID().toString(),
     private val wallTimeMillis: () -> Long = System::currentTimeMillis,
     monotonicMillis: () -> Long = SystemClock::elapsedRealtime
 ) : ViewModel() {
     private val startedAt = wallTimeMillis()
-    private val engine = CatCafeEngine(rewardBreakId.hashCode())
+    private val engine = CatCafeEngine(sessionId.hashCode())
     private val clock = RewardBreakClock(durationMillis, monotonicMillis)
     private val _state = MutableStateFlow(CatCafeUiState(engine.initialState(), durationMillis, durationMillis))
     val state: StateFlow<CatCafeUiState> = _state.asStateFlow()
@@ -63,6 +64,7 @@ class CatCafeViewModel(
     fun result(): MiniGameResult {
         val game = state.value.game
         return MiniGameResult(
+            sessionId = sessionId,
             rewardBreakId = rewardBreakId,
             gameId = GAME_ID,
             childId = childId,
