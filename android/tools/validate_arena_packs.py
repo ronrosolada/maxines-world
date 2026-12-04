@@ -8,6 +8,8 @@ import sys
 from collections import Counter
 from pathlib import Path
 
+from content_metrics import length_bias
+
 
 def load_catalog(catalog_path: Path) -> dict:
     if not catalog_path.exists():
@@ -151,9 +153,34 @@ def main() -> int:
         help="Path to assessment-packs directory"
     )
     parser.add_argument("--json", action="store_true", help="Output JSON results")
+    parser.add_argument(
+        "--max-length-bias",
+        type=float,
+        default=0.35,
+        help="Fail when the key is the uniquely longest option in more than this share of items (default 0.35).",
+    )
     args = parser.parse_args()
 
     is_valid, errors, metrics = validate_arena(args.dir)
+
+    # T1.5: the correct option must not be guessable by being the longest one.
+    all_items: list[dict] = []
+    for pack_file in sorted(args.dir.glob("*.json")):
+        if pack_file.name == "catalog.json":
+            continue
+        try:
+            pack = json.loads(pack_file.read_text(encoding="utf-8"))
+        except (OSError, json.JSONDecodeError):
+            continue
+        all_items.extend(item for item in pack.get("items", []) if isinstance(item, dict))
+    hits, scored, share = length_bias(all_items)
+    metrics["length_bias"] = {"hits": hits, "scored": scored, "share": round(share, 4)}
+    if share > args.max_length_bias:
+        errors.append(
+            f"length bias {hits}/{scored} = {share:.1%} exceeds {args.max_length_bias:.0%}"
+        )
+        is_valid = False
+        metrics["error_count"] = len(errors)
 
     if args.json:
         output = {
@@ -167,6 +194,7 @@ def main() -> int:
         if is_valid:
             print(f"PASS: All {metrics['total_packs']} Assessment Arena packs ({metrics['total_questions']} questions) are valid.")
             print(f"Position Distribution: {metrics['overall_distribution']}")
+            print(f"Length bias: {metrics['length_bias']['hits']}/{metrics['length_bias']['scored']} = {metrics['length_bias']['share']:.1%}")
         else:
             print(f"FAIL: Found {len(errors)} validation errors in Assessment Arena packs:")
             for err in errors:

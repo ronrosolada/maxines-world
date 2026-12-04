@@ -7,6 +7,8 @@ import json
 import re
 from pathlib import Path
 
+from content_metrics import length_bias
+
 ENTRIES = [
     (1, "O6mA_5-JPaw", "kids-tagalog-01-introductions"),
     (2, "lDDTFm2QEb4", "kids-tagalog-02-alphabet-vocabulary"),
@@ -53,6 +55,12 @@ def main() -> int:
     parser = argparse.ArgumentParser()
     parser.add_argument("--source", type=Path, nargs="+", required=True)
     parser.add_argument("--transcripts", type=Path, required=True)
+    parser.add_argument(
+        "--max-length-bias",
+        type=float,
+        default=0.35,
+        help="Fail when the key is the uniquely longest option in more than this share of items (default 0.35).",
+    )
     args = parser.parse_args()
 
     rows = []
@@ -144,12 +152,27 @@ def main() -> int:
         if len(set(answer_letters)) < 3:
             errors.append(f"{media_id}: answer-position variety is too low")
 
+    all_items = [
+        item
+        for row in rows
+        for item in row.get("items", row.get("questions", []))
+        if isinstance(item, dict)
+    ]
+    hits, scored, share = length_bias(all_items)
+    if share > args.max_length_bias:
+        errors.append(
+            f"length bias {hits}/{scored} = {share:.1%} exceeds {args.max_length_bias:.0%}"
+        )
+
     if errors:
         print("Media assessment validation failed:")
         for error in errors:
             print(f"- {error}")
         return 1
-    print(f"Media assessment validation passed: {total_items} items across {len(expected)} videos")
+    print(
+        f"Media assessment validation passed: {total_items} items across {len(expected)} videos, "
+        f"length bias {share:.1%}"
+    )
     return 0
 
 

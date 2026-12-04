@@ -330,4 +330,44 @@ class ContentPackIntegrityTest {
         }
         assertTrue("Assessment problems:\n" + failures.joinToString("\n"), failures.isEmpty())
     }
+
+    @Test
+    fun `video quiz length bias stays under the temporary ceiling`() {
+        // T1.5 gate, mirrored from android/tools. The correct option was the
+        // uniquely longest one in 71% of items, which teaches "pick the longest".
+        // TODO(T1.6): lower MAX_SHARE to the final 0.35 once the rewrite lands.
+        val candidates = listOf(
+            File("../app/src/main/assets/content-pack/media-assessments.json"),
+            File("app/src/main/assets/content-pack/media-assessments.json"),
+            File("android/app/src/main/assets/content-pack/media-assessments.json"),
+        )
+        val file = candidates.firstOrNull { it.isFile }
+            ?: error("Could not locate media-assessments.json: " + candidates.joinToString { it.absolutePath })
+        val root = json.parseToJsonElement(file.readText()).jsonObject
+        var hits = 0
+        var scored = 0
+        for (row in root["media"]!!.jsonArray) {
+            for (item in row.jsonObject["items"]!!.jsonArray) {
+                val obj = item.jsonObject
+                val options = obj["options"]!!.jsonArray.map {
+                    it.jsonObject["id"]!!.jsonPrimitive.content to
+                        it.jsonObject["text"]!!.jsonPrimitive.content.trim()
+                }.toMap()
+                val key = obj["correctOptionIds"]!!.jsonArray.map { it.jsonPrimitive.content }
+                if (key.size != 1 || key[0] !in options) continue
+                val lengths = options.mapValues { it.value.length }
+                val longest = lengths.values.max()
+                val winners = lengths.filterValues { it == longest }.keys
+                scored++
+                if (lengths[key[0]] == longest && winners.size == 1) hits++
+            }
+        }
+        val share = if (scored == 0) 0.0 else hits.toDouble() / scored
+        assertTrue("Scored no items in ${file.path}", scored > 0)
+        assertTrue(
+            "Correct option is uniquely longest in $hits/$scored (${"%.1f".format(share * 100)}%), " +
+                "ceiling is 72% until T1.6",
+            share <= 0.72,
+        )
+    }
 }
