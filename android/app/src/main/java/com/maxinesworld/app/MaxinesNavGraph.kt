@@ -148,10 +148,9 @@ fun MaxinesNavGraph(navController: NavHostController) {
         val children = parent?.let { childDao.getByParent(it.id) } ?: emptyList()
         // A fresh install — or one still carrying the old shared PIN — must choose a
         // caregiver PIN before any child or parent surface opens.
-        startDest = if (!requiresSetup && children.isNotEmpty()) {
-            Routes.childHome(children.first().id)
-        } else {
-            Routes.PARENT_AUTH
+        startDest = when (val boot = bootDestinationFor(requiresSetup, children.firstOrNull()?.id)) {
+            is BootDestination.ChildHome -> Routes.childHome(boot.childId)
+            BootDestination.Caregiver -> Routes.PARENT_AUTH
         }
     }
 
