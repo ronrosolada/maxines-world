@@ -568,7 +568,7 @@ private fun ActiveQuizView(
     val attemptOptions = currentItem?.let {
         orderedOptions(it.options, quiz.optionOrder[it.sequence.toString()], id = { option -> option.id })
     }.orEmpty()
-    val copy = arenaCopy(quiz.packId)
+    val copy = arenaCopy(quiz.language)
     var showExitDialog by remember { mutableStateOf(false) }
 
     val ttsContext = androidx.compose.ui.platform.LocalContext.current

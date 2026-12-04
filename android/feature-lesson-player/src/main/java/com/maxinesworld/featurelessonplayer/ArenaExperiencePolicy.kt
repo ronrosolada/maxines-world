@@ -15,13 +15,13 @@ internal data class ArenaCopy(
     val ttsLanguage: String,
 )
 
-internal fun isFilipinoArena(packIdOrLanguage: String?): Boolean {
-    val value = packIdOrLanguage.orEmpty().lowercase()
-    return listOf("filipino", "makabansa", "gmrc", "fil-ph", "tagalog").any(value::contains)
+internal fun isFilipinoArena(language: String?): Boolean {
+    val value = language.orEmpty().trim().lowercase()
+    return value == "fil" || value.startsWith("fil-") || value == "filipino" || value == "tagalog"
 }
 
-internal fun arenaCopy(packIdOrLanguage: String?): ArenaCopy {
-    val filipino = isFilipinoArena(packIdOrLanguage)
+internal fun arenaCopy(language: String?): ArenaCopy {
+    val filipino = isFilipinoArena(language)
     return if (filipino) ArenaCopy(
         true, "Tama! Napakagaling!", "Pahiwatig ni Milo:", "Tama! ", "Pahiwatig ni Milo: ",
         "Basahing mabuti ang bawat pagpipilian at alisin ang mga hindi tumutugma sa tanong.",

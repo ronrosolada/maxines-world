@@ -35,6 +35,7 @@ data class AssessmentArenaUiState(
 
 data class ActiveAssessmentQuizState(
     val packId: String,
+    val language: String = "en",
     val items: List<AssessmentQuestionItem>,
     val currentIndex: Int = 0,
     val selectedOptionId: String? = null,
@@ -128,6 +129,7 @@ class AssessmentArenaViewModel @Inject constructor(
                 )
                 val quiz = ActiveAssessmentQuizState(
                     packId = pack.id,
+                    language = pack.language,
                     items = pack.items,
                     currentIndex = 0,
                     selectedOptionId = null,
