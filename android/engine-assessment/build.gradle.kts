@@ -16,7 +16,6 @@ android {
 
 dependencies {
     implementation(project(":core-model"))
-    implementation(project(":engine-activity"))
     implementation(libs.core.ktx)
     implementation(libs.kotlinx.serialization.json)
     implementation(libs.coroutines.core)

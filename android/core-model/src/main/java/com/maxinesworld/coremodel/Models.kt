@@ -65,7 +65,7 @@ data class ActivityStep(
     val mediaId: String? = null,
     val feedback: ActivityFeedback? = null,
     // ─── Typed activity payloads (added for the activity pipeline repair) ───
-    // Populated by LessonPlayerViewModel.convertToLessonManifest from the
+    // Populated while converting a lesson JSON into a lesson manifest from the
     // lesson JSON `content` object. All default to empty so existing
     // construction sites remain source-compatible.
     val sortCategories: List<String> = emptyList(),
@@ -93,7 +93,7 @@ data class ActivityStep(
      * Whether this step contributes to accuracy and mastery. Practice and
      * exploratory steps are unscored (`false`); authored assessment steps are
      * scored (`true`). Single source of truth enforced in
-     * LessonPlayerViewModel.onActivityResult (spec CH-04).
+     * the lesson activity-result handler (spec CH-04).
      */
     val scored: Boolean = true,
 )

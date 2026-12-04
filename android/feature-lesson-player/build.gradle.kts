@@ -27,7 +27,6 @@ dependencies {
     implementation(project(":core-content"))
     implementation(project(":core-network"))
     implementation(project(":core-database"))
-    implementation(project(":engine-activity"))
     implementation(project(":engine-assessment"))
     implementation(project(":engine-mastery"))
     implementation(project(":feature-rewards"))

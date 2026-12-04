@@ -8,9 +8,10 @@ import java.io.File
 /**
  * Static navigation audit for the video-first child-home contract.
  *
- * The lesson JSON, ContentLessonLoader, and renderer/conversion tests remain
+ * The lesson JSON, ContentLessonLoader, and offline load test remain
  * intentionally supported for offline compatibility and assessment/reward
- * integration. They are not child-home navigation targets.
+ * integration. They are not child-home navigation targets. Legacy text-lesson
+ * renderers and completion screens have been removed.
  */
 class VideoFirstRouteAuditTest {
 
@@ -81,8 +82,6 @@ class VideoFirstRouteAuditTest {
         val root = repoRoot()
         val intentionalFiles = listOf(
             "android/core-content/src/main/java/com/maxinesworld/corecontent/ContentLessonLoader.kt",
-            "android/feature-lesson-player/src/main/java/com/maxinesworld/featurelessonplayer/LessonPlayerViewModel.kt",
-            "android/engine-activity/src/main/java/com/maxinesworld/engineactivity/renderers/ActivityRenderer.kt",
             "android/app/src/androidTest/java/com/maxinesworld/app/OfflineLessonLoadTest.kt",
         )
         intentionalFiles.forEach { relative ->
