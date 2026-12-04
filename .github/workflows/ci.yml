@@ -355,16 +355,14 @@ jobs:
           script: |
             adb shell wm size 1600x2560
             adb shell wm density 240
-            # --continue: one failing module must not hide the other five
-            # (D-07). The release smoke runs in its own always() step below.
-            ./gradlew :core-database:connectedDebugAndroidTest :app:connectedDebugAndroidTest :feature-auth:connectedDebugAndroidTest :feature-child-home:connectedDebugAndroidTest :feature-rewards:connectedDebugAndroidTest :feature-lesson-player:connectedDebugAndroidTest --continue --stacktrace --no-daemon --max-workers=1
-
-      - name: Release smoke (runs even when a connected module failed)
-        if: always()
-        run: |
-          adb install -r app/build/outputs/apk/releaseSmoke/app-releaseSmoke.apk
-          python3 tools/release_smoke.py
-        working-directory: android
+            # --continue: one failing module must not hide the other five (D-07).
+            gradle_status=0
+            ./gradlew :core-database:connectedDebugAndroidTest :app:connectedDebugAndroidTest :feature-auth:connectedDebugAndroidTest :feature-child-home:connectedDebugAndroidTest :feature-rewards:connectedDebugAndroidTest :feature-lesson-player:connectedDebugAndroidTest --continue --stacktrace --no-daemon --max-workers=1 || gradle_status=$?
+            # The release smoke needs the emulator this action keeps alive, so it
+            # runs inside the script — and still runs after a module failed.
+            smoke_status=0
+            { adb install -r app/build/outputs/apk/releaseSmoke/app-releaseSmoke.apk && python3 tools/release_smoke.py; } || smoke_status=$?
+            exit $(( gradle_status != 0 || smoke_status != 0 ))
 
       - name: Upload migration test report
         if: always()
