@@ -9,6 +9,8 @@ import com.maxinesworld.coredatabase.MaxinesDatabase
 import com.maxinesworld.coredatabase.RewardBreakPolicy
 import com.maxinesworld.coredatabase.RewardEntity
 import com.maxinesworld.coredatabase.VideoWatchLedgerEntity
+import com.maxinesworld.coredatabase.WallClockGuard
+import com.maxinesworld.coredatabase.WallClockTrust
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -38,6 +40,7 @@ class DailyQuestRewardWriterTest {
             rewardBreakDao = database.rewardBreakDao(),
             playgroundUnlockReceiptDao = database.playgroundUnlockReceiptDao(),
             videoWatchLedgerDao = database.videoWatchLedgerDao(),
+            wallClockGuard = WallClockGuard(context),
         )
         runBlocking {
             database.dailyQuestSetDao().insertIgnoring(
@@ -218,5 +221,38 @@ class DailyQuestRewardWriterTest {
 
         assertTrue(!result.questComplete)
         assertEquals(0, database.rewardDao().getTotalByType("child-1", DailyQuestRewardWriter.SANCTUARY_PIECE_TYPE) ?: 0)
+    }
+
+    @Test
+    fun aBackwardsClockKeepsThePieceButMintsNoDayPass() = runBlocking {
+        val untrustedWriter = DailyQuestRewardWriter(
+            database = database,
+            dailyQuestSetDao = database.dailyQuestSetDao(),
+            dailyQuestCompletionDao = database.dailyQuestCompletionDao(),
+            rewardDao = database.rewardDao(),
+            rewardBreakDao = database.rewardBreakDao(),
+            playgroundUnlockReceiptDao = database.playgroundUnlockReceiptDao(),
+            videoWatchLedgerDao = database.videoWatchLedgerDao(),
+            wallClockGuard = object : WallClockTrust {
+                override suspend fun isTrustedNow(nowEpochMillis: Long) = false
+            },
+        )
+
+        untrustedWriter.reconcile("child-1", "2026-08-09", "video-1")
+        untrustedWriter.reconcile("child-1", "2026-08-09", "video-2")
+        val result = untrustedWriter.reconcile("child-1", "2026-08-09", "video-3")
+
+        assertTrue(result.questComplete)
+        assertNull("no new reward break while the clock is untrusted", result.rewardBreakId)
+        assertNull(database.rewardBreakDao().getByQuestCompletion("child-1:2026-08-09"))
+        assertTrue(
+            "no day-pass receipt while the clock is untrusted",
+            !database.playgroundUnlockReceiptDao().existsByChildAndDay("child-1", "2026-08-09"),
+        )
+        assertEquals(
+            "the already-earned sanctuary piece is kept",
+            1,
+            database.rewardDao().getTotalByType("child-1", DailyQuestRewardWriter.SANCTUARY_PIECE_TYPE),
+        )
     }
 }

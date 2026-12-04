@@ -6,6 +6,7 @@ import androidx.lifecycle.viewModelScope
 import com.maxinesworld.coredatabase.InventoryDao
 import com.maxinesworld.coredatabase.InventoryEntity
 import com.maxinesworld.coredatabase.GodModeManager
+import com.maxinesworld.coredatabase.WallClockTrust
 import com.maxinesworld.coredatabase.MiniGameResultDao
 import com.maxinesworld.coredatabase.MiniGameResultEntity
 import com.maxinesworld.coredatabase.PlaygroundUnlockReceiptDao
@@ -54,6 +55,7 @@ class RewardBreakViewModel @Inject constructor(
     private val inventoryDao: InventoryDao,
     private val transactionRunner: RoomTransactionRunner,
     private val godModeManager: GodModeManager,
+    private val wallClockGuard: WallClockTrust,
     private val savedStateHandle: SavedStateHandle,
 ) : ViewModel() {
     private val _state = MutableStateFlow<RewardBreakUiState>(RewardBreakUiState.Loading)
@@ -383,6 +385,8 @@ class RewardBreakViewModel @Inject constructor(
     }
 
     private suspend fun isPlaygroundUnlockedToday(childId: String): Boolean {
+        // A clock that jumped backwards could replay yesterday's receipt.
+        if (!wallClockGuard.isTrustedNow()) return false
         val dayKey = LocalDate.now(ZoneId.systemDefault()).toString()
         return playgroundUnlockReceiptDao.getByChildAndDay(childId, dayKey) != null
     }
@@ -404,6 +408,8 @@ class RewardBreakViewModel @Inject constructor(
     }
 
     private suspend fun ensurePlaygroundSession(childId: String, rewardBreakId: String): Long? {
+        // Never mint a new session while the clock is untrusted.
+        if (!wallClockGuard.isTrustedNow()) return null
         val now = System.currentTimeMillis()
         var entitlement = rewardBreakDao.getById(rewardBreakId)
         if (entitlement == null || entitlement.childId != childId) {

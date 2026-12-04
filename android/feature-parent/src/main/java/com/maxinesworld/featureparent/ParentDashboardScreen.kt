@@ -83,6 +83,8 @@ data class ParentDashboardState(
     val passedVideoCount: Int = 0,
     val filipinoProficiency: String = "BEGINNER",
     val foundationsProgress: List<FoundationsProgress> = emptyList(),
+    /** T3.8: the tablet clock was seen running backwards; rewards are paused. */
+    val clockMovedBack: Boolean = false,
     val isLoading: Boolean = true
 )
 
@@ -154,6 +156,7 @@ class ParentDashboardViewModel @Inject constructor(
     private val videoPrefetchManager: VideoPrefetchManager,
     private val appUpdateManager: AppUpdateManager,
     private val parentSession: ParentSession,
+    private val wallClockGuard: WallClockGuard,
 ) : ViewModel() {
 
     /**
@@ -169,6 +172,7 @@ class ParentDashboardViewModel @Inject constructor(
         val storageUsedMb: Float = 0f,
         val isPreloadingMedia: Boolean = false,
         val prefetchStatusMessage: String? = null,
+        val clockMovedBack: Boolean = false,
     )
 
     /** Snapshot of the Room-backed tables the dashboard derives its numbers from. */
@@ -189,6 +193,7 @@ class ParentDashboardViewModel @Inject constructor(
 
     /** The child whose reactive dashboard pipeline is currently wired, if any. */
     private var observedChildId: String? = null
+    private var clockObservationStarted = false
 
     private val _state = MutableStateFlow(ParentDashboardState(isLoading = true))
     val state: StateFlow<ParentDashboardState> = _state.asStateFlow()
@@ -207,6 +212,12 @@ class ParentDashboardViewModel @Inject constructor(
     fun load(childId: String) {
         if (observedChildId == childId) return
         observedChildId = childId
+        if (!clockObservationStarted) {
+            clockObservationStarted = true
+            wallClockGuard.rollbackDetected()
+                .onEach { detected -> extras.update { it.copy(clockMovedBack = detected) } }
+                .launchIn(viewModelScope)
+        }
         viewModelScope.launch {
             extras.update {
                 it.copy(
@@ -336,6 +347,7 @@ class ParentDashboardViewModel @Inject constructor(
             passedVideoCount = activity.passedMediaIds.size,
             filipinoProficiency = child?.filipinoProficiency ?: "BEGINNER",
             foundationsProgress = foundationsProgress,
+            clockMovedBack = ui.clockMovedBack,
             isLoading = false
         )
     }
@@ -491,6 +503,22 @@ fun ParentDashboardScreen(childId: String, onBack: () -> Unit, viewModel: Parent
                     .padding(horizontal = 24.dp, vertical = 24.dp),
                 verticalArrangement = Arrangement.spacedBy(24.dp)
             ) {
+                if (state.clockMovedBack) {
+                    Card(colors = CardDefaults.cardColors(containerColor = Color(0xFFFFF3CD))) {
+                        Row(Modifier.padding(16.dp), verticalAlignment = Alignment.Top) {
+                            Icon(Icons.Filled.Warning, contentDescription = null, tint = Color(0xFF8A6D3B))
+                            Spacer(Modifier.width(12.dp))
+                            Column {
+                                Text("Tablet clock moved backwards", fontWeight = FontWeight.Bold, color = Color(0xFF5C4300))
+                                Text(
+                                    "Daily quests and new reward breaks are paused until the date and time are correct. Nothing was deleted.",
+                                    color = Color(0xFF5C4300),
+                                )
+                            }
+                        }
+                    }
+                }
+
                 // Child info card
                 Card(colors = CardDefaults.cardColors(containerColor = VillageTeal.copy(alpha = 0.08f))) {
                     Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
