@@ -38,6 +38,11 @@ class UpgradeCheckTest(unittest.TestCase):
                 "inventory": [{"id": "wp9-treat"}],
                 "progress_events": [{"id": "wp9-phrase", "eventType": "PHRASE_COMPLETE"}],
                 "reward_ledger": [{"id": "wp9-reward"}],
+                "rewards": [{"id": "wp9-reward-row", "amount": 5}],
+                "collected_badges": [{"id": "wp9-badge", "badgeId": "wp9-badge"}],
+                "daily_quest_completions": [
+                    {"id": "wp9-quest", "questId": "wp9-quest"}
+                ],
             },
         )
         self.rehearsal.compare(before, after)

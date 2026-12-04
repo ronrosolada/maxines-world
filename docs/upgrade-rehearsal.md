@@ -19,8 +19,8 @@ curl -o ~/.hermes/cache/scratch/wp9/v0.83.0.apk \
 (cd android && ./gradlew :app:assembleRelease -PallowUntaggedRelease=true)
 
 python3 android/tools/release_upgrade_check.py \
-    --old-apk ~/.hermes/cache/scratch/wp9/v0.83.0.apk \
-    --new-apk android/app/build/outputs/apk/release/app-release.apk \
+    --old ~/.hermes/cache/scratch/wp9/v0.83.0.apk \
+    --new android/app/build/outputs/apk/release/app-release.apk \
     --serial emulator-5554 \
     --report ~/.hermes/cache/scratch/wp9/upgrade-check.json
 ```
@@ -28,13 +28,14 @@ python3 android/tools/release_upgrade_check.py \
 The script:
 
 1. requires a disposable emulator with `adb root` and a candidate versionCode
-   above the shipped one;
+   above the shipped one; a physical device is refused unless
+   `--i-am-on-a-disposable-device` is passed and it allows `adb root`;
 2. installs the shipped APK on cleared data, finishes onboarding through the
    UI (six-digit PIN and one child), and seeds five feature rows: a passed
    video quiz, a completed Arena pack, one phrase, one treat, one reward entry;
 3. snapshots every Room table plus the media file list;
-4. installs the candidate with `adb install -r`, launches it, force-stops and
-   launches it again, then snapshots the same tables;
+4. installs the candidate with `adb install -r`, launches it, reboots the
+   emulator, launches it again, then snapshots the same tables;
 5. fails if the database version did not advance, any old row changed or
    disappeared, a marker row is absent, the media catalog is missing, the app
    process never starts, `MainActivity` is not resumed, or logcat shows a fatal

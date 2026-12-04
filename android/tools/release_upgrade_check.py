@@ -35,15 +35,6 @@ ACTIVITY = f"{PACKAGE}/com.maxinesworld.app.MainActivity"
 PIN = "246824"
 CHILD = "Test Kid"
 
-# Marker values that must survive the upgrade untouched.
-SEED_ROWS = {
-    "video_watch_ledger": ("id", "wp9-video"),
-    "mini_game_results": ("sessionId", "wp9-arena"),
-    "inventory": ("id", "wp9-treat"),
-    "progress_events": ("id", "wp9-phrase"),
-    "reward_ledger": ("id", "wp9-reward"),
-}
-
 SEED_SQL = [
     "INSERT OR REPLACE INTO video_watch_ledger(id,childId,mediaId,subjectId,"
     "accreditedSeconds,quizPassed,bestQuizScore,firstPassedAtEpochMillis,"
@@ -64,6 +55,16 @@ SEED_SQL = [
     "INSERT OR REPLACE INTO reward_ledger(id,childId,amount,sourceKey,"
     "occurredAtEpochMillis) SELECT 'wp9-reward',id,1,'wp9-quiz',1700000000000 "
     "FROM child_profiles LIMIT 1",
+    "INSERT OR REPLACE INTO rewards(id,childId,type,subject,amount,earnedAt,"
+    "metadata) SELECT 'wp9-reward-row',id,'STARS','math',5,1700000000000,'{}' "
+    "FROM child_profiles LIMIT 1",
+    "INSERT OR REPLACE INTO collected_badges(id,childId,badgeId,biome,"
+    "earnedDate,earnedAtEpochMillis) SELECT 'wp9-badge',id,'wp9-badge',"
+    "'grassland','2026-12-05',1700000000000 FROM child_profiles LIMIT 1",
+    "INSERT OR REPLACE INTO daily_quest_completions(id,childId,dayKey,questId,"
+    "completionEventId,completedAtEpochMillis) SELECT 'wp9-quest',id,"
+    "'2026-12-05','wp9-quest','wp9-quest-event',1700000000000 "
+    "FROM child_profiles LIMIT 1",
 ]
 
 EXPECT = {
@@ -73,6 +74,9 @@ EXPECT = {
     "inventory": {"id": "wp9-treat"},
     "progress_events": {"id": "wp9-phrase", "eventType": "PHRASE_COMPLETE"},
     "reward_ledger": {"id": "wp9-reward"},
+    "rewards": {"id": "wp9-reward-row", "amount": 5},
+    "collected_badges": {"id": "wp9-badge", "badgeId": "wp9-badge"},
+    "daily_quest_completions": {"id": "wp9-quest", "questId": "wp9-quest"},
 }
 
 
@@ -91,9 +95,10 @@ def run(cmd: list[str], check: bool = True) -> subprocess.CompletedProcess:
 
 
 class Rehearsal:
-    def __init__(self, serial: str, workdir: Path):
+    def __init__(self, serial: str, workdir: Path, disposable: bool = False):
         self.serial = serial
         self.workdir = workdir
+        self.disposable = disposable
         self.failures: list[str] = []
 
     def adb(self, *args: str, check: bool = True) -> subprocess.CompletedProcess:
@@ -103,10 +108,10 @@ class Rehearsal:
         return self.adb("shell", command, check=check).stdout.strip()
 
     def preconditions(self) -> None:
-        if not self.serial.startswith("emulator-"):
+        if not self.serial.startswith("emulator-") and not self.disposable:
             raise PreconditionError(
-                "only disposable emulators are supported: the archived release "
-                "APK is not debuggable and snapshotting needs root"
+                "refusing a physical device without --i-am-on-a-disposable-device: "
+                "the archived release APK is not debuggable and snapshotting needs root"
             )
         state = run(["adb", "-s", self.serial, "get-state"], check=False).stdout.strip()
         if state != "device":
@@ -281,9 +286,12 @@ class Rehearsal:
             "(SELECT COUNT(*) FROM mini_game_results WHERE sessionId='wp9-arena'),"
             "(SELECT COUNT(*) FROM inventory WHERE id='wp9-treat'),"
             "(SELECT COUNT(*) FROM progress_events WHERE id='wp9-phrase'),"
-            "(SELECT COUNT(*) FROM reward_ledger WHERE id='wp9-reward');\""
+            "(SELECT COUNT(*) FROM reward_ledger WHERE id='wp9-reward'),"
+            "(SELECT COUNT(*) FROM rewards WHERE id='wp9-reward-row'),"
+            "(SELECT COUNT(*) FROM collected_badges WHERE id='wp9-badge'),"
+            "(SELECT COUNT(*) FROM daily_quest_completions WHERE id='wp9-quest');\""
         )
-        if counts.replace("|", ",") != "1,1,1,1,1":
+        if counts.replace("|", ",") != "1,1,1,1,1,1,1,1":
             raise RuntimeError(f"seed rows missing: {counts}")
 
     def compare(self, before: dict, after: dict) -> None:
@@ -351,8 +359,20 @@ class Rehearsal:
 
         self.install(new_apk, keep_data=True)
         self.app_started()
-        # A second cold start proves the migrated database opens twice.
-        self.adb("shell", "am", "force-stop", PACKAGE)
+        # A real reboot proves the migrated database opens on a fresh boot too.
+        self.adb("reboot")
+        self.adb("wait-for-device")
+        deadline = time.monotonic() + 180
+        while time.monotonic() < deadline:
+            booted = self.shell("getprop sys.boot_completed", check=False)
+            if booted.strip() == "1":
+                break
+            time.sleep(2)
+        else:
+            self.failures.append("emulator did not finish booting after reboot")
+        self.adb("root", check=False)
+        self.adb("wait-for-device")
+        time.sleep(2)
         self.app_started()
         after = self.pull_state("after")
         after_snap = self.snapshot(after)
@@ -378,9 +398,10 @@ class Rehearsal:
 
 def main() -> int:
     parser = argparse.ArgumentParser()
-    parser.add_argument("--old-apk", required=True, type=Path)
-    parser.add_argument("--new-apk", required=True, type=Path)
+    parser.add_argument("--old", "--old-apk", dest="old_apk", required=True, type=Path)
+    parser.add_argument("--new", "--new-apk", dest="new_apk", required=True, type=Path)
     parser.add_argument("--serial", default="emulator-5554")
+    parser.add_argument("--i-am-on-a-disposable-device", action="store_true")
     parser.add_argument(
         "--report",
         type=Path,
@@ -389,7 +410,7 @@ def main() -> int:
     args = parser.parse_args()
     work = Path(tempfile.mkdtemp(prefix="wp9-upgrade-"))
     try:
-        rehearsal = Rehearsal(args.serial, work)
+        rehearsal = Rehearsal(args.serial, work, args.i_am_on_a_disposable_device)
         return rehearsal.run(args.old_apk, args.new_apk, args.report)
     except PreconditionError as exc:
         print(f"PRECONDITION: {exc}", file=sys.stderr)
