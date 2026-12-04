@@ -442,7 +442,7 @@ class DailyQuestManagerTest {
         val context = InstrumentationRegistry.getInstrumentation().targetContext
         val storage = MediaStorage(storageRoot)
         storage.writeCatalog(rawCatalog)
-        val client = MediaCatalogClient(OkHttpClient())
+        val client = MediaCatalogClient(OkHttpClient(), verifySignatures = false)
         val mediaLibrary = MediaLibrary(
             catalogUrl = "http://127.0.0.1:1/catalog.json",
             mediaBaseUrl = "http://127.0.0.1:1/media",

@@ -22,6 +22,9 @@ android {
             .getOrElse("")
         buildConfigField("String", "CONTENT_BASE_URL", "\"$contentBaseUrl\"")
         buildConfigField("String", "CONTENT_FALLBACK_BASE_URL", "\"$contentFallbackBaseUrl\"")
+        val catalogPublicKey = providers.gradleProperty("maxines.catalogPublicKey")
+            .getOrElse("GRInTAQ0rt7iKWMnYSk1yW3mv/qbfYBRFFdaOyRlBnY=")
+        buildConfigField("String", "CATALOG_PUBLIC_KEY", "\"$catalogPublicKey\"")
     }
     buildFeatures { buildConfig = true }
     compileOptions { sourceCompatibility = JavaVersion.VERSION_17; targetCompatibility = JavaVersion.VERSION_17 }
@@ -37,6 +40,7 @@ dependencies {
     implementation(libs.retrofit.kotlinx.serialization)
     implementation(libs.okhttp)
     implementation(libs.okhttp.logging)
+    implementation(libs.tink.android)
     implementation(libs.hilt.android)
     ksp(libs.hilt.compiler)
     testImplementation(libs.junit)
