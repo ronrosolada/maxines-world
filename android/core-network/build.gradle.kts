@@ -44,4 +44,5 @@ dependencies {
     testImplementation(libs.okhttp.mockwebserver)
     testImplementation(libs.coroutines.test)
     androidTestImplementation(libs.test.runner)
+    androidTestImplementation(libs.test.ext.junit)
 }
