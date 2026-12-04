@@ -228,9 +228,18 @@ jobs:
         run: chmod +x ./gradlew
         working-directory: android
 
+      - name: Verify shipped schemas are immutable
+        run: |
+          git fetch --no-tags origin main:refs/remotes/origin/main
+          python3 android/tools/check_schema_immutability.py --base-ref origin/main
+
       - name: Assemble debug
         run: ./gradlew assembleDebug --stacktrace
         working-directory: android
+
+      - name: Verify the build did not rewrite committed schemas
+        run: git diff --exit-code -- android/core-database/schemas
+
 
       - name: Lint debug
         run: ./gradlew lintDebug --stacktrace
