@@ -13,6 +13,9 @@ import java.util.Properties
 fun isReleaseBuildRequested(): Boolean =
     gradle.startParameter.taskNames.any { it.contains("Release", ignoreCase = true) }
 
+fun allowUntaggedReleaseBuild(): Boolean =
+    providers.gradleProperty("allowUntaggedRelease").orNull?.toBoolean() == true
+
 fun runGit(vararg args: String): String? = try {
     val process = ProcessBuilder("git", *args).redirectErrorStream(true).start()
     val output = process.inputStream.bufferedReader().readText().trim()
@@ -34,7 +37,7 @@ fun versionCodeFromTag(tag: String?): Int? {
 fun getGitVersionCode(): Int {
     val tag = getLatestVersionTag()
     val code = versionCodeFromTag(tag)
-    if (isReleaseBuildRequested()) {
+    if (isReleaseBuildRequested() && !allowUntaggedReleaseBuild()) {
         val exact = runGit("describe", "--tags", "--exact-match", "HEAD")
         if (versionCodeFromTag(exact) == null) {
             throw GradleException(
