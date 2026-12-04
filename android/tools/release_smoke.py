@@ -47,6 +47,37 @@ class Smoke:
         self.adb("shell", "input", "tap", str(point[0]), str(point[1]))
         time.sleep(0.5)
 
+    def node_bounds(self, text=None, desc=None, prefix=False):
+        root = self.dump()
+        parents = {child: parent for parent in root.iter() for child in parent}
+        for node in root.iter("node"):
+            value = node.get("text") if text is not None else node.get("content-desc")
+            wanted = text if text is not None else desc
+            if value and wanted and ((prefix and value.startswith(wanted)) or value == wanted):
+                target = node
+                while target is not None and target.get("clickable") != "true":
+                    target = parents.get(target)
+                match = BOUNDS.match((target if target is not None else node).get("bounds", ""))
+                if match:
+                    return (
+                        int(match[3]) - int(match[1]),
+                        int(match[4]) - int(match[2]),
+                    )
+        return None
+
+    def density(self) -> int:
+        out = self.adb("shell", "wm", "density")
+        match = re.search(r"(\d+)", out.split("Physical density:")[-1])
+        return int(match.group(1)) if match else 160
+
+    def assert_touch_target(self, label, text=None, desc=None):
+        size = self.node_bounds(text=text, desc=desc)
+        if not size:
+            raise AssertionError(f"touch target not on screen: {label}")
+        minimum = round(48 * self.density() / 160)
+        if size[1] < minimum:
+            raise AssertionError(f"{label} is {size[1]}px tall, below {minimum}px (48dp)")
+
     def wait(self, text=None, desc=None, prefix=False, timeout=25):
         deadline = time.time() + timeout
         while time.time() < deadline:
@@ -119,12 +150,21 @@ class Smoke:
         # pack metadata, not from the pack id.
         self.tap(text="Bayan at Kultura")
         self.wait(text="Take quiz")
+        self.assert_touch_target("Take quiz", text="Take quiz")
         self.tap(text="Take quiz")
         self.wait(text="Q1 of 10")
         if not self.find(text="Tingnan ang Sagot"):
             raise AssertionError("Filipino pack did not render Filipino arena copy")
         if self.find(text="Check Answer"):
             raise AssertionError("Filipino pack fell back to English arena copy")
+        self.assert_touch_target("Listen chip", desc="Pakinggan")
+        self.assert_touch_target("Hint chip", desc="Pahiwatig")
+        # Submit an answer and require a non-colour correctness cue.
+        self.tap(text="A")
+        self.tap(text="Tingnan ang Sagot")
+        self.wait(text="Susunod na tanong")
+        if not (self.find(desc="Tama! Napakagaling!") or self.find(desc="Muling subukan")):
+            raise AssertionError("answer feedback had no icon description, only colour")
         print("stage: arena q1")
 
         print("stage: relaunch home")

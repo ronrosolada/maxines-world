@@ -198,7 +198,7 @@ fun LivingSanctuaryScreen(
             val locale = if (filipino) Locale.Builder().setLanguage("fil").setRegion("PH").build() else Locale.US
             val voice = tts
             val unavailable = if (filipino) {
-                "Walang boses na naka-install para sa wikang ito. Sabay tayong magbasa!"
+                "Walang boses na naka-install para sa Filipino. Basahin natin nang sabay!"
             } else {
                 "No voice is installed for this language. Let's read it together!"
             }

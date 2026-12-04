@@ -21,6 +21,9 @@ class ArenaExperiencePolicyTest {
             assertEquals("fil-PH", copy.ttsLanguage)
             assertEquals("Sagot", copy.optionSpeechPrefix)
             assertEquals("Pakinggan", copy.listen)
+            assertEquals("Basahin ang Paliwanag", copy.readExplanation)
+            assertEquals("Pahiwatig", copy.hint)
+            assertEquals("Itago ang Pahiwatig", copy.hideHint)
         }
     }
 
@@ -32,6 +35,10 @@ class ArenaExperiencePolicyTest {
             assertEquals("Milo's learning clue:", copy.clueHeader)
             assertEquals("Check Answer", copy.checkAnswer)
             assertEquals("en-US", copy.ttsLanguage)
+            assertEquals("Listen", copy.listen)
+            assertEquals("Read Explanation", copy.readExplanation)
+            assertEquals("Hint", copy.hint)
+            assertEquals("Hide Hint", copy.hideHint)
         }
     }
 

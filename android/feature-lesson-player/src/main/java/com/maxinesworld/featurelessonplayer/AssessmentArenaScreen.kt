@@ -214,7 +214,7 @@ private fun ArenaHubView(
                                 Text(
                                     "+10 (≥80%)",
                                     fontWeight = FontWeight.Bold,
-                                    fontSize = 11.sp,
+                                    fontSize = 12.sp,
                                     color = DeepNight,
                                 )
                             }
@@ -418,9 +418,9 @@ private fun CurriculumPackCard(
                                         Text(
                                             "✓ PASSED",
                                             fontWeight = FontWeight.Black,
-                                            fontSize = 9.sp,
+                                            fontSize = 11.sp,
                                             color = SuccessGreen,
-                                            modifier = Modifier.padding(horizontal = 4.dp, vertical = 2.dp),
+                                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
                                         )
                                     }
                                 }
@@ -428,9 +428,9 @@ private fun CurriculumPackCard(
                             Spacer(Modifier.height(2.dp))
                             Text(
                                 pack.description,
-                                fontSize = 12.sp,
+                                fontSize = 13.sp,
                                 color = DeepNight.copy(alpha = 0.6f),
-                                lineHeight = 15.sp,
+                                lineHeight = 17.sp,
                                 maxLines = 2,
                             )
                         }
@@ -444,7 +444,7 @@ private fun CurriculumPackCard(
                         Text(
                             "${pack.questionCount} questions • Passing ${pack.passingCount}/${pack.questionCount}",
                             fontWeight = FontWeight.Bold,
-                            fontSize = 11.sp,
+                            fontSize = 12.sp,
                             color = VillageTeal,
                         )
 
@@ -455,13 +455,13 @@ private fun CurriculumPackCard(
                                 contentColor = if (isPassed) VillageTeal else White,
                             ),
                             shape = RoundedCornerShape(12.dp),
-                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
-                            modifier = Modifier.height(36.dp),
+                            contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
+                            modifier = Modifier.heightIn(min = 48.dp),
                         ) {
                             Text(
                                 if (isPassed) "Retake quiz" else "Take quiz",
                                 fontWeight = FontWeight.Bold,
-                                fontSize = 12.sp,
+                                fontSize = 14.sp,
                             )
                         }
                     }
@@ -526,7 +526,7 @@ private fun CurriculumPackCard(
                             Text(
                                 "${pack.questionCount} questions • Passing score ${pack.passingCount}/${pack.questionCount}",
                                 fontWeight = FontWeight.Bold,
-                                fontSize = 11.sp,
+                                fontSize = 12.sp,
                                 color = VillageTeal,
                             )
                         }
@@ -680,26 +680,28 @@ private fun ActiveQuizView(
                 Surface(
                     shape = RoundedCornerShape(12.dp),
                     color = VillageTeal.copy(alpha = 0.12f),
-                    modifier = Modifier.clickable {
-                        if (currentItem != null) {
-                            val fullSpeechText = "${currentItem.prompt}. " + attemptOptions.mapIndexed { index, option ->
-                                "${copy.optionSpeechPrefix} ${optionLabel(index)}: ${option.text}"
-                            }.joinToString(". ") + "."
-                            ttsPlayer.speak(
-                                fullSpeechText,
-                                copy.ttsLanguage,
-                                onUnavailable = showVoiceUnavailable,
-                            )
+                    modifier = Modifier
+                        .heightIn(min = 48.dp)
+                        .clickable {
+                            if (currentItem != null) {
+                                val fullSpeechText = "${currentItem.prompt}. " + attemptOptions.mapIndexed { index, option ->
+                                    "${copy.optionSpeechPrefix} ${optionLabel(index)}: ${option.text}"
+                                }.joinToString(". ") + "."
+                                ttsPlayer.speak(
+                                    fullSpeechText,
+                                    copy.ttsLanguage,
+                                    onUnavailable = showVoiceUnavailable,
+                                )
+                            }
                         }
-                    }
                 ) {
                     Row(
-                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Icon(Icons.Default.VolumeUp, contentDescription = copy.listen, tint = VillageTeal, modifier = Modifier.size(18.dp))
-                        Spacer(Modifier.width(4.dp))
-                        Text(copy.listen, fontWeight = FontWeight.Bold, fontSize = 13.sp, color = VillageTeal)
+                        Icon(Icons.Default.VolumeUp, contentDescription = copy.listen, tint = VillageTeal, modifier = Modifier.size(20.dp))
+                        Spacer(Modifier.width(6.dp))
+                        Text(copy.listen, fontWeight = FontWeight.Bold, fontSize = 14.sp, color = VillageTeal)
                     }
                 }
 
@@ -708,15 +710,17 @@ private fun ActiveQuizView(
                         shape = RoundedCornerShape(12.dp),
                         color = if (quiz.isHintVisible) SunshineGold.copy(alpha = 0.35f) else SunshineGold.copy(alpha = 0.15f),
                         border = if (quiz.isHintVisible) BorderStroke(1.dp, SunshineGold) else null,
-                        modifier = Modifier.clickable { onToggleHint() }
+                        modifier = Modifier
+                            .heightIn(min = 48.dp)
+                            .clickable { onToggleHint() }
                     ) {
                         Row(
-                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
-                            Icon(Icons.Default.Lightbulb, contentDescription = "Hint", tint = OnGold, modifier = Modifier.size(18.dp))
-                            Spacer(Modifier.width(4.dp))
-                            Text(if (quiz.isHintVisible) "Hide Hint" else "Hint", fontWeight = FontWeight.Bold, fontSize = 13.sp, color = DeepNight)
+                            Icon(Icons.Default.Lightbulb, contentDescription = if (quiz.isHintVisible) copy.hideHint else copy.hint, tint = OnGold, modifier = Modifier.size(20.dp))
+                            Spacer(Modifier.width(6.dp))
+                            Text(if (quiz.isHintVisible) copy.hideHint else copy.hint, fontWeight = FontWeight.Bold, fontSize = 14.sp, color = DeepNight)
                         }
                     }
                 }
@@ -932,6 +936,15 @@ private fun ActiveQuizView(
                                         color = DeepNight,
                                         modifier = Modifier.weight(1f),
                                     )
+                                    if (isSubmitted && (isCorrectOption || isSelected)) {
+                                        Spacer(Modifier.width(8.dp))
+                                        Icon(
+                                            imageVector = if (isCorrectOption) Icons.Default.CheckCircle else Icons.Default.Close,
+                                            contentDescription = if (isCorrectOption) copy.correctHeader else copy.retry,
+                                            tint = if (isCorrectOption) SuccessGreen else OnError,
+                                            modifier = Modifier.size(22.dp),
+                                        )
+                                    }
                                 }
                             }
                         }
@@ -956,7 +969,7 @@ private fun ActiveQuizView(
                         modifier = Modifier.padding(16.dp),
                         verticalAlignment = Alignment.Top,
                     ) {
-                        Icon(Icons.Default.Lightbulb, contentDescription = "Hint", tint = OnGold, modifier = Modifier.size(22.dp))
+                        Icon(Icons.Default.Lightbulb, contentDescription = copy.hint, tint = OnGold, modifier = Modifier.size(22.dp))
                         Spacer(Modifier.width(10.dp))
                         Column(modifier = Modifier.weight(1f)) {
                             Text(
@@ -995,6 +1008,7 @@ private fun ActiveQuizView(
                         ) {
                             Text(
                                 if (quiz.isCorrect) copy.correctHeader else copy.clueHeader,
+                                modifier = Modifier.weight(1f).padding(end = 8.dp),
                                 fontWeight = FontWeight.ExtraBold,
                                 fontSize = 15.sp,
                                 color = DeepNight,
@@ -1003,22 +1017,24 @@ private fun ActiveQuizView(
                             Surface(
                                 shape = RoundedCornerShape(10.dp),
                                 color = if (quiz.isCorrect) SuccessGreen.copy(alpha = 0.25f) else SunshineGold.copy(alpha = 0.35f),
-                                modifier = Modifier.clickable {
-                                    val prefix = if (quiz.isCorrect) copy.correctTtsPrefix else copy.clueTtsPrefix
-                                    ttsPlayer.speak(
-                                        prefix + currentItem.explanation,
-                                        copy.ttsLanguage,
-                                        onUnavailable = showVoiceUnavailable,
-                                    )
-                                }
+                                modifier = Modifier
+                                    .heightIn(min = 48.dp)
+                                    .clickable {
+                                        val prefix = if (quiz.isCorrect) copy.correctTtsPrefix else copy.clueTtsPrefix
+                                        ttsPlayer.speak(
+                                            prefix + currentItem.explanation,
+                                            copy.ttsLanguage,
+                                            onUnavailable = showVoiceUnavailable,
+                                        )
+                                    }
                             ) {
                                 Row(
-                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
                                     verticalAlignment = Alignment.CenterVertically,
                                 ) {
-                                    Icon(Icons.Default.VolumeUp, contentDescription = "Read explanation", tint = DeepNight, modifier = Modifier.size(16.dp))
-                                    Spacer(Modifier.width(4.dp))
-                                    Text("Read Explanation", fontWeight = FontWeight.Bold, fontSize = 12.sp, color = DeepNight)
+                                    Icon(Icons.Default.VolumeUp, contentDescription = copy.readExplanation, tint = DeepNight, modifier = Modifier.size(20.dp))
+                                    Spacer(Modifier.width(6.dp))
+                                    Text(copy.readExplanation, fontWeight = FontWeight.Bold, fontSize = 14.sp, color = DeepNight)
                                 }
                             }
                         }
