@@ -18,6 +18,7 @@ import com.maxinesworld.coredatabase.VideoWatchLedgerDao
 import com.maxinesworld.corenetwork.MediaLibrary
 import com.maxinesworld.featurerewards.BadgeAwarder
 import com.maxinesworld.featurerewards.DailyQuestRewardWriter
+import com.maxinesworld.featurerewards.MiniGameCollectibles
 import com.maxinesworld.featurerewards.SanctuaryCatalog
 import com.maxinesworld.featurerewards.TreatShopCatalog
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -311,8 +312,16 @@ class PlayroomHomeViewModel @Inject constructor(
                         totalPieces = SanctuaryCatalog.pieces.size,
                     )
                     val keepsakes = inventoryDao.getOwnedItemIds(childId)
-                        .mapNotNull { id -> TreatShopCatalog.byId(id) }
-                        .map { item -> KeepsakeUi(item.id, item.name, item.iconKey) }
+                        .filter { it.isNotBlank() }
+                        .map { id ->
+                            val shopItem = TreatShopCatalog.byId(id)
+                            val gameItem = MiniGameCollectibles.byId(id)
+                            when {
+                                shopItem != null -> KeepsakeUi(shopItem.id, shopItem.name, shopItem.iconKey)
+                                gameItem != null -> KeepsakeUi(gameItem.id, gameItem.name, gameItem.iconKey)
+                                else -> KeepsakeUi(id, MiniGameCollectibles.displayName(id), "keepsake")
+                            }
+                        }
                     val visibleKeepsakes = if (data.godModeEnabled) {
                         TreatShopCatalog.items.map { item -> KeepsakeUi(item.id, item.name, item.iconKey) }
                     } else {

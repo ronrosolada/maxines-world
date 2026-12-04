@@ -347,6 +347,20 @@ class PlayroomHomeViewModelTest {
     }
 
     @Test
+    fun `mini-game keepsakes and treat shop items share Milo's shelf`() = runTest(dispatcher) {
+        val vm = buildViewModel(
+            ownedItemIds = listOf("tarsier-canopy-badge", "fish-treat-basket", "mystery-prize"),
+        )
+        advanceUntilIdle()
+
+        val names = content(vm).ownedKeepsakes.map { it.name }
+        assertEquals(
+            listOf("Canopy Explorer Badge", "Fish Treat Basket", "Mystery Prize"),
+            names,
+        )
+    }
+
+    @Test
     fun `god mode exposes all reward components and the playground without changing lesson progress`() = runTest(dispatcher) {
         val vm = buildViewModel(
             completedLessons = listOf("english-g3-m01-d01"),
@@ -516,6 +530,7 @@ class PlayroomHomeViewModelTest {
         streakTimestampLoadFails: Boolean = false,
         completedQuestDayKeys: List<String> = emptyList(),
         questDayKeyLoadFails: Boolean = false,
+        ownedItemIds: List<String> = emptyList(),
         godModeEnabled: Boolean = false,
         shouldFailExpedition: () -> Boolean = { false },
         persistedQuestIds: List<String>? = null,
@@ -565,7 +580,7 @@ class PlayroomHomeViewModelTest {
         coEvery { rewardDao.getByChildAndType("child_1", DailyQuestRewardWriter.SANCTUARY_PIECE_TYPE) } returns emptyList()
         val dailyQuestManager = mockk<DailyQuestManager>()
         val inventoryDao = mockk<InventoryDao>()
-        coEvery { inventoryDao.getOwnedItemIds("child_1") } returns emptyList()
+        coEvery { inventoryDao.getOwnedItemIds("child_1") } returns ownedItemIds
         val assignedQuestIds = persistedQuestIds ?: if (videoCatalogLoadFails) {
             emptyList()
         } else {
