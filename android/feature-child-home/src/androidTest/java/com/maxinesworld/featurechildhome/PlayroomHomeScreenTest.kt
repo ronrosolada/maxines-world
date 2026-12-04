@@ -545,4 +545,44 @@ class PlayroomHomeScreenTest {
         composeRule.onNodeWithText("7 days learning").assertIsDisplayed()
         composeRule.onNodeWithTag(PlayroomHomeTestTags.Streak).assertHasClickAction()
     }
+
+    @Test
+    fun sanctuaryActionsRemainReachableAt360x480WithLargeFont() {
+        val state = stateFor()
+        var visitedSanctuary = false
+        var openedJournal = false
+
+        composeRule.setContent {
+            val density = LocalDensity.current
+            CompositionLocalProvider(LocalDensity provides Density(density.density, fontScale = 2f)) {
+                Box(Modifier.requiredSize(360.dp, 480.dp)) {
+                    PlayroomHomeScreen(
+                        state = state,
+                        onSubjectClick = {},
+                        onQuestAction = {},
+                        onQuestTargetClick = {},
+                        onHomeClick = {},
+                        onCollectionClick = {},
+                        onParentsClick = {},
+                        onVisitSanctuary = { visitedSanctuary = true },
+                        onOpenJournal = { openedJournal = true },
+                    )
+                }
+            }
+        }
+
+        composeRule
+            .onNodeWithText("Visit Sanctuary / Bisitahin ang Santuwaryo")
+            .performScrollTo()
+            .assertIsDisplayed()
+            .performClick()
+        composeRule
+            .onNodeWithText("Ranger Journal / Talaan ng Ranger")
+            .performScrollTo()
+            .assertIsDisplayed()
+            .performClick()
+
+        assertTrue(visitedSanctuary)
+        assertTrue(openedJournal)
+    }
 }

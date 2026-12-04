@@ -25,6 +25,7 @@ class TarsierCanopyViewModelTest {
             childId = childId,
             rewardBreakId = breakId,
             durationMillis = durationMillis,
+            sessionId = "session-1",
             wallTime = { virtualMillis },
             monotonic = { virtualMillis },
             runLoop = false,
@@ -51,7 +52,7 @@ class TarsierCanopyViewModelTest {
         assertFalse(s.paused)
         assertTrue(s.soundEnabled)
 
-        // Same rewardBreakId → same seeded course.
+        // Same session seed → same course.
         val vm2 = newViewModel(300_000L, breakId = "reward-break-1")
         assertEquals(s.game.course.id, vm2.state.value.game.course.id)
     }

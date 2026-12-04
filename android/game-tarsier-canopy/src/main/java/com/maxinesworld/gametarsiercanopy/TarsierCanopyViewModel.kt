@@ -25,6 +25,7 @@ class TarsierCanopyViewModel(
     private val childId: String,
     private val rewardBreakId: String,
     private val durationMillis: Long,
+    private val sessionId: String = java.util.UUID.randomUUID().toString(),
     private val wallTime: () -> Long = System::currentTimeMillis,
     monotonic: () -> Long = SystemClock::elapsedRealtime,
     private val runLoop: Boolean = true,
@@ -35,7 +36,7 @@ class TarsierCanopyViewModel(
     private val clock = RewardBreakClock(durationMillis, monotonic)
 
     private val _state = MutableStateFlow(
-        TarsierUiState(engine.initial(rewardBreakId.hashCode()), durationMillis, durationMillis)
+        TarsierUiState(engine.initial(sessionId.hashCode()), durationMillis, durationMillis)
     )
     val state = _state.asStateFlow()
 
@@ -122,6 +123,7 @@ class TarsierCanopyViewModelFactory(
     private val childId: String,
     private val rewardBreakId: String,
     private val durationMillis: Long,
+    private val sessionId: String = java.util.UUID.randomUUID().toString(),
 ) : ViewModelProvider.Factory {
     @Suppress("UNCHECKED_CAST")
     override fun <T : ViewModel> create(modelClass: Class<T>): T =
