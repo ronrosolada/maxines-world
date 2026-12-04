@@ -44,7 +44,7 @@ class QuickBitsDownloadIntegrityTest {
         server!!.enqueue(MockResponse().setResponseCode(200).setBody(body))
         val item = item(id = "qb_integrity_ok", sizeBytes = body.length.toLong())
 
-        val file = repository.downloadItem(item)
+        val file = repository.downloadItem(item, trustedBaseUrls = listOf(serverUrl()))
 
         assertTrue(file.isFile)
         assertTrue(file.readText() == body)
@@ -58,7 +58,7 @@ class QuickBitsDownloadIntegrityTest {
         val item = item(id = "qb_integrity_truncated", sizeBytes = 100)
 
         try {
-            repository.downloadItem(item)
+            repository.downloadItem(item, trustedBaseUrls = listOf(serverUrl()))
             fail("a short body must not be installed")
         } catch (_: IOException) {
             // Expected.
@@ -77,6 +77,8 @@ class QuickBitsDownloadIntegrityTest {
         sizeBytes = sizeBytes,
         videoUrl = requireNotNull(server).url("/quickbits/integrity.mp4").toString(),
     )
+
+    private fun serverUrl(): String = requireNotNull(server).url("/").toString()
 
     private fun partialFile(item: QuickBitItem) =
         QuickBitsStoragePolicy.partialFile(storageDir, item.id)

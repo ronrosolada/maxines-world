@@ -154,12 +154,16 @@ class QuickBitsRepository @Inject constructor(
         return file.exists() && file.length() > 0L
     }
 
-    suspend fun downloadItem(item: QuickBitItem, onProgress: ((bytesDownloaded: Long, totalBytes: Long) -> Unit)? = null): File =
+    suspend fun downloadItem(
+        item: QuickBitItem,
+        trustedBaseUrls: List<String> = listOfNotNull(ContentEndpoints.baseUrl, ContentEndpoints.fallbackBaseUrl),
+        onProgress: ((bytesDownloaded: Long, totalBytes: Long) -> Unit)? = null,
+    ): File =
         withContext(Dispatchers.IO) {
             if (!QuickBitsStoragePolicy.isValidId(item.id)) {
                 throw IOException("Invalid Quick Bits id for ${item.title}")
             }
-            if (!ContentEndpoints.isTrustedUrl(item.videoUrl)) {
+            if (!ContentEndpoints.isTrustedUrl(item.videoUrl, trustedBaseUrls)) {
                 throw IOException("Refusing to download ${item.title} from an untrusted host")
             }
             val targetFile = QuickBitsStoragePolicy.videoFile(storageDir, item.id)
