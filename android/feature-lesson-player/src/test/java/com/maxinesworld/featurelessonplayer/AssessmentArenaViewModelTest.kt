@@ -121,6 +121,7 @@ class AssessmentArenaViewModelTest {
             assessmentRepository = assessmentRepository,
             rewardDao = rewardDao,
             transactionRunner = transactionRunner,
+            masteryRecorder = mockk(relaxed = true),
             quizRandom = SeededQuizRandomSource(),
         )
     }

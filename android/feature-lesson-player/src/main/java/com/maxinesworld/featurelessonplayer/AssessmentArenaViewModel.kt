@@ -12,6 +12,7 @@ import com.maxinesworld.coremodel.AssessmentPack
 import com.maxinesworld.coremodel.AssessmentPackMetadata
 import com.maxinesworld.coremodel.AssessmentQuestionItem
 import com.maxinesworld.engineassessment.QuizPassRule
+import com.maxinesworld.enginemastery.MasteryRecorder
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -68,6 +69,7 @@ class AssessmentArenaViewModel @Inject constructor(
     private val assessmentRepository: AssessmentRepository,
     private val rewardDao: RewardDao,
     private val transactionRunner: RoomTransactionRunner,
+    private val masteryRecorder: MasteryRecorder,
     private val quizRandom: QuizRandomSource,
 ) : ViewModel() {
 
@@ -342,7 +344,31 @@ class AssessmentArenaViewModel @Inject constructor(
             val tokensAwarded = if (passed && !isPractice) 2 else 0
 
             if (passed && !isPractice) {
-                awardRewards(quiz.packId, starsAwarded, tokensAwarded)
+                awardRewards(
+                    quiz.packId,
+                    starsAwarded,
+                    tokensAwarded,
+                    quiz.correctCount.toDouble() / total.toDouble(),
+                )
+            } else if (!passed && !isPractice) {
+                // T7.3: a failed first attempt is evidence; it earns no reward,
+                // so it commits in its own transaction.
+                val subject = _state.value.selectedSubjectId
+                val skillId = if (subject.isBlank()) quiz.packId else "$subject:${quiz.packId}"
+                viewModelScope.launch {
+                    runCatching {
+                        transactionRunner.run {
+                            masteryRecorder.record(
+                                childId = childId.ifBlank { "default_child" },
+                                skillId = skillId,
+                                lessonId = quiz.packId,
+                                activityId = "assessment_arena",
+                                eventType = "ARENA_FAILED",
+                                accuracy = quiz.correctCount.toDouble() / total.toDouble(),
+                            )
+                        }
+                    }
+                }
             }
 
             val finishedQuiz = quiz.copy(
@@ -362,7 +388,7 @@ class AssessmentArenaViewModel @Inject constructor(
         }
     }
 
-    private fun awardRewards(packId: String, stars: Int, tokens: Int) {
+    private fun awardRewards(packId: String, stars: Int, tokens: Int, accuracy: Double) {
         val actualChildId = childId.ifBlank { "default_child" }
         val subject = _state.value.selectedSubjectId
         val now = System.currentTimeMillis()
@@ -373,8 +399,9 @@ class AssessmentArenaViewModel @Inject constructor(
             // G-A7: both rows commit or neither does. A crash between two bare
             // inserts used to leave a star with no token.
             transactionRunner.run {
+                var starRowId = -1L
                 if (stars > 0) {
-                    rewardDao.insertIgnoring(
+                    starRowId = rewardDao.insertIgnoring(
                         RewardEntity(
                             id = "assessment-arena:$actualChildId:$packId:STAR",
                             childId = actualChildId,
@@ -397,6 +424,19 @@ class AssessmentArenaViewModel @Inject constructor(
                             earnedAt = now,
                             metadata = "assessment_arena_passed:$packId",
                         )
+                    )
+                }
+                // T7.3: only the attempt that actually claimed the one-time reward
+                // becomes mastery evidence; a retake after a pass is practice.
+                if (stars > 0 && starRowId != -1L) {
+                    masteryRecorder.record(
+                        childId = actualChildId,
+                        skillId = if (subject.isBlank()) packId else "$subject:$packId",
+                        lessonId = packId,
+                        activityId = "assessment_arena",
+                        eventType = "ARENA_PASSED",
+                        accuracy = accuracy,
+                        timestamp = now,
                     )
                 }
             }

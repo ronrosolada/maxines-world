@@ -2,7 +2,8 @@ package com.maxinesworld.enginemastery
 
 import com.maxinesworld.coremodel.MasteryState
 import com.maxinesworld.coremodel.ProgressEvent
-import java.util.concurrent.TimeUnit
+import java.time.Instant
+import java.time.ZoneId
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -17,7 +18,7 @@ class MasteryEngine @Inject constructor() {
      * - At least one delayed-review event (different calendar day)
      * - Minimum attempt count before mastery
      */
-    fun computeMastery(events: List<ProgressEvent>): MasteryState {
+    fun computeMastery(events: List<ProgressEvent>, zone: ZoneId = ZoneId.systemDefault()): MasteryState {
         if (events.isEmpty()) return MasteryState.NOT_STARTED
 
         val total = events.size
@@ -30,12 +31,14 @@ class MasteryEngine @Inject constructor() {
             recent.count { it.accuracy >= 0.8 }.toDouble() / recent.size
         } else 0.0
 
-        // Activity variation: count distinct activity types
-        val distinctTypes = events.map { it.activityId.substringAfterLast("_") }.distinct().size
+        // Activity variation: writers set activityId explicitly; a lesson/media
+        // id must never be parsed to guess the activity type.
+        val distinctTypes = events.map { it.activityId }.distinct().size
 
-        // Delayed review: check for events on different calendar days
+        // Delayed review: calendar days in the learner's own timezone, not UTC
+        // 24-hour buckets (Manila 07:30 and 08:30 are the same day).
         val distinctDays = events.map {
-            TimeUnit.MILLISECONDS.toDays(it.timestamp)
+            Instant.ofEpochMilli(it.timestamp).atZone(zone).toLocalDate()
         }.distinct().size
 
         // Hint dependence: average hints per event
@@ -56,7 +59,9 @@ class MasteryEngine @Inject constructor() {
             total < 5 -> MasteryState.PRACTICING
             canMaster -> MasteryState.MASTERED
             canBeProficient -> MasteryState.PROFICIENT
-            accuracy < 0.6 && total >= 5 -> MasteryState.NEEDS_REVIEW
+            // NEEDS_REVIEW is about the last N=5 attempts: a learner who has
+            // recovered should not stay flagged by ancient wrong answers.
+            recentAccuracy < 0.6 && total >= 5 -> MasteryState.NEEDS_REVIEW
             else -> MasteryState.PRACTICING
         }
     }
