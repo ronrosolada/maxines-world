@@ -59,7 +59,7 @@ class MediaAssessmentQuizTest {
             assessment,
         )
 
-        val restarted = restartQuiz(finished)
+        val restarted = restartQuiz(finished, assessment, kotlin.random.Random(7))
 
         assertEquals(0, restarted.questionIndex)
         assertEquals(0, restarted.correctCount)

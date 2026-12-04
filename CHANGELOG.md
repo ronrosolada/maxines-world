@@ -13,6 +13,7 @@ Android `versionName`.
 - **T3.3:** A stale home-phrase card no longer crashes the app (`require` replaced by a false return with no writes).
 - **T1.5:** Added arithmetic answer-key verification and a length-bias gate (35% default) to the content tooling, plus a Kotlin mirror; the uniqueness audit now compares prompts after stripping their `[Subject Qn Epn]` prefix and rejects Filipino tautologies.
 - **T7.4:** CI now runs the Arena validator, the arithmetic checker, `dedupe_lesson_titles --check` and `content_quality_audit --check`; the gate tests moved back from `archive/` and run in the tooling job. Length-bias, duplicate-group and weak-explanation allowances are ratcheted to today's measured values with `TODO(T1.6)`.
+- **T2.1:** Every quiz attempt shuffles its items and each item’s options; the A/B/C/D labels come from the position while scoring still uses stable option ids, so answers cannot be memorised by letter.
 - **T2.2:** One `QuizPassRule` in `engine-assessment` decides every pass (80%, or a stricter authored count). The Arena and the video quiz both use it, packs of any size work, and the hardcoded “8/10” labels are gone.
 - **T2.3:** Replaying a pack that is already passed is labelled a practice round and grants no stars, tokens or badges the second time.
 - **T2.4:** The video quiz decides once. A claim that fails rolls back, leaves the video locked, shows a retryable message and no longer crashes; the UI never unlocks ahead of the database.

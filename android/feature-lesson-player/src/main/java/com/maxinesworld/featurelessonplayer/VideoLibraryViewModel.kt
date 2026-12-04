@@ -65,6 +65,7 @@ class VideoLibraryViewModel @Inject constructor(
     private val collectedBadgeDao: CollectedBadgeDao,
     private val badgeLoader: BadgeLoader,
     private val transactionRunner: RoomTransactionRunner,
+    private val quizRandom: QuizRandomSource,
 ) : ViewModel() {
 
     val childId: String = savedStateHandle["childId"] ?: "default_child"
@@ -330,8 +331,20 @@ class VideoLibraryViewModel @Inject constructor(
         // Sequence guard rail: a locked lesson cannot jump ahead to its quiz.
         if (_state.value.allItems.firstOrNull { it.asset.mediaId == mediaId }?.isLocked == true) return
         val isAlreadyPassed = mediaId in _state.value.passedMediaIds
+        val order = buildQuizOrder(
+            items = assessment.items.map { item -> item.itemId to item.options.map { it.id } },
+            random = quizRandom.randomFor(1),
+        )
         _state.update {
-            it.copy(assessmentQuiz = MediaAssessmentQuizState(mediaId = mediaId, isReplay = isAlreadyPassed))
+            it.copy(
+                assessmentQuiz = MediaAssessmentQuizState(
+                    mediaId = mediaId,
+                    isReplay = isAlreadyPassed,
+                    attemptNumber = 1,
+                    itemOrder = order.itemOrder,
+                    optionOrder = order.optionOrder,
+                )
+            )
         }
     }
 
@@ -562,7 +575,17 @@ class VideoLibraryViewModel @Inject constructor(
 
     fun restartAssessment() {
         val quiz = _state.value.assessmentQuiz ?: return
-        _state.update { it.copy(assessmentQuiz = restartQuiz(quiz)) }
+        val asset = _state.value.allItems.firstOrNull { it.asset.mediaId == quiz.mediaId }?.asset ?: return
+        val assessment = asset.assessment ?: return
+        _state.update {
+            it.copy(
+                assessmentQuiz = restartQuiz(
+                    state = quiz,
+                    assessment = assessment,
+                    random = quizRandom.randomFor(quiz.attemptNumber + 1),
+                )
+            )
+        }
     }
 
     fun closeAssessment() {

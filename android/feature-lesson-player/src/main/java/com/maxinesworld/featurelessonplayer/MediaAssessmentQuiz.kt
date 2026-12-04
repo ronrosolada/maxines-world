@@ -1,6 +1,7 @@
 package com.maxinesworld.featurelessonplayer
 
 import com.maxinesworld.coremodel.MediaAssessment
+import kotlin.random.Random
 
 /** Stable quiz state kept independent from the quieter assessment presentation layer. */
 data class MediaAssessmentQuizState(
@@ -14,7 +15,19 @@ data class MediaAssessmentQuizState(
     val isPassed: Boolean = false,
     val rewardGranted: Boolean = false,
     val error: String? = null,
+    val attemptNumber: Int = 1,
+    val itemOrder: List<String> = emptyList(),
+    val optionOrder: Map<String, List<String>> = emptyMap(),
 )
+
+internal fun currentQuizItem(
+    state: MediaAssessmentQuizState,
+    assessment: MediaAssessment,
+): com.maxinesworld.coremodel.MediaAssessmentItem? {
+    val id = state.itemOrder.getOrNull(state.questionIndex)
+    return if (id != null) assessment.items.firstOrNull { it.itemId == id }
+    else assessment.items.getOrNull(state.questionIndex)
+}
 
 internal fun selectQuizOption(
     state: MediaAssessmentQuizState,
@@ -29,7 +42,7 @@ internal fun submitQuizAnswer(
     assessment: MediaAssessment,
 ): MediaAssessmentQuizState {
     if (state.submitted || state.finished || state.selectedOptionId == null) return state
-    val item = assessment.items.getOrNull(state.questionIndex) ?: return state
+    val item = currentQuizItem(state, assessment) ?: return state
     val correct = state.selectedOptionId in item.correctOptionIds
     return state.copy(
         submitted = true,
@@ -42,7 +55,8 @@ internal fun advanceQuiz(
     assessment: MediaAssessment,
 ): MediaAssessmentQuizState {
     if (!state.submitted || state.finished) return state
-    if (state.questionIndex >= assessment.items.lastIndex) {
+    val count = state.itemOrder.size.takeIf { it > 0 } ?: assessment.items.size
+    if (state.questionIndex >= count - 1) {
         return state.copy(finished = true)
     }
     return state.copy(
@@ -52,12 +66,24 @@ internal fun advanceQuiz(
     )
 }
 
-internal fun restartQuiz(state: MediaAssessmentQuizState): MediaAssessmentQuizState =
-    state.copy(
+internal fun restartQuiz(
+    state: MediaAssessmentQuizState,
+    assessment: MediaAssessment,
+    random: Random,
+): MediaAssessmentQuizState {
+    val order = buildQuizOrder(
+        items = assessment.items.map { item -> item.itemId to item.options.map { it.id } },
+        random = random,
+    )
+    return state.copy(
         questionIndex = 0,
         selectedOptionId = null,
         submitted = false,
         correctCount = 0,
         finished = false,
         isReplay = true,
+        attemptNumber = state.attemptNumber + 1,
+        itemOrder = order.itemOrder,
+        optionOrder = order.optionOrder,
     )
+}

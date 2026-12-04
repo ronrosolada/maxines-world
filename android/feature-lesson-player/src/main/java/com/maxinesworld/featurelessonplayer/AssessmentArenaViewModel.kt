@@ -48,13 +48,22 @@ data class ActiveAssessmentQuizState(
     val passingCorrect: Int = 0,
     val earnedStars: Int = 0,
     val earnedTokens: Int = 0,
+    val attemptNumber: Int = 1,
+    val itemOrder: List<String> = emptyList(),
+    val optionOrder: Map<String, List<String>> = emptyMap(),
 )
+
+internal fun ActiveAssessmentQuizState.currentItem(): AssessmentQuestionItem? {
+    val key = itemOrder.getOrNull(currentIndex)
+    return if (key != null) items.firstOrNull { it.sequence.toString() == key } else items.getOrNull(currentIndex)
+}
 
 @HiltViewModel
 class AssessmentArenaViewModel @Inject constructor(
     savedStateHandle: SavedStateHandle,
     private val assessmentRepository: AssessmentRepository,
     private val rewardDao: RewardDao,
+    private val quizRandom: QuizRandomSource,
 ) : ViewModel() {
 
     val childId: String = savedStateHandle["childId"] ?: "default_child"
@@ -111,6 +120,10 @@ class AssessmentArenaViewModel @Inject constructor(
             val pack = assessmentRepository.getPack(packId)
             if (pack != null && pack.items.isNotEmpty()) {
                 val meta = _state.value.packs.firstOrNull { it.id == pack.id }
+                val order = buildQuizOrder(
+                    items = pack.items.map { item -> item.sequence.toString() to item.options.map { it.id } },
+                    random = quizRandom.randomFor(1),
+                )
                 val quiz = ActiveAssessmentQuizState(
                     packId = pack.id,
                     items = pack.items,
@@ -123,6 +136,9 @@ class AssessmentArenaViewModel @Inject constructor(
                     isPassed = false,
                     total = pack.items.size,
                     passingCorrect = QuizPassRule.requiredCorrect(pack.items.size, meta?.passingCount),
+                    attemptNumber = 1,
+                    itemOrder = order.itemOrder,
+                    optionOrder = order.optionOrder,
                 )
                 _state.update {
                     it.copy(
@@ -156,7 +172,7 @@ class AssessmentArenaViewModel @Inject constructor(
     fun submitAnswer() {
         val quiz = _state.value.activeQuiz ?: return
         if (quiz.selectedOptionId == null || quiz.isAnswerSubmitted) return
-        val currentItem = quiz.items.getOrNull(quiz.currentIndex) ?: return
+        val currentItem = quiz.currentItem() ?: return
         val isCorrect = quiz.selectedOptionId in currentItem.correctOptionIds
         val newCorrectCount = if (isCorrect) quiz.correctCount + 1 else quiz.correctCount
 
@@ -176,7 +192,8 @@ class AssessmentArenaViewModel @Inject constructor(
         if (!quiz.isAnswerSubmitted) return
 
         val nextIndex = quiz.currentIndex + 1
-        if (nextIndex < quiz.items.size) {
+        val count = quiz.itemOrder.size.takeIf { it > 0 } ?: quiz.items.size
+        if (nextIndex < count) {
             _state.update {
                 it.copy(
                     activeQuiz = quiz.copy(
@@ -265,7 +282,33 @@ class AssessmentArenaViewModel @Inject constructor(
     }
 
     fun restartQuiz() {
-        val packId = _state.value.activeQuiz?.packId ?: return
-        startQuiz(packId)
+        val quiz = _state.value.activeQuiz ?: return
+        val pack = _state.value.currentPack ?: return
+        val nextAttempt = quiz.attemptNumber + 1
+        val order = buildQuizOrder(
+            items = pack.items.map { item -> item.sequence.toString() to item.options.map { it.id } },
+            random = quizRandom.randomFor(nextAttempt),
+        )
+        _state.update {
+            it.copy(
+                activeQuiz = quiz.copy(
+                    currentIndex = 0,
+                    selectedOptionId = null,
+                    isAnswerSubmitted = false,
+                    isCorrect = false,
+                    isHintVisible = false,
+                    correctCount = 0,
+                    isFinished = false,
+                    isPassed = false,
+                    isPractice = false,
+                    earnedStars = 0,
+                    earnedTokens = 0,
+                    attemptNumber = nextAttempt,
+                    itemOrder = order.itemOrder,
+                    optionOrder = order.optionOrder,
+                ),
+                showCelebrationDialog = false,
+            )
+        }
     }
 }
