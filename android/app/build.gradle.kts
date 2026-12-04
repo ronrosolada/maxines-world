@@ -19,15 +19,33 @@ fun runGit(vararg args: String): String? = try {
     if (process.waitFor() == 0) output else null
 } catch (_: Exception) { null }
 
+private val semanticTag = Regex("""^v(\d+)\.(\d+)\.(\d+)$""")
+
+/** Latest reachable `vX.Y.Z` tag, ignoring non-release tags. */
+fun getLatestVersionTag(): String? =
+    runGit("describe", "--tags", "--abbrev=0", "--match", "v[0-9]*.[0-9]*.[0-9]*")
+
+fun versionCodeFromTag(tag: String?): Int? {
+    val match = semanticTag.matchEntire(tag ?: return null) ?: return null
+    val (major, minor, patch) = match.destructured
+    return major.toInt() * 10_000 + minor.toInt() * 100 + patch.toInt()
+}
+
 fun getGitVersionCode(): Int {
-    val shallow = runGit("rev-parse", "--is-shallow-repository") == "true"
-    val count = runGit("rev-list", "--count", "HEAD")?.toIntOrNull()
-    if (isReleaseBuildRequested() && (shallow || count == null)) {
-        throw GradleException(
-            "Cannot derive versionCode (shallow=$shallow, count=$count). Use a full clone (fetch-depth: 0)."
-        )
+    val tag = getLatestVersionTag()
+    val code = versionCodeFromTag(tag)
+    if (isReleaseBuildRequested()) {
+        val exact = runGit("describe", "--tags", "--exact-match", "HEAD")
+        if (versionCodeFromTag(exact) == null) {
+            throw GradleException(
+                "Release builds must be made from a v<major>.<minor>.<patch> tag; HEAD is '${exact ?: "untagged"}'. " +
+                    "Fetch tags and tag the release commit."
+            )
+        }
+        return versionCodeFromTag(exact)!!
     }
-    return count ?: 1
+    // Debug builds may run between tags; use the latest tag's code, else 1.
+    return code ?: 1
 }
 
 fun getGitVersionName(): String {
@@ -331,4 +349,10 @@ tasks.named("check") {
 tasks.matching { it.name == "assembleRelease" }.configureEach {
     dependsOn(verifyPlayableContent)
     dependsOn(verifyOfflineMiniGames)
+}
+
+
+/** Used by release-gate.yml to prove the version code increased. */
+tasks.register("printVersionCode") {
+    doLast { println(getGitVersionCode()) }
 }

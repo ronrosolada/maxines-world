@@ -59,6 +59,28 @@ jobs:
         run: ./gradlew :app:assembleRelease --stacktrace
         working-directory: android
 
+      - name: Verify versionCode is greater than the previous tag
+        if: startsWith(github.ref, 'refs/tags/')
+        working-directory: android
+        run: |
+          current=$(./gradlew -q :app:printVersionCode | tail -1)
+          prev_tag=$(git describe --tags --abbrev=0             --match 'v[0-9]*.[0-9]*.[0-9]*' "${GITHUB_REF_NAME}^" 2>/dev/null || true)
+          if [ -z "$prev_tag" ]; then
+            echo "No previous semantic tag; current versionCode=$current"
+            exit 0
+          fi
+          prev_code=$(python3 - "$prev_tag" <<'PY'
+          import sys
+          major, minor, patch = sys.argv[1].lstrip("v").split(".")
+          print(int(major) * 10000 + int(minor) * 100 + int(patch))
+          PY
+          )
+          echo "current=$current previous=$prev_code ($prev_tag)"
+          if [ "$current" -le "$prev_code" ]; then
+            echo "::error::versionCode $current is not greater than $prev_code from $prev_tag"
+            exit 1
+          fi
+
       - name: Upload verified unsigned release candidate
         uses: actions/upload-artifact@v4
         with:
