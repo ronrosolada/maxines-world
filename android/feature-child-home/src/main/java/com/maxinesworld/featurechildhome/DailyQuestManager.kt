@@ -17,11 +17,14 @@ import com.maxinesworld.coredatabase.MasteryRecordDao
 import com.maxinesworld.coredatabase.MasteryRecordEntity
 import com.maxinesworld.coredatabase.RewardDao
 import com.maxinesworld.coredatabase.RewardEntity
+import com.maxinesworld.coredatabase.VideoWatchLedgerDao
 import com.maxinesworld.corenetwork.MediaLibrary
 import com.maxinesworld.featurerewards.DailyQuestRewardWriter
 import com.maxinesworld.featureparent.CaregiverPhraseRepository
 import dagger.hilt.android.scopes.ViewModelScoped
+import java.time.Instant
 import java.time.LocalDate
+import java.time.ZoneId
 import javax.inject.Inject
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
@@ -39,6 +42,18 @@ internal fun includeHomePracticeMission(
     val index = Math.floorMod(dayKey.hashCode(), phraseCardIds.size)
     return (listOf("$HOME_PHRASE_PREFIX${phraseCardIds[index]}") + regularQuestIds).distinct()
 }
+
+/**
+ * True when [passedAtEpochMillis] falls on [dayKey] in [zone]. A null
+ * timestamp means the caller supplied a pass without a ledger row; that is
+ * trusted for backwards compatibility with id-only callers (T3.10).
+ */
+internal fun wasPassedOnDay(
+    passedAtEpochMillis: Long?,
+    dayKey: String,
+    zone: ZoneId = ZoneId.systemDefault(),
+): Boolean = passedAtEpochMillis == null ||
+    Instant.ofEpochMilli(passedAtEpochMillis).atZone(zone).toLocalDate().toString() == dayKey
 
 internal fun homePhraseRewardId(childId: String, dayKey: String, questId: String): String =
     "home-phrase-star:$childId:$dayKey:${questId.removePrefix(HOME_PHRASE_PREFIX)}"
@@ -139,6 +154,7 @@ class DailyQuestManager @Inject constructor(
     private val dailyQuestRewardWriter: DailyQuestRewardWriter,
     private val caregiverPhraseRepository: CaregiverPhraseRepository,
     private val childProfileDao: ChildProfileDao,
+    private val videoWatchLedgerDao: VideoWatchLedgerDao,
 ) {
     private val json = Json { ignoreUnknownKeys = true }
 
@@ -335,6 +351,15 @@ class DailyQuestManager @Inject constructor(
         for (questId in assignedQuestIds.distinct()) {
             val passed = isPassedQuest(questId, passedMediaIds, passedArenaPackIds)
             if (!passed) continue
+            if (!questId.startsWith(ARENA_PREFIX)) {
+                // T3.10: a video passed yesterday must not complete today's
+                // identical assignment. Missing ledger rows (legacy callers
+                // that only supply ids) stay trusted.
+                val passedAt = runCatching {
+                    videoWatchLedgerDao.getEntry(childId, questId)?.firstPassedAtEpochMillis
+                }.getOrNull()
+                if (!wasPassedOnDay(passedAt, dayKey)) continue
+            }
             dailyQuestCompletionDao.insertIgnoring(
                 DailyQuestCompletionEntity(
                     id = "$childId:$dayKey:$questId",

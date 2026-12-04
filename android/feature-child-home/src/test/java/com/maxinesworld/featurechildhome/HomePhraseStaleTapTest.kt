@@ -40,6 +40,7 @@ class HomePhraseStaleTapTest {
             dailyQuestRewardWriter = mockk<DailyQuestRewardWriter>(relaxed = true),
             caregiverPhraseRepository = mockk<CaregiverPhraseRepository>(relaxed = true),
             childProfileDao = mockk<ChildProfileDao>(relaxed = true),
+            videoWatchLedgerDao = mockk(relaxed = true),
         )
         return manager to (completionDao to rewardDao)
     }
