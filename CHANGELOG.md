@@ -6,6 +6,7 @@ Android `versionName`.
 
 ## [Unreleased]
 
+- **WP3 (P0):** the Arena no longer celebrates before the save. Finishing a quiz sets a persisted `PENDING` claim, and stars/tokens/mastery evidence are written in one transaction; the celebration dialog, sounds and "stars earned" card appear only after it commits. A failed write leaves the score on screen with "Try saving again" and recomputes the same reward; a pending claim resumes after process death. Finishing twice is ignored, and the mastery/evidence ids are attempt-derived so a retry cannot double-record. A stored quiz now always beats the route's `packId` (a notification tap used to restart at question 1).
 - **T1.1:** Corrected the video-quiz math keys — `yt-inczdfejnyc` no longer teaches that 41 is even, and four place-value items now have exactly one correct option.
 - **T1.2:** Fixed the named item-level content errors (tadpole options, answer-in-prompt Filipino items, Grade 3 rounding wording, Banaue age, duplicated Agila, Kami/Tayo context, fraction-interval wording, Filipino rounding explanation, iris/pupil explanation, monotreme caveat) and replaced joke distractors in the GMRC and Makabansa packs.
 - **T1.8:** Deleted the stale copy of the 18 Arena packs under `core-content`; the app's packs are the only copy that ships.
