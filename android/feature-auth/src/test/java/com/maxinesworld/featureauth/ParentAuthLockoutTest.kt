@@ -145,8 +145,8 @@ class ParentAuthLockoutTest {
     @Test
     fun `four failures show remaining attempts but do not lock`() = runTest(dispatcher) {
         var attempts = 0
-        coEvery { authManager.recordFailedAttempt(any()) } answers { attempts += 1; 0L }
-        coEvery { authManager.getFailedAttempts() } answers { attempts }
+        coEvery { authManager.recordAttemptBeforeVerification() } answers { attempts += 1; attempts }
+        coEvery { authManager.applyLockoutForAttempt(any(), any()) } returns 0L
         val vm = createViewModel()
         repeat(4) {
             enterPin(vm, "000000")
@@ -163,12 +163,8 @@ class ParentAuthLockoutTest {
     @Test
     fun `fifth failure locks PIN entry and shows countdown`() = runTest(dispatcher) {
         val now = System.currentTimeMillis()
-        var attempts = 0
-        coEvery { authManager.recordFailedAttempt(any()) } answers {
-            attempts = 5
-            now + 30_000L
-        }
-        coEvery { authManager.getFailedAttempts() } answers { attempts }
+        coEvery { authManager.recordAttemptBeforeVerification() } returns 5
+        coEvery { authManager.applyLockoutForAttempt(any(), any()) } returns (now + 30_000L)
         val vm = createViewModel()
         enterPin(vm, "000000")
         runCurrent()
@@ -177,7 +173,8 @@ class ParentAuthLockoutTest {
         assertEquals(5, state.failedAttempts)
         assertTrue(state.lockedUntilEpochMillis > now)
         assertTrue(state.lockRemainingSeconds in 29..31)
-        coVerify(exactly = 1) { authManager.recordFailedAttempt(any()) }
+        coVerify(exactly = 1) { authManager.recordAttemptBeforeVerification() }
+        coVerify(exactly = 1) { authManager.applyLockoutForAttempt(any(), any()) }
     }
 
     @Test

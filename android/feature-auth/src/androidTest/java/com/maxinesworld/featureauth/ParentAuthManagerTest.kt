@@ -119,6 +119,17 @@ class ParentAuthManagerTest {
     }
 
     @Test
+    fun attemptCounterPersistsBeforeAnyVerification() = runBlocking {
+        assertEquals(0, authManager.getFailedAttempts())
+
+        val attempts = authManager.recordAttemptBeforeVerification()
+
+        assertEquals(1, attempts)
+        assertEquals(1, authManager.getFailedAttempts())
+        authManager.resetFailedAttempts()
+    }
+
+    @Test
     fun resetFailedAttemptsClearsTheLockout() = runBlocking {
         repeat(5) { authManager.recordFailedAttempt() }
         authManager.resetFailedAttempts()

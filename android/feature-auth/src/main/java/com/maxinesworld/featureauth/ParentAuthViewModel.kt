@@ -205,13 +205,14 @@ class ParentAuthViewModel @Inject constructor(
                     return@launch
                 }
 
+                // Count first: a cancelled or killed verification still consumed a guess.
+                val attempts = authManager.recordAttemptBeforeVerification()
                 if (authManager.verifyPin(input)) {
                     authManager.resetFailedAttempts()
                     _state.update { it.copy(failedAttempts = 0, lockedUntilEpochMillis = 0L) }
                     onAuthenticated()
                 } else {
-                    val newLockedUntil = authManager.recordFailedAttempt(now)
-                    val attempts = authManager.getFailedAttempts()
+                    val newLockedUntil = authManager.applyLockoutForAttempt(attempts, now)
                     _state.update {
                         if (newLockedUntil > 0) {
                             it.copy(

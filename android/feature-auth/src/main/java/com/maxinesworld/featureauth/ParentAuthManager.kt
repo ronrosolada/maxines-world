@@ -146,6 +146,36 @@ class ParentAuthManager @Inject constructor(
     }
 
     /**
+     * Counts an attempt before the PIN is verified, so cancelling or killing the process during
+     * PBKDF2 cannot leave a guess uncounted. Serialized with the other attempt writes.
+     */
+    suspend fun recordAttemptBeforeVerification(): Int = attemptMutex.withLock {
+        val attempts = LockoutPolicy.nextAttempts(context.authDataStore.data.first()[KEY_FAILED_ATTEMPTS] ?: 0)
+        context.authDataStore.edit { edit -> edit[KEY_FAILED_ATTEMPTS] = attempts }
+        attempts
+    }
+
+    /**
+     * Applies the lockout for an attempt already counted by [recordAttemptBeforeVerification].
+     * Returns the epoch millis deadline, or 0 while still unlocked.
+     */
+    suspend fun applyLockoutForAttempt(
+        attempts: Int,
+        now: Long = System.currentTimeMillis(),
+    ): Long = attemptMutex.withLock {
+        val duration = LockoutPolicy.lockoutMillisFor(attempts)
+        if (duration <= 0L) return@withLock 0L
+        val lockedUntil = now + duration
+        val anchor = SystemClock.elapsedRealtime()
+        context.authDataStore.edit { edit ->
+            edit[KEY_LOCKED_UNTIL] = lockedUntil
+            edit[KEY_LOCK_DURATION] = duration
+            edit[KEY_LOCK_ANCHOR] = anchor
+        }
+        System.currentTimeMillis() + getLockRemainingMillis()
+    }
+
+    /**
      * Records one failed attempt and applies the lockout policy. Serialized so two gates failing
      * concurrently cannot both read the same counter value. Returns the new lockout deadline
      * (epoch millis), or 0 if still unlocked.
