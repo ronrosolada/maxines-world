@@ -34,7 +34,6 @@ class ParentDashboardViewModelTest {
     private val testDispatcher = StandardTestDispatcher()
     private val childProfileDao = mockk<ChildProfileDao>(relaxed = true)
     private val rewardDao = mockk<RewardDao>(relaxed = true)
-    private val masteryRecordDao = mockk<MasteryRecordDao>(relaxed = true)
     private val lessonCompletionDao = mockk<LessonCompletionDao>(relaxed = true)
     private val moduleCatalog = mockk<ModuleCatalog>(relaxed = true)
     private val godModeManager = mockk<GodModeManager>(relaxed = true)
@@ -48,7 +47,6 @@ class ParentDashboardViewModelTest {
     /** Hot flows standing in for Room's reactive streams. */
     private val childFlow = MutableStateFlow<ChildProfileEntity?>(null)
     private val rewardsFlow = MutableStateFlow<List<RewardEntity>>(emptyList())
-    private val masteryFlow = MutableStateFlow<List<MasteryRecordEntity>>(emptyList())
     private val completionsFlow = MutableStateFlow<List<LessonCompletionEntity>>(emptyList())
     private val accreditedSecondsFlow = MutableStateFlow(0)
     private val ledgerFlow = MutableStateFlow<List<VideoWatchLedgerEntity>>(emptyList())
@@ -64,7 +62,6 @@ class ParentDashboardViewModelTest {
 
         every { childProfileDao.observeById(any()) } returns childFlow
         every { rewardDao.observeByChild(any()) } returns rewardsFlow
-        every { masteryRecordDao.observeByChild(any()) } returns masteryFlow
         every { lessonCompletionDao.observeByChild(any()) } returns completionsFlow
         every { videoWatchLedgerDao.observeTotalAccreditedSeconds(any()) } returns accreditedSecondsFlow
         every { videoWatchLedgerDao.observeLedger(any()) } returns ledgerFlow
@@ -78,7 +75,6 @@ class ParentDashboardViewModelTest {
         viewModel = ParentDashboardViewModel(
             childProfileDao = childProfileDao,
             rewardDao = rewardDao,
-            masteryRecordDao = masteryRecordDao,
             lessonCompletionDao = lessonCompletionDao,
             moduleCatalog = moduleCatalog,
             godModeManager = godModeManager,
@@ -404,6 +400,8 @@ class ParentDashboardViewModelTest {
         assertEquals(1, english.lessonsCompleted)
         assertEquals(1f, english.accuracy, 0.001f)
         assertEquals("only quiz-passed rows count", 1, viewModel.state.value.passedVideoCount)
+        assertEquals("both latest attempts passed first try", 2, viewModel.state.value.masterySummary.mastered)
+        assertEquals("one lesson still needs a retry", 1, viewModel.state.value.masterySummary.needsReview)
         assertEquals(420, viewModel.state.value.accreditedWatchSeconds)
         assertEquals("yesterday's video + today's lesson", 2, viewModel.state.value.streakDays)
 

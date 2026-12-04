@@ -139,7 +139,6 @@ internal fun subjectKeyForLessonId(lessonId: String): String? {
 
 data class MasterySummary(
     val mastered: Int = 0,
-    val developing: Int = 0,
     val needsReview: Int = 0
 )
 
@@ -147,7 +146,6 @@ data class MasterySummary(
 class ParentDashboardViewModel @Inject constructor(
     private val childProfileDao: ChildProfileDao,
     private val rewardDao: RewardDao,
-    private val masteryRecordDao: MasteryRecordDao,
     private val lessonCompletionDao: LessonCompletionDao,
     private val moduleCatalog: ModuleCatalog,
     private val godModeManager: GodModeManager,
@@ -181,7 +179,6 @@ class ParentDashboardViewModel @Inject constructor(
     private data class AcademicSnapshot(
         val child: ChildProfileEntity?,
         val rewards: List<RewardEntity>,
-        val mastery: List<MasteryRecordEntity>,
         val completions: List<LessonCompletionEntity>,
     )
 
@@ -256,10 +253,9 @@ class ParentDashboardViewModel @Inject constructor(
             val academic = combine(
                 childProfileDao.observeById(childId),
                 rewardDao.observeByChild(childId),
-                masteryRecordDao.observeByChild(childId),
                 lessonCompletionDao.observeByChild(childId),
-            ) { child, rewards, mastery, completions ->
-                AcademicSnapshot(child, rewards, mastery, completions)
+            ) { child, rewards, completions ->
+                AcademicSnapshot(child, rewards, completions)
             }
 
             val activity = combine(
@@ -332,10 +328,11 @@ class ParentDashboardViewModel @Inject constructor(
             )
         }.sortedByDescending { it.lessonsCompleted }
 
-        // Mastery summary
-        val mastered = academic.mastery.count { it.state == "MASTERED" }
-        val developing = academic.mastery.count { it.state == "DEVELOPING" }
-        val needsReview = academic.mastery.count { it.state == "NEEDS_REVIEW" || it.state == "NOT_STARTED" }
+        // Mastery here reflects the written completion record: a lesson passed on the first
+        // attempt is mastered; a lesson that needed a retry is worth reviewing. There is no
+        // "developing" state in the app, so the dashboard must not invent one.
+        val mastered = latestCompletions.count { it.passedOnFirstAttempt }
+        val needsReview = latestCompletions.count { !it.passedOnFirstAttempt }
         val completedFoundationIds = latestCompletions.map { it.lessonId }
             .filter { it.startsWith("filipino-foundations-") }.toSet()
         val foundationsProgress = FOUNDATIONS_GROUPS.map { (label, lessonNumbers) ->
@@ -366,7 +363,7 @@ class ParentDashboardViewModel @Inject constructor(
             totalStars = academic.rewards.filter { it.type == "STAR" }.sumOf { it.amount },
             totalCoins = academic.rewards.filter { it.type == "COIN" }.sumOf { it.amount },
             subjectProgress = subjectProgress,
-            masterySummary = MasterySummary(mastered, developing, needsReview),
+            masterySummary = MasterySummary(mastered, needsReview),
             recentActivity = recentActivityLabels(latestCompletions, titleForLesson),
             streakDays = currentLearningStreak(
                 localDates = localLearningDates(learningTimestamps, ZoneId.systemDefault()),
@@ -747,7 +744,6 @@ fun ParentDashboardScreen(childId: String, onBack: () -> Unit, viewModel: Parent
                 Card {
                     Row(Modifier.padding(16.dp).fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
                         MasteryChip("Mastered", state.masterySummary.mastered, SuccessGreen)
-                        MasteryChip("Developing", state.masterySummary.developing, SkyBlue)
                         MasteryChip("Needs Review", state.masterySummary.needsReview, Coral)
                     }
                 }
