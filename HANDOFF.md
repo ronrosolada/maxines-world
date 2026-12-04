@@ -1,7 +1,7 @@
 # Maxine's World — Current State & Release Handoff
 
 **Document baseline:** 2026-12-04
-**Main tip at baseline:** `b2bd2e19` (`chore(t8.2): archive retired tools and gate content writers behind --write (#63)`)
+**Main tip at baseline:** `dd3d0940` (`chore(t8.4b): drop tracked .superpowers scratch reports (#65)`)
 **Repository:** Gitea `ronrosolada/maxines-world` (source of truth, port 2222);
 GitHub is a mirror.
 **App id:** `com.maxinesworld.app` · **minSdk 26 / target 35**
