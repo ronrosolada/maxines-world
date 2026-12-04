@@ -1,5 +1,12 @@
 #!/usr/bin/env python3
-"""Validate transcript-grounded optional video assessments."""
+"""Validate transcript-grounded optional video assessments.
+
+RETIRED: this gate targets the original 18-video Tagalog pack, whose
+`media-assessments.json` and transcript corpus are no longer in the repo.
+The shipped media assessments are now covered by
+`android/tools/audit_media_assessment_uniqueness.py`, which runs in CI.
+Kept for reference only; do not re-add it to CI.
+"""
 from __future__ import annotations
 
 import argparse
