@@ -8,6 +8,7 @@ import com.maxinesworld.coredatabase.RewardBreakDao
 import com.maxinesworld.coredatabase.RewardBreakEntitlementEntity
 import com.maxinesworld.coredatabase.RewardDao
 import com.maxinesworld.coredatabase.RoomTransactionRunner
+import androidx.lifecycle.SavedStateHandle
 import io.mockk.coEvery
 import io.mockk.coVerify
 import io.mockk.mockk
@@ -20,6 +21,7 @@ import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
 import org.junit.After
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
@@ -53,7 +55,10 @@ class RewardBreakHostClockTest {
         state = "ACTIVE",
     )
 
-    private fun viewModel(dao: RewardBreakDao): RewardBreakViewModel {
+    private fun viewModel(
+        dao: RewardBreakDao,
+        savedStateHandle: SavedStateHandle = SavedStateHandle(),
+    ): RewardBreakViewModel {
         val godMode = mockk<GodModeManager>()
         coEvery { godMode.isEnabledNow(any()) } returns false
         return RewardBreakViewModel(
@@ -64,6 +69,7 @@ class RewardBreakHostClockTest {
             inventoryDao = mockk<InventoryDao>(relaxed = true),
             transactionRunner = mockk<RoomTransactionRunner>(relaxed = true),
             godModeManager = godMode,
+            savedStateHandle = savedStateHandle,
         )
     }
 
@@ -115,5 +121,19 @@ class RewardBreakHostClockTest {
         coEvery { dao.getById("break-1") } returns resumed
         model.onHostPause("child-1", "break-1")
         runCurrent()
+    }
+
+    @Test
+    fun `a started game survives a recreated view model`() {
+        val handle = SavedStateHandle()
+        val model = viewModel(mockk(relaxed = true), handle)
+        assertFalse(model.contentStarted.value)
+
+        model.markContentStarted()
+        assertTrue(model.contentStarted.value)
+
+        // Simulates an activity recreate: same saved state, new ViewModel.
+        val recreated = viewModel(mockk(relaxed = true), handle)
+        assertTrue(recreated.contentStarted.value)
     }
 }

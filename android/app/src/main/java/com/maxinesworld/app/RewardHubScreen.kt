@@ -25,7 +25,6 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -91,12 +90,12 @@ fun RewardBreakRouteGuard(
 
     // H1: once a game has started it must stay composed when the break expires,
     // so the current round can finish and report its collectible.
-    var contentStarted by remember(childId, rewardBreakId) { mutableStateOf(false) }
+    val contentStarted by viewModel.contentStarted.collectAsStateWithLifecycle()
     var lastRemaining by remember(childId, rewardBreakId) { mutableLongStateOf(0L) }
     val ready = state as? RewardBreakUiState.Ready
     SideEffect {
         if (ready?.started == true) {
-            contentStarted = true
+            viewModel.markContentStarted()
             lastRemaining = ready.remainingMillis
         }
     }
