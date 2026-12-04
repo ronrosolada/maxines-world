@@ -9,6 +9,7 @@ import com.maxinesworld.coremodel.MediaCatalog
 import com.maxinesworld.coredatabase.ChildProfileDao
 import com.maxinesworld.coredatabase.ChildProfileEntity
 import com.maxinesworld.coredatabase.GodModeManager
+import com.maxinesworld.coredatabase.GodModeState
 import com.maxinesworld.coredatabase.InventoryDao
 import com.maxinesworld.coredatabase.LessonCompletionDao
 import com.maxinesworld.coredatabase.PlaygroundUnlockReceiptDao
@@ -371,6 +372,7 @@ class PlayroomHomeViewModelTest {
         advanceUntilIdle()
 
         val content = content(vm)
+        assertEquals(30, content.quest.godModePreviewMinutes)
         assertEquals(100, content.subjects.first { it.id == "english" }.progressPercent)
         assertEquals(2, content.wildlifeStickers.collectedCount)
         assertEquals(3, content.ownedKeepsakes.size)
@@ -607,7 +609,9 @@ class PlayroomHomeViewModelTest {
             flowOf(playgroundReceiptForDay?.invoke(arg<String>(1)))
         }
         val godModeManager = mockk<GodModeManager>()
-        every { godModeManager.isEnabled("child_1") } returns flowOf(godModeEnabled)
+        every { godModeManager.previewState("child_1") } returns flowOf(
+            if (godModeEnabled) GodModeState(isActive = true, remainingMinutes = 30) else GodModeState.Off,
+        )
         val localDateChangeSource = mockk<LocalDateChangeSource>()
         every { localDateChangeSource.observe(any()) } returns (dayFlow ?: flowOf(LocalDate.now()))
         return PlayroomHomeViewModel(

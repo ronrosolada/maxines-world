@@ -125,6 +125,7 @@ internal object PlayroomHomeTestTags {
     const val SelectedNavigation = "home_nav_selected"
     const val SubjectGrid = "home_subjects"
     const val SubjectsHeading = "home_subjects_heading"
+    const val GodModeBanner = "home_god_mode_banner"
 
     fun subject(id: String): String = "home_subject_$id"
 }
@@ -287,6 +288,27 @@ private fun ContentLayout(
             Text(
                 stringResource(R.string.home_stale_banner),
                 fontSize = 15.sp, fontWeight = FontWeight.Medium,
+                modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp),
+            )
+        }
+    }
+
+    content.quest.godModePreviewMinutes?.let { minutes ->
+        Surface(
+            shape = RoundedCornerShape(12.dp),
+            color = PlayCoral.copy(alpha = 0.12f),
+            contentColor = PlayInk,
+            modifier = Modifier
+                .fillMaxWidth()
+                .testTag(PlayroomHomeTestTags.GodModeBanner)
+                .semantics(mergeDescendants = true) {
+                    contentDescription = "Preview mode ends in $minutes minutes"
+                },
+        ) {
+            Text(
+                stringResource(R.string.home_preview_mode_banner, minutes),
+                fontSize = 15.sp,
+                fontWeight = FontWeight.Bold,
                 modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp),
             )
         }
