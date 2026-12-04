@@ -1,104 +1,168 @@
 # Gamification mechanics
 
-This document is the source-of-truth summary for the child-facing learning reward loop.
+Source of truth for the child-facing reward loop **as shipped on `main`**. If this file and the code disagree, the code wins — fix the file in the same PR.
 
-## Product loop
+`Learn → get an immediate, specific response → grow Milo's sanctuary → choose what to collect → take a bounded break`
 
-`Learn → receive immediate appreciation → grow Milo's sanctuary → choose cosmetic rewards → take a bounded break`
+Learning is the purpose. Rewards never gate curriculum, punish mistakes, or change what a child can learn. The old text-lesson loop is **retired** (see the end of this file).
 
-Learning remains the purpose of the app. Rewards never gate curriculum access, punish mistakes, or provide an academic advantage.
+## Currencies and collectibles
 
-## Reward types
-
-| Type | Source | Spendable? | Child-facing meaning |
+| Thing | Granted by | Spendable? | Child-facing meaning |
 | --- | --- | --- | --- |
-| `ACTIVITY_PAW` | Every completed activity step | No | A persisted paw-print receipt for finishing a task |
-| `STAR` | First distinct lesson completion | No | Learning progress; mastery adds stars |
-| `COIN` | First distinct lesson completion and valid mini-game result | Yes | Sanctuary token used only for cosmetic workshop items |
-| `SANCTUARY_PIECE` | Daily Quest completion at 3/3 | No | A permanent piece that grows Milo's Wildlife Sanctuary |
-| Wildlife sticker | Weekly expedition | No | Collection item plus a factual animal card |
-| Reward-break entitlement | Daily Quest completion at 3/3 | One 5-min window | A bounded 5-minute play session, re-armed while the day-pass holds |
-| Playground day-pass | Daily Quest completion at 3/3 | One per child/day | Re-enterable playground unlock for the rest of the local day |
+| `STAR` | First pass of a video assessment (+5), Arena pack result, confirmed home-phrase practice (+1) | No | "Learning stars" — a record of passing something |
+| `COIN` (compatibility name; UI says **tokens**) | Arena pack result; mini-game results | Yes, Treat Shop only | Sanctuary tokens for cosmetic treats |
+| Animal badge / sticker | Each 30 minutes of **passed** video (see below) | No | An animal friend that joins the Field Guide; never spent |
+| Sanctuary piece | Daily Quest at 3/3 | No | A permanent piece of Milo's sanctuary |
+| Reward-break entitlement | Daily Quest at 3/3 | One 5-minute window | A bounded play session |
+| Playground day-pass | Daily Quest at 3/3 | One per child per local day | Re-enterable playground until midnight |
+| Cosmetic decoration | Treat Shop purchase (tokens) | No resale | Decorates Milo's home; no gameplay effect |
 
-The database retains `COIN` as the compatibility name for the existing balance. Child-facing copy calls it `Tokens` or `sanctuary tokens`. The playground day-pass lives in `playground_unlock_receipts {id="$childId:$dayKey", childId, dayKey, sourceQuestSetHash, unlockedAt}` with `insertIgnoring` (first-write-wins) and `dayKey = LocalDate.now(ZoneId.systemDefault()).toString()` midnight expiry.
+A star or token is a **receipt**, not a score. Nothing is deducted for a wrong answer, a retry, or a missed day.
 
-## Lesson policy
+## Video assessments: the live learning loop
 
-Every first distinct lesson completion grants a base reward, regardless of accuracy:
+The app is video-first. A video counts only when its assessment is **passed at 80% or higher** (`VideoWatchRewardPolicy.MINIMUM_PASSING_QUIZ_SCORE = 0.80f`).
 
-- 1 Learning Star
-- 1 Sanctuary Token
-- +1 Learning Star at 80% accuracy
-- +1 Learning Star at 95% accuracy
-- +1 Sanctuary Token at 80% accuracy
+On the first pass of a video, one transaction:
 
-Retries do not remove the base reward. Replays cannot farm the reward because grants use deterministic source keys.
+1. claims the first-pass flag on `video_watch_ledger` (the sole reward gate);
+2. writes a `STAR` grant of **5** with the deterministic id `video-assessment:{childId}:{mediaId}:STAR`;
+3. adds the video's official duration to the child's accredited seconds;
+4. if the new total crosses one or more 30-minute boundaries, awards one still-locked animal badge per boundary (catalog order, milestones excluded), and returns their ids so the reveal screen shows exactly what was inserted.
 
-## Activity policy
+Rules that follow from that:
 
-Each activity result writes one `ACTIVITY_PAW` grant with the source key:
+- **Every 30 minutes of passed video = one animal** (`SECONDS_PER_STICKER = 1800`). Partial minutes carry over; nothing is rounded away.
+- Watching without passing does not accrue anything and does not award an animal.
+- Replaying a passed video does not farm stars, animals, or watch time (`claimFirstPassingAssessment` returns 0 after the first claim).
+- The Field Guide shows the next still-locked wildlife animal, the minutes remaining under this exact policy, and a progress bar. Milestones are never proposed as "next animal".
+- Badge insertion is `insertIgnoring` with `{childId}_{badgeId}` ids; a duplicate cannot mint a second copy.
+- Video cards state the rule inline: pass the quiz at 80% for the watch time to count.
 
-```text
-activity:{childId}:{lessonId}:{activityId}
-```
+The 30-minute rule rewards *evidence of understanding*; it is not a screen-time timer. The open design tension (fewer, better-earned animals) is tracked in the gamification plan, not silently changed in code.
 
-The reward is deliberately not a spendable balance. It gives the child immediate feedback and a visible completion message without encouraging rapid tapping or answer guessing.
+## Assessment Arena
 
-## Daily Quest policy
-
-The current Daily Quest has three assigned lesson targets. A target is recorded when its lesson completion is committed. At 3/3, one transaction creates:
-
-- one `SANCTUARY_PIECE` grant;
-- one `CREATED` reward-break entitlement (5-minute window);
-- one `playground_unlock_receipts` day-pass (`"$childId:$dayKey"` → rest of local day, re-enterable);
-- the corresponding idempotent Daily Quest completion state.
-
-The source keys are deterministic:
+An Arena pack run produces a pack-defined star and token result. Both rows commit in **one Room transaction** (`RoomTransactionRunner`) with deterministic ids:
 
 ```text
-daily-quest:{childId}:{dayKey}:piece
-reward-break:{childId}:{dayKey}
-playground-unlock:{childId}:{dayKey}   // receipt id "$childId:$dayKey"
+assessment-arena:{childId}:{packId}:STAR
+assessment-arena:{childId}:{packId}:COIN
 ```
 
-Completing only 1/3 or 2/3 must not create the Daily Quest bonus, reward break, or day-pass. Reconciliation from the child home can safely repair an interrupted completion.
+Retaking a passed pack is reward-free. A crash between the two inserts can no longer leave a star without its token.
 
-## Playground day-pass
+## Daily Quest
 
-Once 3/3 is reached, the playground is **re-enterable for the rest of the local calendar day**. Every hub entry re-arms the 5-minute session via `RewardBreakDao.reactivateForDayPass(id, childId, now, 5 min)` (atomic `ACTIVE` + `startedAt=now` + `remaining=5 min` + clear `consumedAt`). `RewardBreakViewModel.consume()` keeps the entitlement `ACTIVE` while the day-pass holds; `saveResult()` bypasses the `ACTIVE`-window check while the day-pass holds and relies on `idempotencyKey` duplicate suppression to prevent farming. `PlayroomHomeViewModel` observes `playground_unlock_receipts` via Flow and flips the quest card to `Open Playground` when `playgroundUnlocked` is true. Midnight (`LocalDate.now(ZoneId.systemDefault())`) expires the pass.
+The quest set has three assigned targets per child per local day. Targets may be video assessments, Arena packs, or a BEGINNER home-phrase card (`home-phrase:{cardId}`).
+
+A target counts only with evidence:
+
+- a passed video (`video_watch_ledger.quizPassed = 1`);
+- a passed Arena pack (`assessment_arena_passed:` reward metadata);
+- a recorded home-phrase practice row.
+
+At 3/3, one reconciliation transaction creates:
+
+- one `SANCTUARY_PIECE` grant, id `daily-quest:{childId}:{dayKey}:sanctuary-piece`;
+- one 5-minute `CREATED` reward-break entitlement, id `reward-break:{childId}:{dayKey}`;
+- one playground receipt, id `{childId}:{dayKey}`, valid until local midnight;
+- the idempotent `daily_quest_completions` rows.
+
+1/3 and 2/3 grant none of these. The child home reconciles on refresh, so a process death cannot strand a legitimate 3/3.
+
+### Home-phrase practice
+
+Completing a home-phrase card inserts a completion row and **one** `STAR` with id `home-phrase-star:{childId}:{dayKey}:{questId}`. It is idempotent per child/day/card. Today completion is a **single tap**; the hold-to-confirm change is T3.9 in the review plan.
+
+### Ranger days
+
+The home header shows **Ranger days**, not a streak: the set of distinct weekdays (Monday → today) with a Daily Quest completion. Seven paws; a missed day simply stays unfilled, and no copy says "lost" or "broken". It reads `daily_quest_completions.dayKey`, the table the live loop actually writes.
 
 ## Sanctuary
 
-Milo's Wildlife Sanctuary contains 12 deterministic pieces. The Playroom shows:
+`SanctuaryCatalog` is a deterministic list of **13** pieces. Each 3/3 Daily Quest awards the next piece in catalog order. The Playroom shows the earned count, the next piece, and collected pieces.
 
-- earned piece count;
-- the next piece name;
-- collected pieces when available;
-- the Daily Quest reward preview before completion.
+The Sanctuary Workshop sells **cosmetics only**. Owning a decoration cannot change lesson, video, or quest rewards. Owned decorations appear on a shelf in Milo's sanctuary, and newly acquired ones are named once in Milo's message.
 
-The Sanctuary Workshop contains cosmetic decorations only. Former reward-multiplier perks are compatibility no-ops; owning a decoration cannot alter future lesson rewards.
+## Playground day-pass
 
-## Mini-game policy
+At 3/3 the playground unlocks for the rest of the local calendar day.
 
-A valid, in-window mini-game result is persisted once by idempotency key. In the same transaction:
+- Entry calls `RewardBreakDao.reactivateForDayPass(...)`: `ACTIVE`, `startedAt = now`, `remaining = 5 min`, `consumedAt` cleared.
+- `RewardBreakViewModel.consume()` keeps the entitlement `ACTIVE` while the day-pass holds.
+- `saveResult()` accepts results through the day-pass path and relies on the idempotency key to stop farming.
+- `PlayroomHomeViewModel` observes `playground_unlock_receipts`, so the quest card flips to “Open Playground” without a restart.
+- Midnight (`LocalDate.now(ZoneId.systemDefault())`) expires the pass.
+
+**Known gap:** the day-pass is currently re-enterable without a session cap. T3.7 adds `MAX_DAY_PASS_SESSIONS = 3` and a child-facing “that's all the play for today” message.
+
+## Mini-games and keepsakes
+
+A valid mini-game result is persisted once by idempotency key. In the same transaction:
 
 - `pawTokensEarned` becomes a `COIN` grant with a stable source key;
 - `collectibleId` becomes an idempotent inventory item.
 
-A duplicate result cannot create duplicate tokens or collectibles. While the playground day-pass holds (until midnight local), `RewardBreakViewModel.saveResult()` accepts results via the same idempotency gate without requiring a still-`ACTIVE` 5-minute window, and `consume()` does not set `CONSUMED` — keeping the playground re-enterable.
+Duplicate results cannot mint duplicate tokens or collectibles. Known keepsake ids are resolved by `MiniGameCollectibles`; an unrecognised id still renders with a readable, title-cased name so a new mini-game's prize never vanishes from the keepsake shelf.
+
+## Treat Shop
+
+Prices are in tokens (`COIN`). Purchases are inventory rows and cosmetics only. There is no randomness, no limited-time pressure, and no way to convert a treat back into currency.
+
+## God mode (parent preview)
+
+Parent Dashboard → God mode opens a **30-minute preview**, stored as `enabled_until_<childId>` (epoch millis). It expires automatically; a legacy permanent boolean is ignored and cleared.
+
+While active:
+
+- Playground, all stickers, and sanctuary rewards are **projected** in the UI;
+- the Playroom shows “Preview mode — ends in N min”;
+- no reward row, completion, badge, inventory item, currency, or entitlement is written.
+
+`GodModeManager` is the only switch, and all screens derive from the same `GodModeState`, so they cannot disagree.
+
+## Retired rules (do not implement, do not document as live)
+
+The old text-lesson path is unrouted. These rules remain only in the compatibility repository and are not part of the child loop:
+
+- “1 star + 1 token for every first lesson completion, regardless of accuracy”;
+- accuracy bonuses of +1 star at 80% and +1 star at 95%;
+- +1 token at 80% accuracy;
+- `ACTIVITY_PAW` grants per activity step;
+- weekly expedition stickers.
+
+Retries still cannot farm anything in the retired path because its grants were deterministic; that property does not make the rules live.
+
+## Principles this loop follows
+
+1. Reward evidence of understanding, never taps or raw screen time.
+2. Say what she did (“You passed the tarsier video!”), not only “+5”.
+3. Keep progress visible: the next animal and the exact minutes remaining.
+4. Stickers are kept, never spent; collecting is the reward.
+5. No streak that punishes a missed day; Ranger days only fill.
+6. No loot boxes, countdown FOMO, leaderboards, or “you lost”.
+7. Replaying passed content earns nothing.
+8. Cosmetics never alter learning rewards.
+9. Every durable grant has a deterministic id and is safe to retry.
 
 ## Verification invariants
 
-Tests should continue to cover:
+Automated tests cover:
 
-- base reward at low accuracy;
-- mastery bonus thresholds;
-- activity retry idempotency;
-- lesson replay idempotency;
-- Daily Quest behavior at 1/3, 2/3, and 3/3;
-- reward-break creation only at 3/3;
-- playground day-pass creation only at 3/3 and re-enterability until midnight;
-- mini-game result idempotency (including day-pass path);
-- sanctuary progress and reward preview visibility;
-- offline/restart safety;
-- TalkBack labels, large text, and reduced-motion behavior.
+- first-pass video grant (+5 stars) at low and high scores, and no grant on replay;
+- one animal per 30-minute boundary, including multiple boundaries in one pass;
+- badge-insert races (`insertIgnoring` returning -1) never report a sticker that was not inserted;
+- next-animal selection, policy remainder, milestone exclusion, all-collected;
+- Arena star+token atomicity and retake idempotency;
+- Daily Quest at 1/3, 2/3, 3/3, including evidence filtering;
+- home-phrase star idempotency;
+- day-pass activation, re-entry, midnight expiry, and result idempotency;
+- Ranger-day counting across a missed day;
+- Treat Shop cosmetics and keepsake fallback names;
+- god-mode expiry at the deadline and T+31 minutes, and that it writes no rewards;
+- offline/restart reconciliation;
+- TalkBack labels, large text, and reduced-motion behaviour.
+
+Known gaps tracked in the review plan: **T3.7** day-pass cap, **T3.9** hold-to-confirm home phrase, **T3.10** credit a quest video passed just after midnight.
