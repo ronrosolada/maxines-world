@@ -86,6 +86,7 @@ fun VideoLibraryScreen(
         onNextAssessmentQuestion = viewModel::nextAssessmentQuestion,
         onCloseAssessment = viewModel::closeAssessment,
         onRestartAssessment = viewModel::restartAssessment,
+        onRetryAssessmentClaim = viewModel::retryAssessmentClaim,
         onRetry = viewModel::refresh,
         onBack = onBack,
     )
@@ -106,6 +107,7 @@ private fun VideoLibraryContent(
     onNextAssessmentQuestion: () -> Unit,
     onCloseAssessment: () -> Unit,
     onRestartAssessment: () -> Unit,
+    onRetryAssessmentClaim: () -> Unit,
     onRetry: () -> Unit,
     onBack: () -> Unit,
 ) {
@@ -297,6 +299,7 @@ private fun VideoLibraryContent(
                                     onCheckAnswer = onCheckAssessmentAnswer,
                                     onNextQuestion = onNextAssessmentQuestion,
                                     onRestart = onRestartAssessment,
+                                    onRetryClaim = onRetryAssessmentClaim,
                                     onClose = onCloseAssessment,
                                     modifier = Modifier.fillMaxWidth(),
                                 )
@@ -375,6 +378,7 @@ private fun MediaAssessmentQuizCard(
     onCheckAnswer: () -> Unit,
     onNextQuestion: () -> Unit,
     onRestart: () -> Unit,
+    onRetryClaim: () -> Unit = {},
     onClose: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -399,7 +403,7 @@ private fun MediaAssessmentQuizCard(
             }
 
             if (quiz.finished) {
-                val passed = quiz.correctCount >= assessment.passingCorrectCount
+                val passed = quiz.isPassed
                 Column(
                     modifier = Modifier.fillMaxWidth().padding(vertical = 12.dp),
                     horizontalAlignment = Alignment.CenterHorizontally,
@@ -424,13 +428,24 @@ private fun MediaAssessmentQuizCard(
                                 color = VillageTeal,
                                 fontSize = 14.sp,
                             )
-                        } else {
+                        } else if (quiz.rewardGranted) {
                             Text(
                                 "5 stars earned. Lesson completed!",
                                 fontWeight = FontWeight.ExtraBold,
                                 color = VillageTeal,
                                 fontSize = 15.sp,
                             )
+                        }
+                    }
+                    if (quiz.error != null) {
+                        Text(
+                            quiz.error,
+                            fontSize = 13.sp,
+                            color = Color(0xFFB3261E),
+                            fontWeight = FontWeight.Bold,
+                        )
+                        TextButton(onClick = onRetryClaim) {
+                            Text("Retry", color = VillageTeal, fontWeight = FontWeight.Bold)
                         }
                     }
                     Spacer(Modifier.height(4.dp))
