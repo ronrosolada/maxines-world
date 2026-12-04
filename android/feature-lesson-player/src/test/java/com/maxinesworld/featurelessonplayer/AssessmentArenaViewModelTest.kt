@@ -110,9 +110,13 @@ class AssessmentArenaViewModelTest {
         }
     }
 
-    private fun createViewModel(childId: String = "child_maxine", subject: String = "mathematics"): AssessmentArenaViewModel {
+    private fun createViewModel(
+        childId: String = "child_maxine",
+        subject: String = "mathematics",
+        handle: SavedStateHandle = SavedStateHandle(mapOf("childId" to childId, "subject" to subject)),
+    ): AssessmentArenaViewModel {
         return AssessmentArenaViewModel(
-            savedStateHandle = SavedStateHandle(mapOf("childId" to childId, "subject" to subject)),
+            savedStateHandle = handle,
             assessmentRepository = assessmentRepository,
             rewardDao = rewardDao,
             transactionRunner = transactionRunner,
@@ -359,5 +363,41 @@ class AssessmentArenaViewModelTest {
         vm.selectOption("a")
         vm.submitAnswer()
         assertTrue(vm.state.value.activeQuiz?.isCorrect == true)
+    }
+
+    @Test
+    fun `quiz progress and shuffle survive process death`() = runTest {
+        val handle = SavedStateHandle(mapOf("childId" to "child_maxine", "subject" to "mathematics"))
+        val first = createViewModel(handle = handle)
+        testDispatcher.scheduler.advanceUntilIdle()
+        first.startQuiz("math-g3-ph")
+        testDispatcher.scheduler.advanceUntilIdle()
+
+        first.selectOption("a")
+        first.toggleHint()
+        first.submitAnswer()
+        testDispatcher.scheduler.advanceUntilIdle()
+        first.nextQuestion()
+        testDispatcher.scheduler.advanceUntilIdle()
+
+        val before = first.state.value.activeQuiz!!
+        assertEquals(1, before.currentIndex)
+        assertEquals(1, before.correctCount)
+        assertTrue(before.isHintVisible)
+
+        // Simulate the process being killed and the Activity being recreated
+        // with the same SavedStateHandle.
+        val second = createViewModel(handle = handle)
+        testDispatcher.scheduler.advanceUntilIdle()
+        val restored = second.state.value.activeQuiz
+        assertNotNull(restored)
+        assertEquals("math-g3-ph", second.state.value.currentPack?.id)
+        assertEquals(1, restored!!.currentIndex)
+        assertEquals(1, restored.correctCount)
+        assertEquals(before.itemOrder, restored.itemOrder)
+        assertEquals(before.optionOrder, restored.optionOrder)
+        assertTrue(restored.isHintVisible)
+        assertFalse(restored.isAnswerSubmitted)
+        assertEquals(null, restored.selectedOptionId)
     }
 }

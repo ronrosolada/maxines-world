@@ -62,7 +62,7 @@ internal fun ActiveAssessmentQuizState.currentItem(): AssessmentQuestionItem? {
 
 @HiltViewModel
 class AssessmentArenaViewModel @Inject constructor(
-    savedStateHandle: SavedStateHandle,
+    private val savedStateHandle: SavedStateHandle,
     private val assessmentRepository: AssessmentRepository,
     private val rewardDao: RewardDao,
     private val transactionRunner: RoomTransactionRunner,
@@ -80,6 +80,7 @@ class AssessmentArenaViewModel @Inject constructor(
     init {
         loadCatalog()
         observeRewards()
+        restoreQuiz()
     }
 
     private fun loadCatalog() {
@@ -105,6 +106,78 @@ class AssessmentArenaViewModel @Inject constructor(
                     .map { it.metadata.removePrefix("assessment_arena_passed:") }
                     .toSet()
                 _state.update { it.copy(passedPackIds = passed) }
+            }
+        }
+    }
+
+    /**
+     * T6.4: a quiz in progress must survive the process being killed. Only the
+     * pack id and the progress fields are stored; the questions themselves are
+     * reloaded from the catalog, so a content update cannot resurrect stale
+     * items. The attempt's shuffle is stored because the default random source
+     * is time-seeded and cannot be replayed.
+     */
+    private fun persistQuiz(quiz: ActiveAssessmentQuizState?) {
+        if (quiz == null) {
+            ARENA_KEYS.forEach { savedStateHandle.remove<Any>(it) }
+            return
+        }
+        savedStateHandle[KEY_PACK] = quiz.packId
+        savedStateHandle[KEY_INDEX] = quiz.currentIndex
+        savedStateHandle[KEY_SELECTED] = quiz.selectedOptionId
+        savedStateHandle[KEY_SUBMITTED] = quiz.isAnswerSubmitted
+        savedStateHandle[KEY_CORRECT] = quiz.isCorrect
+        savedStateHandle[KEY_HINT] = quiz.isHintVisible
+        savedStateHandle[KEY_CORRECT_COUNT] = quiz.correctCount
+        savedStateHandle[KEY_FINISHED] = quiz.isFinished
+        savedStateHandle[KEY_PASSED] = quiz.isPassed
+        savedStateHandle[KEY_PRACTICE] = quiz.isPractice
+        savedStateHandle[KEY_ATTEMPT] = quiz.attemptNumber
+        savedStateHandle[KEY_TOTAL] = quiz.total
+        savedStateHandle[KEY_PASSING] = quiz.passingCorrect
+        savedStateHandle[KEY_STARS] = quiz.earnedStars
+        savedStateHandle[KEY_TOKENS] = quiz.earnedTokens
+        savedStateHandle[KEY_ITEM_ORDER] = ArrayList(quiz.itemOrder)
+        savedStateHandle[KEY_OPTION_ORDER] = HashMap(
+            quiz.optionOrder.mapValues { (_, options) -> ArrayList(options) }
+        )
+    }
+
+    private fun restoreQuiz() {
+        val packId = savedStateHandle.get<String>(KEY_PACK) ?: return
+        viewModelScope.launch {
+            val pack = assessmentRepository.getPack(packId)
+            val storedOrder = savedStateHandle.get<ArrayList<String>>(KEY_ITEM_ORDER)
+            val orderSize = storedOrder?.size ?: 0
+            val index = savedStateHandle.get<Int>(KEY_INDEX) ?: 0
+            if (pack == null || pack.items.isEmpty() || index !in 0 until orderSize) {
+                persistQuiz(null)
+                return@launch
+            }
+            val storedOptions = savedStateHandle.get<HashMap<String, ArrayList<String>>>(KEY_OPTION_ORDER)
+            val quiz = ActiveAssessmentQuizState(
+                packId = pack.id,
+                language = pack.language,
+                items = pack.items,
+                currentIndex = index,
+                selectedOptionId = savedStateHandle.get<String>(KEY_SELECTED),
+                isAnswerSubmitted = savedStateHandle.get<Boolean>(KEY_SUBMITTED) ?: false,
+                isCorrect = savedStateHandle.get<Boolean>(KEY_CORRECT) ?: false,
+                isHintVisible = savedStateHandle.get<Boolean>(KEY_HINT) ?: false,
+                correctCount = savedStateHandle.get<Int>(KEY_CORRECT_COUNT) ?: 0,
+                isFinished = savedStateHandle.get<Boolean>(KEY_FINISHED) ?: false,
+                isPassed = savedStateHandle.get<Boolean>(KEY_PASSED) ?: false,
+                isPractice = savedStateHandle.get<Boolean>(KEY_PRACTICE) ?: false,
+                total = savedStateHandle.get<Int>(KEY_TOTAL) ?: pack.items.size,
+                passingCorrect = savedStateHandle.get<Int>(KEY_PASSING) ?: 0,
+                earnedStars = savedStateHandle.get<Int>(KEY_STARS) ?: 0,
+                earnedTokens = savedStateHandle.get<Int>(KEY_TOKENS) ?: 0,
+                attemptNumber = savedStateHandle.get<Int>(KEY_ATTEMPT) ?: 1,
+                itemOrder = storedOrder.orEmpty().toList(),
+                optionOrder = storedOptions?.mapValues { it.value.toList() }.orEmpty(),
+            )
+            _state.update {
+                it.copy(isLoading = false, currentPack = pack, activeQuiz = quiz)
             }
         }
     }
@@ -151,6 +224,7 @@ class AssessmentArenaViewModel @Inject constructor(
                         activeQuiz = quiz,
                     )
                 }
+                persistQuiz(quiz)
             } else {
                 _state.update { it.copy(isLoading = false) }
             }
@@ -160,17 +234,21 @@ class AssessmentArenaViewModel @Inject constructor(
     
     fun toggleHint() {
         val quiz = _state.value.activeQuiz ?: return
+        val updated = quiz.copy(isHintVisible = !quiz.isHintVisible)
         _state.update {
-            it.copy(activeQuiz = quiz.copy(isHintVisible = !quiz.isHintVisible))
+            it.copy(activeQuiz = updated)
         }
+        persistQuiz(updated)
     }
 
     fun selectOption(optionId: String) {
         val quiz = _state.value.activeQuiz ?: return
         if (quiz.isAnswerSubmitted) return
+        val updated = quiz.copy(selectedOptionId = optionId)
         _state.update {
-            it.copy(activeQuiz = quiz.copy(selectedOptionId = optionId))
+            it.copy(activeQuiz = updated)
         }
+        persistQuiz(updated)
     }
 
     fun submitAnswer() {
@@ -180,15 +258,15 @@ class AssessmentArenaViewModel @Inject constructor(
         val isCorrect = quiz.selectedOptionId in currentItem.correctOptionIds
         val newCorrectCount = if (isCorrect) quiz.correctCount + 1 else quiz.correctCount
 
+        val updated = quiz.copy(
+            isAnswerSubmitted = true,
+            isCorrect = isCorrect,
+            correctCount = newCorrectCount,
+        )
         _state.update {
-            it.copy(
-                activeQuiz = quiz.copy(
-                    isAnswerSubmitted = true,
-                    isCorrect = isCorrect,
-                    correctCount = newCorrectCount,
-                )
-            )
+            it.copy(activeQuiz = updated)
         }
+        persistQuiz(updated)
     }
 
     fun nextQuestion() {
@@ -198,16 +276,16 @@ class AssessmentArenaViewModel @Inject constructor(
         val nextIndex = quiz.currentIndex + 1
         val count = quiz.itemOrder.size.takeIf { it > 0 } ?: quiz.items.size
         if (nextIndex < count) {
+            val updated = quiz.copy(
+                currentIndex = nextIndex,
+                selectedOptionId = null,
+                isAnswerSubmitted = false,
+                isCorrect = false,
+            )
             _state.update {
-                it.copy(
-                    activeQuiz = quiz.copy(
-                        currentIndex = nextIndex,
-                        selectedOptionId = null,
-                        isAnswerSubmitted = false,
-                        isCorrect = false,
-                    )
-                )
+                it.copy(activeQuiz = updated)
             }
+            persistQuiz(updated)
         } else {
             // Quiz finished! One pass rule for every surface (T2.2); a retake
             // after a pass is practice and grants nothing (T2.3).
@@ -225,18 +303,20 @@ class AssessmentArenaViewModel @Inject constructor(
                 awardRewards(quiz.packId, starsAwarded, tokensAwarded)
             }
 
+            val finishedQuiz = quiz.copy(
+                isFinished = true,
+                isPassed = passed,
+                isPractice = isPractice,
+                earnedStars = starsAwarded,
+                earnedTokens = tokensAwarded,
+            )
             _state.update {
                 it.copy(
-                    activeQuiz = quiz.copy(
-                        isFinished = true,
-                        isPassed = passed,
-                        isPractice = isPractice,
-                        earnedStars = starsAwarded,
-                        earnedTokens = tokensAwarded,
-                    ),
+                    activeQuiz = finishedQuiz,
                     showCelebrationDialog = passed && !isPractice,
                 )
             }
+            persistQuiz(finishedQuiz)
         }
     }
 
@@ -287,6 +367,7 @@ class AssessmentArenaViewModel @Inject constructor(
 
     fun exitQuiz() {
         _state.update { it.copy(activeQuiz = null, currentPack = null, showCelebrationDialog = false) }
+        persistQuiz(null)
     }
 
     fun restartQuiz() {
@@ -297,26 +378,54 @@ class AssessmentArenaViewModel @Inject constructor(
             items = pack.items.map { item -> item.sequence.toString() to item.options.map { it.id } },
             random = quizRandom.randomFor(nextAttempt),
         )
+        val restarted = quiz.copy(
+            currentIndex = 0,
+            selectedOptionId = null,
+            isAnswerSubmitted = false,
+            isCorrect = false,
+            isHintVisible = false,
+            correctCount = 0,
+            isFinished = false,
+            isPassed = false,
+            isPractice = false,
+            earnedStars = 0,
+            earnedTokens = 0,
+            attemptNumber = nextAttempt,
+            itemOrder = order.itemOrder,
+            optionOrder = order.optionOrder,
+        )
         _state.update {
             it.copy(
-                activeQuiz = quiz.copy(
-                    currentIndex = 0,
-                    selectedOptionId = null,
-                    isAnswerSubmitted = false,
-                    isCorrect = false,
-                    isHintVisible = false,
-                    correctCount = 0,
-                    isFinished = false,
-                    isPassed = false,
-                    isPractice = false,
-                    earnedStars = 0,
-                    earnedTokens = 0,
-                    attemptNumber = nextAttempt,
-                    itemOrder = order.itemOrder,
-                    optionOrder = order.optionOrder,
-                ),
+                activeQuiz = restarted,
                 showCelebrationDialog = false,
             )
         }
+        persistQuiz(restarted)
+    }
+
+    private companion object {
+        const val KEY_PACK = "arena_pack_id"
+        const val KEY_INDEX = "arena_current_index"
+        const val KEY_SELECTED = "arena_selected_option"
+        const val KEY_SUBMITTED = "arena_answer_submitted"
+        const val KEY_CORRECT = "arena_is_correct"
+        const val KEY_HINT = "arena_hint_visible"
+        const val KEY_CORRECT_COUNT = "arena_correct_count"
+        const val KEY_FINISHED = "arena_finished"
+        const val KEY_PASSED = "arena_passed"
+        const val KEY_PRACTICE = "arena_practice"
+        const val KEY_ATTEMPT = "arena_attempt_number"
+        const val KEY_TOTAL = "arena_total"
+        const val KEY_PASSING = "arena_passing_correct"
+        const val KEY_STARS = "arena_earned_stars"
+        const val KEY_TOKENS = "arena_earned_tokens"
+        const val KEY_ITEM_ORDER = "arena_item_order"
+        const val KEY_OPTION_ORDER = "arena_option_order"
+
+        val ARENA_KEYS = listOf(
+            KEY_PACK, KEY_INDEX, KEY_SELECTED, KEY_SUBMITTED, KEY_CORRECT, KEY_HINT,
+            KEY_CORRECT_COUNT, KEY_FINISHED, KEY_PASSED, KEY_PRACTICE, KEY_ATTEMPT,
+            KEY_TOTAL, KEY_PASSING, KEY_STARS, KEY_TOKENS, KEY_ITEM_ORDER, KEY_OPTION_ORDER,
+        )
     }
 }
