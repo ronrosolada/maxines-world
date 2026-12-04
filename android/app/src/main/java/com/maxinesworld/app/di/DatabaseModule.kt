@@ -1,55 +1,30 @@
 package com.maxinesworld.app.di
 
 import android.content.Context
-import android.database.sqlite.SQLiteDatabase
 import androidx.room.Room
+import com.maxinesworld.app.DatabaseReadyGate
 import com.maxinesworld.coredatabase.*
 import dagger.Module
 import dagger.Provides
 import dagger.hilt.InstallIn
 import dagger.hilt.android.qualifiers.ApplicationContext
 import dagger.hilt.components.SingletonComponent
-import java.io.File
 import javax.inject.Singleton
 
 @Module
 @InstallIn(SingletonComponent::class)
 object DatabaseModule {
 
-    private const val DB_NAME = "maxines_world.db"
-
-    /**
-     * Corruption guard (audit F2, 2026-08-06): before Room opens the DB,
-     * run `PRAGMA quick_check(1)` on the raw file. If the database is
-     * corrupt, quarantine it (rename to *.corrupt-<ts> for support) instead
-     * of crash-looping on open — Room then recreates a fresh database and
-     * the app stays usable for the child.
-     */
-    private fun quarantineCorruptDatabaseIfNeeded(context: Context) {
-        val dbFile = context.getDatabasePath(DB_NAME)
-        if (!dbFile.exists()) return
-        val healthy = runCatching {
-            SQLiteDatabase.openDatabase(
-                dbFile.path, null, SQLiteDatabase.OPEN_READONLY
-            ).use { db ->
-                db.rawQuery("PRAGMA quick_check(1)", null).use { cursor ->
-                    cursor.moveToFirst() &&
-                        cursor.getString(0).equals("ok", ignoreCase = true)
-                }
-            }
-        }.getOrDefault(false)
-        if (healthy) return
-        val stamp = System.currentTimeMillis()
-        listOf("", "-wal", "-shm").forEach { suffix ->
-            val f = File(dbFile.path + suffix)
-            if (f.exists()) f.renameTo(File(f.path + ".corrupt-$stamp"))
-        }
-    }
+    private const val DB_NAME = com.maxinesworld.coredatabase.DatabaseCorruptionGuard.DB_NAME
 
     @Provides
     @Singleton
     fun provideDatabase(@ApplicationContext context: Context): MaxinesDatabase {
-        quarantineCorruptDatabaseIfNeeded(context)
+        // The guard runs on Dispatchers.IO in Application.onCreate; wait for it before
+        // Room touches the file. On the normal path this gate is already complete.
+        if (!DatabaseReadyGate.isReady) {
+            kotlinx.coroutines.runBlocking { DatabaseReadyGate.await() }
+        }
         return Room.databaseBuilder(context, MaxinesDatabase::class.java, DB_NAME)
             // Fail closed: child progress must never be silently discarded.
             .addMigrations(*MaxinesMigrations.ALL_MIGRATIONS)

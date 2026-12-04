@@ -137,6 +137,8 @@ fun MaxinesNavGraph(navController: NavHostController) {
     }
 
     LaunchedEffect(Unit) {
+        // Application.onCreate runs the corruption guard off-main before Room opens.
+        DatabaseReadyGate.await()
         val parentDao = entryPoint.parentAccountDao()
         val childDao = entryPoint.childProfileDao()
         val authManager = entryPoint.authManager()

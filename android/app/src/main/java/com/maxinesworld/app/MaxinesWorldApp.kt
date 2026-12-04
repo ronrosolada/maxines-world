@@ -2,6 +2,7 @@ package com.maxinesworld.app
 
 import android.app.Application
 import com.maxinesworld.coredatabase.ChildProfileDao
+import com.maxinesworld.coredatabase.DatabaseCorruptionGuard
 import com.maxinesworld.coredatabase.ParentAccountDao
 import com.maxinesworld.featureprogress.ProgressSyncWorker
 import com.maxinesworld.featureprogress.SyncPolicy
@@ -22,8 +23,16 @@ class MaxinesWorldApp : Application() {
 
     override fun onCreate() {
         super.onCreate()
-        cancelLegacySyncWork()
         cleanupStaleVoiceRecordings()
+        scope.launch {
+            try {
+                DatabaseCorruptionGuard.checkAndQuarantine(this@MaxinesWorldApp)
+            } finally {
+                // Room providers wait for this gate; always release it, even on failure.
+                DatabaseReadyGate.complete()
+            }
+            cancelLegacySyncWorkInternal()
+        }
     }
 
     private fun cleanupStaleVoiceRecordings() {
@@ -40,18 +49,16 @@ class MaxinesWorldApp : Application() {
      * DAOs come from an entry point rather than field injection: Hilt's compiler cannot
      * read the Kotlin 2.1 metadata of a members-injected Application class.
      */
-    private fun cancelLegacySyncWork() {
+    private suspend fun cancelLegacySyncWorkInternal() {
         if (SyncPolicy.syncEnabled) return
-        scope.launch {
-            val entryPoint = EntryPointAccessors.fromApplication(
-                this@MaxinesWorldApp,
-                SyncStartupEntryPoint::class.java,
-            )
-            val parent = entryPoint.parentAccountDao().getParent() ?: return@launch
-            val childIds = entryPoint.childProfileDao().getByParent(parent.id).map { it.id }
-            if (childIds.isEmpty()) return@launch
-            ProgressSyncWorker.cancelLegacySyncWork(this@MaxinesWorldApp, childIds)
-        }
+        val entryPoint = EntryPointAccessors.fromApplication(
+            this@MaxinesWorldApp,
+            SyncStartupEntryPoint::class.java,
+        )
+        val parent = entryPoint.parentAccountDao().getParent() ?: return
+        val childIds = entryPoint.childProfileDao().getByParent(parent.id).map { it.id }
+        if (childIds.isEmpty()) return
+        ProgressSyncWorker.cancelLegacySyncWork(this@MaxinesWorldApp, childIds)
     }
 }
 

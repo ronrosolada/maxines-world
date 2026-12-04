@@ -480,7 +480,9 @@ fun ParentDashboardScreen(childId: String, onBack: () -> Unit, viewModel: Parent
     val earnedBadgeIds by viewModel.earnedBadgeIds.collectAsStateWithLifecycle()
     val context = LocalContext.current
     var showAwardStickerDialog by remember { mutableStateOf(false) }
+    var dbQuarantinedAt by remember { mutableStateOf<Long?>(null) }
 
+    LaunchedEffect(Unit) { dbQuarantinedAt = DatabaseCorruptionGuard.quarantinedAt(context) }
     LaunchedEffect(childId) { viewModel.load(childId) }
 
     Column(Modifier.fillMaxSize()) {
@@ -505,6 +507,24 @@ fun ParentDashboardScreen(childId: String, onBack: () -> Unit, viewModel: Parent
                     .padding(horizontal = 24.dp, vertical = 24.dp),
                 verticalArrangement = Arrangement.spacedBy(24.dp)
             ) {
+                dbQuarantinedAt?.let { stamp ->
+                    Card(colors = CardDefaults.cardColors(containerColor = Color(0xFFFFE0E0))) {
+                        Row(Modifier.padding(16.dp), verticalAlignment = Alignment.Top) {
+                            Icon(Icons.Filled.Warning, contentDescription = null, tint = Color(0xFF8B1A1A))
+                            Spacer(Modifier.width(12.dp))
+                            Column {
+                                Text("Database copy kept for support", fontWeight = FontWeight.Bold, color = Color(0xFF5C0000))
+                                Text(
+                                    "We found a damaged database and kept a copy (" +
+                                        "${DatabaseCorruptionGuard.DB_NAME}.corrupt-$stamp) instead of deleting it. " +
+                                        "The app started with a fresh database. Contact support to restore.",
+                                    color = Color(0xFF5C0000),
+                                )
+                            }
+                        }
+                    }
+                }
+
                 if (state.clockMovedBack) {
                     Card(colors = CardDefaults.cardColors(containerColor = Color(0xFFFFF3CD))) {
                         Row(Modifier.padding(16.dp), verticalAlignment = Alignment.Top) {
