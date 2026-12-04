@@ -49,7 +49,7 @@ class BadgeAwarderTransactionTest {
             expeditions[value.weekKey] = value
         }
         coEvery { collectedBadgeDao.getAllByChild(childId) } answers { collectedBadges.toList() }
-        coEvery { collectedBadgeDao.insert(any()) } answers { collectedBadges.add(firstArg()) }
+        coEvery { collectedBadgeDao.insert(any()) } answers { collectedBadges.add(firstArg()); 1L }
         coEvery { badgeLoader.loadAll() } returns allTestBadges
         mockDate("2026-08-03")
     }

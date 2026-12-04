@@ -179,7 +179,7 @@ private fun PokemonStyleBadgeSlot(
     modifier: Modifier,
     onClick: () -> Unit
 ) {
-    val stateLabel = if (badge.isCollected) "Collected" else "Locked — complete lessons to earn"
+    val stateLabel = if (badge.isCollected) "Collected" else "Locked — pass quizzes to meet this animal"
     val reduceMotion = LocalAnimationsDisabled.current
     // P1 fix: locked shake removed (punitive). Now supportive static with explanatory stateDescription.
     // Collected still has gentle one-shot popIn + optional single-cycle breathe gated; no infinite loops.

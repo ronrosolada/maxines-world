@@ -46,7 +46,7 @@ class BadgeAwarderTest {
         coEvery { expeditionDao.getByChildAndWeek(childId, any()) } answers { current }
         coEvery { expeditionDao.upsert(any()) } answers { current = firstArg() }
         coEvery { collectedBadgeDao.getAllByChild(childId) } answers { collectedBadges.toList() }
-        coEvery { collectedBadgeDao.insert(any()) } answers { collectedBadges.add(firstArg()) }
+        coEvery { collectedBadgeDao.insert(any()) } answers { collectedBadges.add(firstArg()); 1L }
         coEvery { badgeLoader.loadAll() } returns badges
         mockDate("2026-08-03") // Monday; all following dates are the same week.
     }
