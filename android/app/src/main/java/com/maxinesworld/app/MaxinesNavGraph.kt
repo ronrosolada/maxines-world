@@ -409,8 +409,6 @@ fun MaxinesNavGraph(navController: NavHostController) {
                 onPlayVideo = viewModel::playVideo,
                 onStopPlaying = viewModel::stopPlaying,
                 onDownloadSingle = viewModel::downloadSingle,
-                onDownloadAll = viewModel::downloadAll,
-                onClearDownloads = viewModel::clearAllDownloads,
             )
         }
 

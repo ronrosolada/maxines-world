@@ -61,8 +61,6 @@ fun QuickBitsScreen(
     onPlayVideo: (QuickBitItemUi) -> Unit,
     onStopPlaying: () -> Unit,
     onDownloadSingle: (QuickBitItemUi) -> Unit,
-    onDownloadAll: () -> Unit,
-    onClearDownloads: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val filteredItems = remember(state.items, state.selectedCategory) {
@@ -73,7 +71,6 @@ fun QuickBitsScreen(
         }
     }
 
-    var showDownloadDialog by remember { mutableStateOf(false) }
     val context = LocalContext.current
     val player = remember(context) {
         ExoPlayer.Builder(context).build().apply {
@@ -213,52 +210,6 @@ fun QuickBitsScreen(
                         }
                     }
 
-                    // Bulk Download Status / Trigger Button
-                    Surface(
-                        onClick = { showDownloadDialog = true },
-                        shape = RoundedCornerShape(20.dp),
-                        color = if (state.bulkProgress.isRunning) SunshineGold else VillageTeal.copy(alpha = 0.9f),
-                        modifier = Modifier.height(40.dp)
-                    ) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            modifier = Modifier.padding(horizontal = 14.dp)
-                        ) {
-                            if (state.bulkProgress.isRunning) {
-                                CircularProgressIndicator(
-                                    modifier = Modifier.size(16.dp),
-                                    strokeWidth = 2.dp,
-                                    color = DeepNight
-                                )
-                                Spacer(Modifier.width(8.dp))
-                                Text(
-                                    "${state.bulkProgress.completedVideos}/${state.bulkProgress.totalVideos}",
-                                    fontWeight = FontWeight.Bold,
-                                    fontSize = 13.sp,
-                                    color = DeepNight
-                                )
-                            } else {
-                                val readyCount = state.items.count { it.isDownloaded }
-                                Icon(
-                                    imageVector = if (readyCount == state.items.size && state.items.isNotEmpty()) {
-                                        Icons.Default.CheckCircle
-                                    } else {
-                                        Icons.Default.Download
-                                    },
-                                    contentDescription = null,
-                                    tint = White,
-                                    modifier = Modifier.size(18.dp)
-                                )
-                                Spacer(Modifier.width(6.dp))
-                                Text(
-                                    if (readyCount == state.items.size && state.items.isNotEmpty()) "All Offline" else "Download All",
-                                    fontWeight = FontWeight.Bold,
-                                    fontSize = 13.sp,
-                                    color = White
-                                )
-                            }
-                        }
-                    }
                 }
 
                 Spacer(Modifier.height(10.dp))
@@ -340,97 +291,6 @@ fun QuickBitsScreen(
                 }
             }
         }
-    }
-
-    // Bulk Download Management Modal Dialog
-    if (showDownloadDialog) {
-        AlertDialog(
-            onDismissRequest = { showDownloadDialog = false },
-            title = {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Icon(Icons.Default.OfflinePin, contentDescription = null, tint = VillageTeal)
-                    Spacer(Modifier.width(8.dp))
-                    Text("Offline Videos Manager", fontWeight = FontWeight.Bold)
-                }
-            },
-            text = {
-                val downloadedCount = state.items.count { it.isDownloaded }
-                val totalCount = state.items.size
-                val downloadedMb = state.downloadedStorageBytes / (1024.0 * 1024.0)
-                val totalMb = state.totalStorageBytes / (1024.0 * 1024.0)
-
-                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    Text(
-                        "Download all ${state.items.size} educational videos to watch anytime without internet.",
-                        fontSize = 14.sp,
-                        color = Ink
-                    )
-
-                    Surface(
-                        shape = RoundedCornerShape(12.dp),
-                        color = Cream,
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        Column(modifier = Modifier.padding(14.dp)) {
-                            Text(
-                                "Downloaded: $downloadedCount / $totalCount videos",
-                                fontWeight = FontWeight.Bold,
-                                fontSize = 15.sp,
-                                color = Ink
-                            )
-                            Text(
-                                String.format("%.1f MB / %.1f MB total", downloadedMb, totalMb),
-                                fontSize = 13.sp,
-                                color = Ink.copy(alpha = 0.65f)
-                            )
-                            if (state.bulkProgress.isRunning) {
-                                Spacer(Modifier.height(8.dp))
-                                LinearProgressIndicator(
-                                    progress = {
-                                        if (state.bulkProgress.totalBytes > 0) {
-                                            (state.bulkProgress.downloadedBytes.toFloat() / state.bulkProgress.totalBytes.toFloat())
-                                        } else 0f
-                                    },
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .height(8.dp)
-                                        .clip(RoundedCornerShape(4.dp)),
-                                    color = VillageTeal,
-                                    trackColor = Color.LightGray
-                                )
-                                state.bulkProgress.currentItemTitle?.let { title ->
-                                    Spacer(Modifier.height(4.dp))
-                                    Text(
-                                        "Downloading: $title",
-                                        fontSize = 11.sp,
-                                        color = VillageTeal,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis
-                                    )
-                                }
-                            }
-                        }
-                    }
-                }
-            },
-            confirmButton = {
-                Button(
-                    onClick = {
-                        showDownloadDialog = false
-                        onDownloadAll()
-                    },
-                    enabled = !state.bulkProgress.isRunning && state.items.any { !it.isDownloaded },
-                    colors = ButtonDefaults.buttonColors(containerColor = VillageTeal)
-                ) {
-                    Text("Download All (253 MB)", color = White, fontWeight = FontWeight.Bold)
-                }
-            },
-            dismissButton = {
-                TextButton(onClick = { showDownloadDialog = false }) {
-                    Text("Close", color = Ink)
-                }
-            }
-        )
     }
 }
 
