@@ -15,6 +15,7 @@ data class AssessmentPackMetadata(
     val curriculum: String, // "ph", "sg", "us"
     val curriculumName: String,
     val flagEmoji: String,
+    val language: String = "en", // "en" or "fil"; drives arena copy and TTS
     val title: String,
     val description: String,
     val badgeKey: String,
@@ -30,6 +31,7 @@ data class AssessmentPack(
     val curriculum: String,
     val curriculumName: String,
     val flagEmoji: String,
+    val language: String = "en", // "en" or "fil"; drives arena copy and TTS
     val title: String,
     val description: String,
     val badgeKey: String,

@@ -115,13 +115,16 @@ class Smoke:
         print("stage: arena")
         self.tap(text="Enter arena")
         self.wait(text="Assessment Arena")
-        subject = self.wait_any(
-            ["Bayan at Kultura", "Number Fun", "Discovery", "Story Time", "Kindness"]
-        )
-        self.tap(text=subject)
+        # Makabansa's Philippine pack is Filipino; its arena copy must come from
+        # pack metadata, not from the pack id.
+        self.tap(text="Bayan at Kultura")
         self.wait(text="Take quiz")
         self.tap(text="Take quiz")
         self.wait(text="Q1 of 10")
+        if not self.find(text="Tingnan ang Sagot"):
+            raise AssertionError("Filipino pack did not render Filipino arena copy")
+        if self.find(text="Check Answer"):
+            raise AssertionError("Filipino pack fell back to English arena copy")
         print("stage: arena q1")
 
         print("stage: relaunch home")

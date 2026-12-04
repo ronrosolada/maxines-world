@@ -35,6 +35,8 @@ def validate_arena(packs_dir: Path) -> tuple[bool, list[str], dict]:
 
     catalog_pack_ids = set()
     catalog_files = set()
+    catalog_languages = {}
+    valid_languages = {"en", "fil"}
 
     for idx, pack_meta in enumerate(catalog_packs):
         pid = pack_meta.get("id")
@@ -44,6 +46,14 @@ def validate_arena(packs_dir: Path) -> tuple[bool, list[str], dict]:
         if pid in catalog_pack_ids:
             errors.append(f"Duplicate pack id in catalog: {pid}")
         catalog_pack_ids.add(pid)
+
+        language = pack_meta.get("language")
+        if language not in valid_languages:
+            errors.append(
+                f"Pack {pid} has invalid language {language!r}; expected one of {sorted(valid_languages)}"
+            )
+        else:
+            catalog_languages[pid] = language
 
         rel_file = pack_meta.get("file")
         if not rel_file:
@@ -79,6 +89,16 @@ def validate_arena(packs_dir: Path) -> tuple[bool, list[str], dict]:
         pid = pack_data.get("id")
         if not pid:
             errors.append(f"{file_name} missing 'id'")
+        language = pack_data.get("language")
+        if language not in valid_languages:
+            errors.append(
+                f"{file_name} has invalid language {language!r}; expected one of {sorted(valid_languages)}"
+            )
+        elif catalog_languages.get(pid) != language:
+            errors.append(
+                f"{file_name} language {language!r} does not match catalog language "
+                f"{catalog_languages.get(pid)!r} for pack {pid}"
+            )
         items = pack_data.get("items", [])
         if not isinstance(items, list):
             errors.append(f"{file_name}: 'items' must be a list")

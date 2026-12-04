@@ -58,6 +58,7 @@ class AssessmentArenaViewModelTest {
         curriculum = "ph",
         curriculumName = "Philippine DepEd",
         flagEmoji = "🇵🇭",
+        language = "fil",
         title = "Grade 3 Math: PH",
         description = "Test Description",
         badgeKey = "badge_math_ph",
@@ -70,6 +71,7 @@ class AssessmentArenaViewModelTest {
         curriculum = "ph",
         curriculumName = "Philippine DepEd",
         flagEmoji = "🇵🇭",
+        language = "fil",
         title = "Grade 3 Math: PH",
         description = "Test Description",
         badgeKey = "badge_math_ph",
@@ -139,6 +141,7 @@ class AssessmentArenaViewModelTest {
         val quiz = vm.state.value.activeQuiz
         assertNotNull(quiz)
         assertEquals("math-g3-ph", quiz?.packId)
+        assertEquals("fil", quiz?.language)
         assertEquals(10, quiz?.items?.size)
         assertEquals(0, quiz?.currentIndex)
         assertFalse(quiz?.isAnswerSubmitted == true)

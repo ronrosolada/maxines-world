@@ -6,9 +6,9 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class ArenaExperiencePolicyTest {
-    @Test fun `Filipino family packs use localized arena copy and TTS`() {
-        listOf("filipino-g3", "makabansa-q1", "gmrc-kindness", "pack-fil-PH").forEach { id ->
-            val copy = arenaCopy(id)
+    @Test fun `Filipino language uses localized arena copy and TTS`() {
+        listOf("fil", "fil-PH", "Filipino", "tagalog").forEach { language ->
+            val copy = arenaCopy(language)
             assertTrue(copy.isFilipino)
             assertEquals("Tama! Napakagaling!", copy.correctHeader)
             assertEquals("Pahiwatig ni Milo:", copy.clueHeader)
@@ -22,14 +22,20 @@ class ArenaExperiencePolicyTest {
         }
     }
 
-    @Test fun `English subject packs retain English arena copy`() {
-        listOf("mathematics-g3", "science-g3", "english-g3").forEach { id ->
-            val copy = arenaCopy(id)
+    @Test fun `English language retains English arena copy`() {
+        listOf("en", "en-US", "english", null, "").forEach { language ->
+            val copy = arenaCopy(language)
             assertFalse(copy.isFilipino)
             assertEquals("Correct! Awesome job!", copy.correctHeader)
             assertEquals("Milo's learning clue:", copy.clueHeader)
             assertEquals("Check Answer", copy.checkAnswer)
             assertEquals("en-US", copy.ttsLanguage)
+        }
+    }
+
+    @Test fun `pack ids do not decide the language`() {
+        listOf("filipino-g3", "makabansa-q1", "gmrc-kindness", "pack-fil-PH").forEach { id ->
+            assertFalse("$id must be resolved through its language field", arenaCopy(id).isFilipino)
         }
     }
 
