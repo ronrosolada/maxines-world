@@ -6,6 +6,7 @@ Android `versionName`.
 
 ## [Unreleased]
 
+- **WP4 (A-2, A-11, B-9, B-10):** The video quiz now saves its claim with the attempt (claim state + attempt id are persisted), so a pass interrupted by process death resumes instead of vanishing; the pass reward and mastery evidence are keyed by the attempt so a replayed callback or retry cannot post twice; replay passes refresh the best score through a raise-only statement instead of read-modify-write; the retry button is disabled while a claim is pending and a pending claim shows “Saving your stars…”.
 - **T1.1:** Corrected the video-quiz math keys — `yt-inczdfejnyc` no longer teaches that 41 is even, and four place-value items now have exactly one correct option.
 - **T1.2:** Fixed the named item-level content errors (tadpole options, answer-in-prompt Filipino items, Grade 3 rounding wording, Banaue age, duplicated Agila, Kami/Tayo context, fraction-interval wording, Filipino rounding explanation, iris/pupil explanation, monotreme caveat) and replaced joke distractors in the GMRC and Makabansa packs.
 - **T1.8:** Deleted the stale copy of the 18 Arena packs under `core-content`; the app's packs are the only copy that ships.
