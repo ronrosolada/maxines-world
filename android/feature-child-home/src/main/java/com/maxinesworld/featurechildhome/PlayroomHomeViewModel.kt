@@ -5,10 +5,9 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.maxinesworld.corecontent.ModuleCatalog
 import com.maxinesworld.coremodel.MediaAsset
-import com.maxinesworld.coremodel.currentLearningStreak
-import com.maxinesworld.coremodel.localLearningDates
 import com.maxinesworld.coredatabase.ChildProfileDao
 import com.maxinesworld.coredatabase.ChildProfileEntity
+import com.maxinesworld.coredatabase.DailyQuestCompletionDao
 import com.maxinesworld.coredatabase.GodModeManager
 import com.maxinesworld.coredatabase.InventoryDao
 import com.maxinesworld.coredatabase.LessonCompletionDao
@@ -23,6 +22,7 @@ import com.maxinesworld.featurerewards.SanctuaryCatalog
 import com.maxinesworld.featurerewards.TreatShopCatalog
 import dagger.hilt.android.lifecycle.HiltViewModel
 import java.time.Clock
+import java.time.DayOfWeek
 import java.time.Duration
 import java.time.Instant
 import java.time.LocalDate
@@ -47,21 +47,16 @@ import javax.inject.Inject
 
 private const val ARENA_REWARD_PREFIX = "assessment_arena_passed:"
 
-internal fun streakDaysFromTimestamps(
-    timestamps: Iterable<Long>,
-    zone: ZoneId,
+internal fun rangerDaysThisWeek(
+    dayKeys: Iterable<String>,
     today: LocalDate,
-): Int = currentLearningStreak(
-    localDates = localLearningDates(timestamps, zone),
-    today = today,
-)
-
-internal fun streakDaysForProfile(
-    profile: ChildProfileEntity?,
-    timestamps: Iterable<Long>,
-    zone: ZoneId,
-    today: LocalDate,
-): Int = profile?.let { streakDaysFromTimestamps(timestamps, zone, today) } ?: 0
+): Set<DayOfWeek> {
+    val monday = today.minusDays((today.dayOfWeek.value - 1).toLong())
+    return dayKeys.mapNotNull { runCatching { LocalDate.parse(it) }.getOrNull() }
+        .filter { !it.isBefore(monday) && !it.isAfter(today) }
+        .map { it.dayOfWeek }
+        .toSet()
+}
 
 internal fun millisUntilNextLocalMidnight(now: Instant, zone: ZoneId): Long {
     val today = now.atZone(zone).toLocalDate()
@@ -111,6 +106,7 @@ class PlayroomHomeViewModel @Inject constructor(
     private val childProfileDao: ChildProfileDao,
     private val lessonCompletionDao: LessonCompletionDao,
     private val progressEventDao: ProgressEventDao,
+    private val dailyQuestCompletionDao: DailyQuestCompletionDao,
     private val badgeAwarder: BadgeAwarder,
     private val rewardDao: RewardDao,
     private val inventoryDao: InventoryDao,
@@ -132,7 +128,7 @@ class PlayroomHomeViewModel @Inject constructor(
     private var videoProgressJob: Job? = null
     private var finalContentJob: Job? = null
     private val baseContent = MutableStateFlow<PlayroomHomeUiState.Content?>(null)
-    private val streakDays = MutableStateFlow(0)
+    private val rangerDays = MutableStateFlow<Set<DayOfWeek>>(emptySet())
     private val videoAssets = MutableStateFlow<List<MediaAsset>?>(null)
     private val passedVideoIds = MutableStateFlow<Set<String>>(emptySet())
 
@@ -145,25 +141,27 @@ class PlayroomHomeViewModel @Inject constructor(
 
     private fun collectStreak() {
         streakJob?.cancel()
-        streakDays.value = 0
+        rangerDays.value = emptySet()
         streakJob = viewModelScope.launch {
             try {
                 val zone = ZoneId.systemDefault()
+                // G-A5: progress_events has no live writer, so the old streak was
+                // always zero. Daily-quest completions are the one table the live
+                // loop actually writes; count distinct days, never a consecutive
+                // run, so a missed day is simply an unfilled paw.
                 combine(
-                    childProfileDao.observeById(childId),
-                    progressEventDao.observeTimestampsByChild(childId),
+                    dailyQuestCompletionDao.observeDistinctDayKeys(childId),
                     localDateChangeSource.observe(zone),
-                ) { profile, timestamps, today ->
-                    streakDaysForProfile(profile, timestamps, zone, today)
-                }.collect { streak ->
-                    streakDays.value = streak
+                ) { dayKeys, today ->
+                    rangerDaysThisWeek(dayKeys, today)
+                }.collect { days ->
+                    rangerDays.value = days
                 }
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (_: Exception) {
-                // Streaks are informational; a database read failure must not
-                // replace a usable child home or fabricate a non-zero value.
-                streakDays.value = 0
+                // Informational only; a read failure must not replace the home.
+                rangerDays.value = emptySet()
             }
         }
     }
@@ -196,9 +194,9 @@ class PlayroomHomeViewModel @Inject constructor(
     private fun collectFinalContent() {
         finalContentJob?.cancel()
         finalContentJob = viewModelScope.launch {
-            combine(baseContent, videoAssets, passedVideoIds, streakDays) { content, assets, passed, streak ->
+            combine(baseContent, videoAssets, passedVideoIds, rangerDays) { content, assets, passed, days ->
                 content?.let {
-                    withVideoProgress(it, assets, passed).copy(streakDays = streak)
+                    withVideoProgress(it, assets, passed).copy(rangerDaysThisWeek = days)
                 }
             }.collect { content ->
                 if (content != null) _state.value = content

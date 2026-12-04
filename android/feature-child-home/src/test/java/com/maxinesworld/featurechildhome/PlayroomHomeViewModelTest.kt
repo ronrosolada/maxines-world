@@ -23,6 +23,7 @@ import com.maxinesworld.featurerewards.ChallengeProgress
 import com.maxinesworld.featurerewards.DailyQuestRewardWriter
 import io.mockk.*
 import java.time.Clock
+import java.time.DayOfWeek
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
@@ -374,84 +375,52 @@ class PlayroomHomeViewModelTest {
     }
 
     @Test
-    fun `child home exposes the live streak from progress timestamps`() = runTest(dispatcher) {
-        val zone = ZoneId.systemDefault()
-        val today = LocalDate.now(zone)
+    fun `child home counts distinct quest days this week`() = runTest(dispatcher) {
+        val today = LocalDate.of(2026, 8, 5) // Wednesday
         val vm = buildViewModel(
-            streakTimestamps = listOf(
-                timestampFor(today, zone),
-                timestampFor(today.minusDays(1), zone),
-            ),
+            completedQuestDayKeys = listOf("2026-08-03", "2026-08-05"),
+            dayFlow = flowOf(today),
         )
         advanceUntilIdle()
 
-        assertEquals(2, content(vm).streakDays)
+        assertEquals(setOf(DayOfWeek.MONDAY, DayOfWeek.WEDNESDAY), content(vm).rangerDaysThisWeek)
     }
 
     @Test
-    fun `stale progress becomes a zero streak`() = runTest(dispatcher) {
-        val zone = ZoneId.systemDefault()
+    fun `a missed day stays unfilled instead of resetting the count`() = runTest(dispatcher) {
+        val today = LocalDate.of(2026, 8, 6) // Thursday
         val vm = buildViewModel(
-            streakTimestamps = listOf(timestampFor(LocalDate.now(zone).minusDays(3), zone)),
+            completedQuestDayKeys = listOf("2026-08-03", "2026-08-05"),
+            dayFlow = flowOf(today),
         )
         advanceUntilIdle()
 
-        assertEquals(0, content(vm).streakDays)
+        assertEquals(2, content(vm).rangerDaysThisWeek.size)
     }
 
     @Test
-    fun `streak timestamp database errors leave usable home content with zero streak`() = runTest(dispatcher) {
-        val vm = buildViewModel(streakTimestampLoadFails = true)
+    fun `quest day database errors leave a usable home with no ranger days`() = runTest(dispatcher) {
+        val vm = buildViewModel(questDayKeyLoadFails = true)
         advanceUntilIdle()
 
         assertTrue(vm.state.value is PlayroomHomeUiState.Content)
-        assertEquals(0, content(vm).streakDays)
+        assertEquals(emptySet<DayOfWeek>(), content(vm).rangerDaysThisWeek)
     }
 
     @Test
-    fun `missing child and empty progress use safe empty streak state`() = runTest(dispatcher) {
-        val vm = buildViewModel(childName = null)
-        advanceUntilIdle()
-
-        assertEquals("", content(vm).childName)
-        assertEquals(0, content(vm).streakDays)
-    }
-
-    @Test
-    fun `missing child profile hides today's progress from the streak`() = runTest(dispatcher) {
-        val zone = ZoneId.systemDefault()
-        val vm = buildViewModel(
-            childName = null,
-            streakTimestamps = listOf(timestampFor(LocalDate.now(zone), zone)),
+    fun `ranger week keeps only days between Monday and today`() {
+        val today = LocalDate.of(2026, 8, 6) // Thursday
+        val days = rangerDaysThisWeek(
+            dayKeys = listOf("2026-08-02", "2026-08-03", "2026-08-06", "2026-08-07", "not-a-date"),
+            today = today,
         )
-        advanceUntilIdle()
 
-        assertEquals(0, content(vm).streakDays)
+        assertEquals(setOf(DayOfWeek.MONDAY, DayOfWeek.THURSDAY), days)
     }
 
     @Test
-    fun `streak adapter uses the shared live streak definition deterministically`() {
-        val zone = ZoneId.of("Asia/Manila")
-        val today = LocalDate.of(2026, 8, 5)
-
-        assertEquals(
-            0,
-            streakDaysFromTimestamps(
-                timestamps = listOf(timestampFor(today.minusDays(3), zone)),
-                zone = zone,
-                today = today,
-            ),
-        )
-    }
-
-    @Test
-    fun `same timestamps become stale when evaluated on the next local date`() {
-        val zone = ZoneId.of("Asia/Manila")
-        val today = LocalDate.of(2026, 8, 5)
-        val timestamps = listOf(timestampFor(today.minusDays(1), zone))
-
-        assertEquals(1, streakDaysFromTimestamps(timestamps, zone, today))
-        assertEquals(0, streakDaysFromTimestamps(timestamps, zone, today.plusDays(1)))
+    fun `ranger week survives malformed day keys without failing`() {
+        assertEquals(emptySet<DayOfWeek>(), rangerDaysThisWeek(listOf("", "garbage"), LocalDate.now()))
     }
 
     @Test
@@ -545,6 +514,8 @@ class PlayroomHomeViewModelTest {
         coinBalance: Int = 0,
         streakTimestamps: List<Long> = emptyList(),
         streakTimestampLoadFails: Boolean = false,
+        completedQuestDayKeys: List<String> = emptyList(),
+        questDayKeyLoadFails: Boolean = false,
         godModeEnabled: Boolean = false,
         shouldFailExpedition: () -> Boolean = { false },
         persistedQuestIds: List<String>? = null,
@@ -566,6 +537,13 @@ class PlayroomHomeViewModelTest {
                 IllegalStateException("streak timestamps unavailable")
         } else {
             every { progressEventDao.observeTimestampsByChild("child_1") } returns flowOf(streakTimestamps)
+        }
+        val dailyQuestCompletionDao = mockk<com.maxinesworld.coredatabase.DailyQuestCompletionDao>()
+        if (questDayKeyLoadFails) {
+            every { dailyQuestCompletionDao.observeDistinctDayKeys("child_1") } throws
+                IllegalStateException("quest days unavailable")
+        } else {
+            every { dailyQuestCompletionDao.observeDistinctDayKeys("child_1") } returns flowOf(completedQuestDayKeys)
         }
         val mediaLibrary = mockk<MediaLibrary>()
         every { mediaLibrary.isDownloaded(any()) } returns false
@@ -624,6 +602,7 @@ class PlayroomHomeViewModelTest {
             childProfileDao = profileDao,
             lessonCompletionDao = completionDao,
             progressEventDao = progressEventDao,
+            dailyQuestCompletionDao = dailyQuestCompletionDao,
             badgeAwarder = awarder,
             rewardDao = rewardDao,
             inventoryDao = inventoryDao,

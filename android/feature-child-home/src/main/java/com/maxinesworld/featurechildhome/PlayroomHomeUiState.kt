@@ -181,8 +181,9 @@ sealed interface PlayroomHomeUiState {
         val starBalance: Int = 0,
         val coinBalance: Int = 0,
         val totalAccreditedSeconds: Int = 0,
-        /** Consecutive local learning days; informational only. */
-        val streakDays: Int = 0,
+        /** G-A5: distinct quest-completion days this week (Mon–Sun). Never a
+         *  streak: a missed day is simply an unfilled paw, never a loss. */
+        val rangerDaysThisWeek: Set<java.time.DayOfWeek> = emptySet(),
         /** Treat Shop keepsakes this child owns — rendered on the home so a
          *  purchase always produces something visible. */
         val ownedKeepsakes: List<KeepsakeUi> = emptyList(),

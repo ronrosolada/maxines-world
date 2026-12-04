@@ -96,4 +96,19 @@
     <string name="nav_collection">Collection</string>
     <string name="nav_parents">Parents</string>
     <string name="nav_parents_description">Parents, locked</string>
+    <plurals name="home_ranger_days_title">
+        <item quantity="one">%d Ranger day this week</item>
+        <item quantity="other">%d Ranger days this week</item>
+    </plurals>
+    <string name="home_ranger_days_title_zero">Ranger days this week</string>
+    <string name="home_ranger_days_explanation">Finish a daily quest to light up a paw.</string>
+    <string name="home_ranger_days_tap_label">Learn about Ranger days</string>
+    <string name="home_ranger_days_dialog_title">Your Ranger days</string>
+    <plurals name="home_ranger_days_dialog_body">
+        <item quantity="one">You finished a quest on %d day this week. Days you miss just stay unfilled — you never lose a paw.</item>
+        <item quantity="other">You finished quests on %d days this week. Days you miss just stay unfilled — you never lose a paw.</item>
+    </plurals>
+    <string name="home_ranger_days_dialog_zero">No quest days yet this week. Finish today\'s mission to light the first paw.</string>
+    <string name="home_ranger_days_dialog_dismiss">Got it</string>
 </resources>
+
