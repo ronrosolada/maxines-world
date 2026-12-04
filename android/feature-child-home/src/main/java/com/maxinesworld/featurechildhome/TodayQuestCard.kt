@@ -2,7 +2,9 @@ package com.maxinesworld.featurechildhome
 
 import androidx.annotation.DrawableRes
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloat
@@ -20,6 +22,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.focusable
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -70,11 +73,13 @@ import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.disabled
 import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
@@ -89,6 +94,7 @@ import com.maxinesworld.coredesignsystem.components.MaxinesPrimaryButton
 import com.maxinesworld.coredesignsystem.components.MaxinesQuestCardHeader
 import com.maxinesworld.coredesignsystem.components.MaxinesQuestCardSurface
 import com.maxinesworld.coredesignsystem.theme.LocalAnimationsDisabled
+import kotlinx.coroutines.launch
 import com.maxinesworld.coredesignsystem.theme.*
 import com.maxinesworld.featurerewards.SanctuaryCatalog
 import kotlin.math.roundToInt
@@ -126,11 +132,15 @@ internal fun TodayQuestCard(
         QuestButtonLabel.Continue -> stringResource(R.string.home_continue)
         QuestButtonLabel.Retry -> stringResource(R.string.home_retry)
     }
+    val pendingHomePhrase = quest.targets.firstOrNull {
+        !it.isCompleted && it.type == QuestTargetType.HOME_PRACTICE
+    }
     MaxinesQuestCardSurface(
         modifier = modifier
             .fillMaxWidth()
             .testTag(PlayroomHomeTestTags.TodayQuest)
             .clickable(
+                enabled = pendingHomePhrase == null,
                 role = Role.Button,
                 onClickLabel = "Open today's mission",
                 onClick = { onQuestAction(quest.buttonAction) },
@@ -294,7 +304,11 @@ internal fun TodayQuestCard(
                                 modifier = Modifier.fillMaxWidth()
                                     .clip(RoundedCornerShape(14.dp))
                                     .background(Color.White.copy(alpha = 0.72f))
-                                    .clickable(role = Role.Button, onClick = { onQuestTargetClick(target) })
+                                    .clickable(
+                                        enabled = !(target.type == QuestTargetType.HOME_PRACTICE && !targetDone),
+                                        role = Role.Button,
+                                        onClick = { onQuestTargetClick(target) },
+                                    )
                                     .semantics { contentDescription = targetCd }
                                     .heightIn(min = 48.dp)
                                     .padding(horizontal = 10.dp, vertical = 8.dp),
@@ -365,6 +379,14 @@ internal fun TodayQuestCard(
                                             )
                                         }
                                     }
+                                    if (target.type == QuestTargetType.HOME_PRACTICE && !targetDone) {
+                                        Text(
+                                            stringResource(R.string.home_phrase_hold_hint),
+                                            fontSize = 12.sp,
+                                            fontWeight = FontWeight.Bold,
+                                            color = PlayTeal,
+                                        )
+                                    }
                                 }
                                 if (targetDone) {
                                     Box(Modifier.size(22.dp).clip(CircleShape).background(PlaySunshine.copy(alpha = 0.9f)), contentAlignment = Alignment.Center) {
@@ -379,14 +401,79 @@ internal fun TodayQuestCard(
                     Spacer(Modifier.height(14.dp))
                 }
 
-                MaxinesPrimaryButton(
-                    onClick = { onQuestAction(quest.buttonAction) },
-                    text = buttonText,
-                    modifier = Modifier.fillMaxWidth(),
-                    height = 56.dp,
-                    cornerRadius = 18.dp,
-                )
+                if (pendingHomePhrase != null) {
+                    HoldToConfirmButton(
+                        text = stringResource(R.string.home_phrase_hold_confirm),
+                        onConfirm = { onQuestTargetClick(pendingHomePhrase) },
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                } else {
+                    MaxinesPrimaryButton(
+                        onClick = { onQuestAction(quest.buttonAction) },
+                        text = buttonText,
+                        modifier = Modifier.fillMaxWidth(),
+                        height = 56.dp,
+                        cornerRadius = 18.dp,
+                    )
+                }
             }
+        }
+    }
+}
+
+/**
+ * T3.9: a grown-up confirms home practice by holding, not by a stray tap.
+ *
+ * A quick tap never calls [onConfirm]; the pointer must stay down for 1.5 s
+ * while the progress bar fills. TalkBack users get an explicit "Confirm"
+ * action so the gate does not become a motor-access barrier.
+ */
+@Composable
+private fun HoldToConfirmButton(
+    text: String,
+    onConfirm: () -> Unit,
+    modifier: Modifier = Modifier,
+    holdMillis: Int = 1500,
+) {
+    val progress = remember { Animatable(0f) }
+    val scope = rememberCoroutineScope()
+    Box(
+        modifier = modifier
+            .height(56.dp)
+            .clip(RoundedCornerShape(18.dp))
+            .background(PlaySunshine)
+            .semantics(mergeDescendants = true) {
+                role = Role.Button
+                contentDescription = text
+                onClick(label = text) {
+                    onConfirm()
+                    true
+                }
+            }
+            .pointerInput(text, holdMillis) {
+                detectTapGestures(onPress = {
+                    val animation = scope.launch {
+                        progress.animateTo(1f, tween(holdMillis, easing = LinearEasing))
+                        onConfirm()
+                    }
+                    tryAwaitRelease()
+                    animation.cancel()
+                    progress.snapTo(0f)
+                })
+            },
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(text, color = PlayInkDark, fontWeight = FontWeight.Bold, fontSize = 16.sp)
+        if (progress.value > 0f) {
+            LinearProgressIndicator(
+                progress = { progress.value },
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .fillMaxWidth()
+                    .height(6.dp),
+                color = PlayTeal,
+                trackColor = PlaySunshine,
+            )
         }
     }
 }

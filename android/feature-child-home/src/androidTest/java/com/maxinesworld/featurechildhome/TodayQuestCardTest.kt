@@ -1,11 +1,15 @@
 package com.maxinesworld.featurechildhome
 
 import androidx.compose.ui.test.assertHasClickAction
+import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.down
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.up
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertSame
@@ -130,6 +134,45 @@ class TodayQuestCardTest {
         composeRule.runOnIdle { assertEquals(listOf(QuestAction.RetryMission), actions) }
     }
 
+    @Test
+    fun homePhraseRequiresAHoldAndAShortTapNeverConfirms() {
+        val target = homePhraseTarget()
+        val confirmed = mutableListOf<QuestTargetUi>()
+        setCard(targets = listOf(target), onQuestTargetClick = { confirmed += it })
+
+        val button = composeRule.onNodeWithText("Grown-up: hold to confirm")
+        button.assertIsDisplayed()
+        composeRule.onNodeWithContentDescription("Today's mission. 1 of 3 complete")
+            .assertIsNotEnabled()
+
+        button.performTouchInput {
+            down(center)
+            advanceEventTime(400)
+            up()
+        }
+        composeRule.waitForIdle()
+        composeRule.runOnIdle { assertTrue(confirmed.isEmpty()) }
+    }
+
+    @Test
+    fun homePhraseHoldConfirmsExactlyOnce() {
+        val target = homePhraseTarget()
+        val confirmed = mutableListOf<QuestTargetUi>()
+        setCard(targets = listOf(target), onQuestTargetClick = { confirmed += it })
+
+        composeRule.mainClock.autoAdvance = false
+        val button = composeRule.onNodeWithText("Grown-up: hold to confirm")
+        button.performTouchInput { down(center) }
+        composeRule.mainClock.advanceTimeBy(1_700)
+        button.performTouchInput { up() }
+        composeRule.mainClock.advanceTimeBy(100)
+
+        composeRule.runOnIdle {
+            assertEquals(1, confirmed.size)
+            assertSame(target, confirmed.single())
+        }
+    }
+
     private fun setCard(
         quest: QuestUi = quest(),
         targets: List<QuestTargetUi> = quest.targets,
@@ -175,6 +218,19 @@ class TodayQuestCardTest {
         durationLabel = "02:00",
         isCompleted = isCompleted,
         isReadyOffline = isReadyOffline,
+    )
+
+    private fun homePhraseTarget(
+        isCompleted: Boolean = false,
+    ) = QuestTargetUi(
+        mediaId = "home-phrase:halo",
+        title = "Say “Magandang umaga” to a grown-up",
+        subjectId = "home",
+        displaySubject = "Home",
+        durationSeconds = 0,
+        durationLabel = "",
+        isCompleted = isCompleted,
+        type = QuestTargetType.HOME_PRACTICE,
     )
 
     private fun arenaTarget(
