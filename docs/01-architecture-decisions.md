@@ -18,10 +18,9 @@ android/
 ├── feature-auth/                 # Parent PIN/biometric, child profile CRUD
 ├── feature-child-home/           # Playroom home, subject destinations, Daily Quest
 ├── feature-lesson-player/        # Lesson activity rendering, narration, feedback
-├── feature-progress/             # Progress event recording, mastery calculation
 ├── feature-parent/               # Dashboard, assignments, screen-time, reports
+├── feature-ranger-journal/       # Ranger journal collection
 ├── feature-rewards/              # Stars, coins, badges, village energy, cosmetics
-├── engine-activity/              # Reusable activity engines (22 types)
 ├── engine-assessment/            # Scoring, hint tracking, response-time analysis
 ├── engine-mastery/               # Mastery state machine, spaced-repetition scheduler
 ├── engine-minigame/              # Reward-break entitlement engine
