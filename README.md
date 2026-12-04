@@ -22,7 +22,7 @@ curious rather than distract from understanding.
 - Bundled HTML reward-break games with CSP-isolated WebViews
 
 ## Content Architecture Evolution
-- **Legacy Text Lessons (Archived):** The 358 hand-authored / converted SLM text-based lessons are archived in `archive/legacy-text-lessons/month-01/`. A compatibility copy remains in `android/app/src/main/assets/content-pack/month-01/` for offline/fallback compatibility.
+- **Legacy Text Lessons (removed):** The old hand-authored text-lesson archive was removed in 2026-12; the bundled `android/app/src/main/assets/content-pack/month-01/` JSON is the single source and was already drifting from that copy. Git history retains the archive.
 - **Active Video-First Lessons:** Video lessons streamed/cached from the homelab Caddy hub with real-time Whisper subtitle sync and post-watch video quizzes (`android/app/src/main/assets/content-pack/media-assessments.json`).
 - **Active Assessment Arena:** Multi-curriculum quiz packs (`android/app/src/main/assets/assessment-packs/`) covering Philippine DepEd, Singapore MOE, and US standards.
 
@@ -62,8 +62,8 @@ educator-content gate and the bundled mini-game isolation gate:
 
 ```bash
 ./gradlew check assembleRelease
-python3 tools/content_quality_audit.py --check
-python3 tools/dedupe_lesson_titles.py --check
+python3 android/tools/content_quality_audit.py --check
+python3 android/tools/dedupe_lesson_titles.py --check
 ```
 
 The release manifest intentionally includes `android.permission.INTERNET` for
