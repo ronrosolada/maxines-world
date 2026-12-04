@@ -12,6 +12,7 @@ import com.maxinesworld.coredatabase.GodModeManager
 import com.maxinesworld.coredatabase.InventoryDao
 import com.maxinesworld.coredatabase.LessonCompletionDao
 import com.maxinesworld.coredatabase.PlaygroundUnlockReceiptDao
+import com.maxinesworld.coredatabase.PlaygroundUnlockReceiptEntity
 import com.maxinesworld.coredatabase.ProgressEventDao
 import com.maxinesworld.coredatabase.RewardDao
 import com.maxinesworld.coredatabase.RewardEntity
@@ -30,6 +31,7 @@ import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.take
@@ -548,6 +550,9 @@ class PlayroomHomeViewModelTest {
         persistedQuestIds: List<String>? = null,
         arenaRewardsFlow: Flow<List<RewardEntity>> = flowOf(emptyList()),
         dailyQuestEnsureObserver: (() -> Unit)? = null,
+        dayFlow: Flow<LocalDate>? = null,
+        playgroundReceiptForDay: ((String) -> PlaygroundUnlockReceiptEntity?)? = null,
+        markHomePhraseObserver: ((String, String, String) -> Unit)? = null,
     ): PlayroomHomeViewModel {
         val profileDao = mockk<ChildProfileDao>()
         coEvery { profileDao.observeById("child_1") } returns (
@@ -592,7 +597,11 @@ class PlayroomHomeViewModelTest {
         coEvery { dailyQuestManager.ensureToday("child_1", any(), any(), any(), any()) } coAnswers {
             dailyQuestEnsureObserver?.invoke()
             if (shouldFailExpedition()) throw IllegalStateException("daily quest load failed")
-            DailyQuestProgress("2026-08-04", assignedQuestIds, completedQuestIds)
+            DailyQuestProgress(secondArg(), assignedQuestIds, completedQuestIds)
+        }
+        coEvery { dailyQuestManager.markHomePhrasePracticed(any(), any(), any()) } coAnswers {
+            markHomePhraseObserver?.invoke(firstArg(), secondArg(), thirdArg())
+            true
         }
         val videoWatchLedgerDao = mockk<VideoWatchLedgerDao>()
         every { videoWatchLedgerDao.observePassedMediaIds("child_1") } returns passedVideoMediaIdsFlow
@@ -601,11 +610,13 @@ class PlayroomHomeViewModelTest {
         val playgroundUnlockReceiptDao = mockk<PlaygroundUnlockReceiptDao>()
         every {
             playgroundUnlockReceiptDao.observeByChildAndDay("child_1", any())
-        } returns flowOf(null)
+        } answers {
+            flowOf(playgroundReceiptForDay?.invoke(arg<String>(1)))
+        }
         val godModeManager = mockk<GodModeManager>()
         every { godModeManager.isEnabled("child_1") } returns flowOf(godModeEnabled)
         val localDateChangeSource = mockk<LocalDateChangeSource>()
-        every { localDateChangeSource.observe(any()) } returns flowOf(LocalDate.now())
+        every { localDateChangeSource.observe(any()) } returns (dayFlow ?: flowOf(LocalDate.now()))
         return PlayroomHomeViewModel(
             savedStateHandle = SavedStateHandle(mapOf("childId" to "child_1")),
             catalog = catalog,
@@ -703,5 +714,49 @@ class PlayroomHomeViewModelTest {
         fun advanceByMillis(millis: Long) {
             current = current.plusMillis(millis)
         }
+    }
+
+    @Test
+    fun `home follows the calendar when the day changes`() = runTest(dispatcher) {
+        val dayOne = LocalDate.of(2026, 12, 4)
+        val dayTwo = dayOne.plusDays(1)
+        val days = MutableSharedFlow<LocalDate>(replay = 1)
+        val vm = buildViewModel(
+            quest = ChallengeProgress(completedCount = 3),
+            dayFlow = days,
+            playgroundReceiptForDay = { dayKey ->
+                if (dayKey == dayOne.toString()) {
+                    PlaygroundUnlockReceiptEntity("child_1_$dayKey", "child_1", dayKey, "hash")
+                } else {
+                    null
+                }
+            },
+        )
+
+        days.emit(dayOne)
+        advanceUntilIdle()
+        assertEquals(dayOne.toString(), content(vm).dayKey)
+        assertTrue(content(vm).quest.playgroundUnlocked)
+
+        days.emit(dayTwo)
+        advanceUntilIdle()
+        assertEquals(dayTwo.toString(), content(vm).dayKey)
+        assertFalse(content(vm).quest.playgroundUnlocked)
+        assertEquals(3, content(vm).quest.pawPrintTotal)
+    }
+
+    @Test
+    fun `home phrase taps use the day the card was rendered for`() = runTest(dispatcher) {
+        val calls = mutableListOf<Triple<String, String, String>>()
+        val vm = buildViewModel(
+            markHomePhraseObserver = { childId, dayKey, questId -> calls += Triple(childId, dayKey, questId) },
+        )
+        advanceUntilIdle()
+
+        val renderedDay = content(vm).dayKey
+        vm.onHomePhrasePracticed("mathematics-video-1")
+        advanceUntilIdle()
+
+        assertEquals(listOf(Triple("child_1", renderedDay, "mathematics-video-1")), calls)
     }
 }

@@ -220,7 +220,13 @@ fun MaxinesNavGraph(navController: NavHostController) {
                             // id. Open THAT experience (the honest fulfillment of the
                             // "break + sanctuary piece" promise) rather than the token
                             // shop the old handler pointed to.
-                            val dayKey = java.time.LocalDate.now().toString()
+                            // T3.2: the break belongs to the day the completed
+                            // quest set was rendered for, not to whatever day
+                            // the clock says when the child taps.
+                            val dayKey = (homeState as? com.maxinesworld.featurechildhome.PlayroomHomeUiState.Content)
+                                ?.dayKey
+                                ?.takeIf { it.isNotBlank() }
+                                ?: java.time.LocalDate.now().toString()
                             navController.navigate(
                                 MiniGameRoutes.hub(childId, "reward-break:$childId:$dayKey")
                             )
