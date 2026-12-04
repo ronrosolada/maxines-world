@@ -3,6 +3,7 @@ package com.maxinesworld.featureparent
 import com.maxinesworld.corecontent.ModuleCatalog
 import com.maxinesworld.coredatabase.*
 import com.maxinesworld.coremodel.CollectibleBadge
+import com.maxinesworld.coremodel.LocalDateChangeSource
 import com.maxinesworld.corenetwork.AppUpdateManager
 import com.maxinesworld.corenetwork.VideoPrefetchManager
 import com.maxinesworld.featurerewards.BadgeLoader
@@ -11,6 +12,8 @@ import io.mockk.coEvery
 import io.mockk.coVerify
 import io.mockk.every
 import io.mockk.mockk
+import java.time.LocalDate
+import java.time.ZoneId
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -32,7 +35,6 @@ class ParentDashboardViewModelTest {
     private val childProfileDao = mockk<ChildProfileDao>(relaxed = true)
     private val rewardDao = mockk<RewardDao>(relaxed = true)
     private val masteryRecordDao = mockk<MasteryRecordDao>(relaxed = true)
-    private val progressEventDao = mockk<ProgressEventDao>(relaxed = true)
     private val lessonCompletionDao = mockk<LessonCompletionDao>(relaxed = true)
     private val moduleCatalog = mockk<ModuleCatalog>(relaxed = true)
     private val godModeManager = mockk<GodModeManager>(relaxed = true)
@@ -47,11 +49,12 @@ class ParentDashboardViewModelTest {
     private val childFlow = MutableStateFlow<ChildProfileEntity?>(null)
     private val rewardsFlow = MutableStateFlow<List<RewardEntity>>(emptyList())
     private val masteryFlow = MutableStateFlow<List<MasteryRecordEntity>>(emptyList())
-    private val progressFlow = MutableStateFlow<List<ProgressEventEntity>>(emptyList())
     private val completionsFlow = MutableStateFlow<List<LessonCompletionEntity>>(emptyList())
     private val accreditedSecondsFlow = MutableStateFlow(0)
-    private val passedMediaIdsFlow = MutableStateFlow<List<String>>(emptyList())
+    private val ledgerFlow = MutableStateFlow<List<VideoWatchLedgerEntity>>(emptyList())
+    private val todayFlow = MutableStateFlow(LocalDate.of(2026, 12, 4))
     private val badgeIdsFlow = MutableStateFlow<List<String>>(emptyList())
+    private val localDateChangeSource = mockk<LocalDateChangeSource>()
 
     private lateinit var viewModel: ParentDashboardViewModel
 
@@ -62,10 +65,10 @@ class ParentDashboardViewModelTest {
         every { childProfileDao.observeById(any()) } returns childFlow
         every { rewardDao.observeByChild(any()) } returns rewardsFlow
         every { masteryRecordDao.observeByChild(any()) } returns masteryFlow
-        every { progressEventDao.observeByChild(any()) } returns progressFlow
-        every { lessonCompletionDao.observeRecentByChild(any(), any()) } returns completionsFlow
+        every { lessonCompletionDao.observeByChild(any()) } returns completionsFlow
         every { videoWatchLedgerDao.observeTotalAccreditedSeconds(any()) } returns accreditedSecondsFlow
-        every { videoWatchLedgerDao.observePassedMediaIds(any()) } returns passedMediaIdsFlow
+        every { videoWatchLedgerDao.observeLedger(any()) } returns ledgerFlow
+        every { localDateChangeSource.observe(any()) } returns todayFlow
         every { collectedBadgeDao.observeBadgeIdsByChild(any()) } returns badgeIdsFlow
         coEvery { godModeManager.isEnabledNow(any()) } returns false
 
@@ -76,7 +79,6 @@ class ParentDashboardViewModelTest {
             childProfileDao = childProfileDao,
             rewardDao = rewardDao,
             masteryRecordDao = masteryRecordDao,
-            progressEventDao = progressEventDao,
             lessonCompletionDao = lessonCompletionDao,
             moduleCatalog = moduleCatalog,
             godModeManager = godModeManager,
@@ -89,6 +91,7 @@ class ParentDashboardViewModelTest {
             wallClockGuard = mockk<WallClockGuard>().also {
                 every { it.rollbackDetected() } returns kotlinx.coroutines.flow.flowOf(false)
             },
+            localDateChangeSource = localDateChangeSource,
         )
     }
 
@@ -198,7 +201,16 @@ class ParentDashboardViewModelTest {
             RewardEntity(id = "r2", childId = childId, type = "COIN", subject = "mathematics", amount = 10),
         )
         accreditedSecondsFlow.value = 600
-        passedMediaIdsFlow.value = listOf("video-1", "video-2")
+        ledgerFlow.value = listOf(
+            VideoWatchLedgerEntity(
+                id = "${childId}_video-1", childId = childId, mediaId = "video-1",
+                subjectId = "mathematics", quizPassed = true,
+            ),
+            VideoWatchLedgerEntity(
+                id = "${childId}_video-2", childId = childId, mediaId = "video-2",
+                subjectId = "mathematics", quizPassed = true,
+            ),
+        )
         testDispatcher.scheduler.advanceUntilIdle()
 
         assertEquals(5, viewModel.state.value.totalStars)
@@ -214,10 +226,10 @@ class ParentDashboardViewModelTest {
             id = childId, parentId = "parent", name = "Maxine",
             filipinoProficiency = "INTERMEDIATE",
         )
-        progressFlow.value = listOf(
-            ProgressEventEntity("p1", childId, "skill", "filipino-foundations-01", "a1", "COMPLETED", 1.0),
-            ProgressEventEntity("p2", childId, "skill", "filipino-foundations-05", "a2", "COMPLETED", 1.0),
-            ProgressEventEntity("p3", childId, "skill", "filipino-foundations-12", "a3", "COMPLETED", 1.0),
+        completionsFlow.value = listOf(
+            LessonCompletionEntity("c1", childId, "filipino-foundations-01", "a1", 1.0),
+            LessonCompletionEntity("c2", childId, "filipino-foundations-05", "a2", 1.0),
+            LessonCompletionEntity("c3", childId, "filipino-foundations-12", "a3", 1.0),
         )
 
         loadAndWait(childId)
@@ -333,5 +345,93 @@ class ParentDashboardViewModelTest {
 
         assertTrue(awarded)
         coVerify(exactly = 1) { collectedBadgeDao.insert(any()) }
+    }
+
+    @Test
+    fun `dashboard reads subject progress and streak from the written learning tables`() = runTest {
+        val childId = "child_maxine"
+        childFlow.value = ChildProfileEntity(id = childId, parentId = "parent", name = "Maxine")
+        val today = LocalDate.of(2026, 12, 4)
+        val todayNoon = today.atTime(12, 0).atZone(ZoneId.systemDefault()).toInstant().toEpochMilli()
+        val yesterday = today.minusDays(1)
+        val yesterdayNoon = yesterday.atTime(12, 0).atZone(ZoneId.systemDefault()).toInstant().toEpochMilli()
+
+        // Two attempts at the same lesson: the failed first attempt must not survive as a
+        // second "lesson completed", and must not drag accuracy below the latest result.
+        completionsFlow.value = listOf(
+            LessonCompletionEntity(
+                "c0", childId, "math-g3-fractions-1", "a0", 0.4,
+                passedOnFirstAttempt = false, completedAtEpochMillis = todayNoon - 60_000,
+            ),
+            LessonCompletionEntity(
+                "c1", childId, "math-g3-fractions-1", "a1", 1.0,
+                passedOnFirstAttempt = true, completedAtEpochMillis = todayNoon,
+            ),
+            LessonCompletionEntity(
+                "c2", childId, "math-g3-shapes", "a2", 0.5,
+                passedOnFirstAttempt = false, completedAtEpochMillis = todayNoon,
+            ),
+            LessonCompletionEntity(
+                "c3", childId, "english-g3-nouns", "a3", 0.75,
+                passedOnFirstAttempt = true, completedAtEpochMillis = todayNoon,
+            ),
+        )
+        ledgerFlow.value = listOf(
+            VideoWatchLedgerEntity(
+                id = "${childId}_video-1", childId = childId, mediaId = "video-1",
+                subjectId = "mathematics", accreditedSeconds = 300, quizPassed = true,
+                firstPassedAtEpochMillis = yesterdayNoon,
+            ),
+            VideoWatchLedgerEntity(
+                id = "${childId}_video-2", childId = childId, mediaId = "video-2",
+                subjectId = "mathematics", accreditedSeconds = 120, quizPassed = false,
+            ),
+        )
+        rewardsFlow.value = listOf(
+            RewardEntity(
+                id = "r_arena", childId = childId, type = "STAR", subject = "mathematics",
+                amount = 1, earnedAt = todayNoon, metadata = "assessment_arena_passed:math-pack",
+            ),
+        )
+
+        accreditedSecondsFlow.value = 420
+        loadAndWait(childId)
+
+        val math = viewModel.state.value.subjectProgress.first { it.subject == "mathematics" }
+        assertEquals("one row per lesson, retries replaced", 2, math.lessonsCompleted)
+        assertEquals(0.5f, math.accuracy, 0.001f)
+        val english = viewModel.state.value.subjectProgress.first { it.subject == "english" }
+        assertEquals(1, english.lessonsCompleted)
+        assertEquals(1f, english.accuracy, 0.001f)
+        assertEquals("only quiz-passed rows count", 1, viewModel.state.value.passedVideoCount)
+        assertEquals(420, viewModel.state.value.accreditedWatchSeconds)
+        assertEquals("yesterday's video + today's lesson", 2, viewModel.state.value.streakDays)
+
+        // The screen stays open past midnight; the streak window must follow the calendar.
+        todayFlow.value = today.plusDays(2)
+        testDispatcher.scheduler.advanceUntilIdle()
+        assertEquals(0, viewModel.state.value.streakDays)
+    }
+
+    @Test
+    fun `switching child cancels the previous child's collectors`() = runTest {
+        val childA = MutableStateFlow<ChildProfileEntity?>(
+            ChildProfileEntity(id = "child_a", parentId = "parent", name = "Ana"),
+        )
+        val childB = MutableStateFlow<ChildProfileEntity?>(
+            ChildProfileEntity(id = "child_b", parentId = "parent", name = "Bea"),
+        )
+        every { childProfileDao.observeById("child_a") } returns childA
+        every { childProfileDao.observeById("child_b") } returns childB
+
+        loadAndWait("child_a")
+        assertEquals("Ana", viewModel.state.value.childName)
+        loadAndWait("child_b")
+        assertEquals("Bea", viewModel.state.value.childName)
+
+        // A late emission from the first child must not overwrite the second child's dashboard.
+        childA.value = childA.value!!.copy(name = "Ana Updated")
+        testDispatcher.scheduler.advanceUntilIdle()
+        assertEquals("Bea", viewModel.state.value.childName)
     }
 }

@@ -27,6 +27,7 @@ import com.maxinesworld.coredatabase.*
 import com.maxinesworld.featureauth.ParentSession
 import com.maxinesworld.corecontent.ModuleCatalog
 import com.maxinesworld.coremodel.CollectibleBadge
+import com.maxinesworld.coremodel.LocalDateChangeSource
 import com.maxinesworld.coremodel.currentLearningStreak
 import com.maxinesworld.coremodel.localLearningDates
 import com.maxinesworld.coredesignsystem.theme.*
@@ -37,6 +38,7 @@ import com.maxinesworld.corenetwork.ContentEndpoints
 import com.maxinesworld.corenetwork.VideoPrefetchManager
 import com.maxinesworld.coredatabase.VideoWatchLedgerDao
 import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.*
 import kotlinx.coroutines.launch
 import java.time.LocalDate
@@ -146,7 +148,6 @@ class ParentDashboardViewModel @Inject constructor(
     private val childProfileDao: ChildProfileDao,
     private val rewardDao: RewardDao,
     private val masteryRecordDao: MasteryRecordDao,
-    private val progressEventDao: ProgressEventDao,
     private val lessonCompletionDao: LessonCompletionDao,
     private val moduleCatalog: ModuleCatalog,
     private val godModeManager: GodModeManager,
@@ -157,6 +158,7 @@ class ParentDashboardViewModel @Inject constructor(
     private val appUpdateManager: AppUpdateManager,
     private val parentSession: ParentSession,
     private val wallClockGuard: WallClockGuard,
+    private val localDateChangeSource: LocalDateChangeSource,
 ) : ViewModel() {
 
     /**
@@ -180,19 +182,19 @@ class ParentDashboardViewModel @Inject constructor(
         val child: ChildProfileEntity?,
         val rewards: List<RewardEntity>,
         val mastery: List<MasteryRecordEntity>,
-        val progress: List<ProgressEventEntity>,
+        val completions: List<LessonCompletionEntity>,
     )
 
     private data class ActivitySnapshot(
-        val completions: List<LessonCompletionEntity>,
         val accreditedSeconds: Int,
-        val passedMediaIds: List<String>,
+        val ledger: List<VideoWatchLedgerEntity>,
     )
 
     private val extras = MutableStateFlow(UiExtras())
 
     /** The child whose reactive dashboard pipeline is currently wired, if any. */
     private var observedChildId: String? = null
+    private var dashboardJob: Job? = null
     private var clockObservationStarted = false
 
     private val _state = MutableStateFlow(ParentDashboardState(isLoading = true))
@@ -212,13 +214,17 @@ class ParentDashboardViewModel @Inject constructor(
     fun load(childId: String) {
         if (observedChildId == childId) return
         observedChildId = childId
+        // A second load for a different child must not leave the previous child's Room
+        // collectors alive; otherwise both pipelines write _state and the dashboard flickers
+        // between two learners.
+        dashboardJob?.cancel()
         if (!clockObservationStarted) {
             clockObservationStarted = true
             wallClockGuard.rollbackDetected()
                 .onEach { detected -> extras.update { it.copy(clockMovedBack = detected) } }
                 .launchIn(viewModelScope)
         }
-        viewModelScope.launch {
+        dashboardJob = viewModelScope.launch {
             extras.update {
                 it.copy(
                     godModeEnabled = runCatching { godModeManager.isEnabledNow(childId) }.getOrDefault(false),
@@ -232,7 +238,7 @@ class ParentDashboardViewModel @Inject constructor(
             collectedBadgeDao.observeBadgeIdsByChild(childId)
                 .catch { emit(emptyList()) }
                 .onEach { badgeIds -> _earnedBadgeIds.value = badgeIds.toSet() }
-                .launchIn(viewModelScope)
+                .launchIn(this)
 
             val titleByLessonId = mutableMapOf<String, String>()
             suspend fun friendlyTitle(lessonId: String): String {
@@ -251,26 +257,29 @@ class ParentDashboardViewModel @Inject constructor(
                 childProfileDao.observeById(childId),
                 rewardDao.observeByChild(childId),
                 masteryRecordDao.observeByChild(childId),
-                progressEventDao.observeByChild(childId),
-            ) { child, rewards, mastery, progress ->
-                AcademicSnapshot(child, rewards, mastery, progress)
+                lessonCompletionDao.observeByChild(childId),
+            ) { child, rewards, mastery, completions ->
+                AcademicSnapshot(child, rewards, mastery, completions)
             }
 
             val activity = combine(
-                lessonCompletionDao.observeRecentByChild(childId, limit = RECENT_ACTIVITY_LIMIT),
                 videoWatchLedgerDao.observeTotalAccreditedSeconds(childId),
-                videoWatchLedgerDao.observePassedMediaIds(childId),
-            ) { completions, accreditedSeconds, passedMediaIds ->
-                ActivitySnapshot(completions, accreditedSeconds, passedMediaIds)
+                videoWatchLedgerDao.observeLedger(childId),
+            ) { accreditedSeconds, ledger ->
+                ActivitySnapshot(accreditedSeconds, ledger)
             }
 
-            combine(academic, activity, extras) { a, act, ui ->
-                act.completions.map { it.lessonId }.distinct().forEach { lessonId -> friendlyTitle(lessonId) }
-                buildDashboardState(ui, a, act) { lessonId -> titleByLessonId[lessonId] ?: "Lesson" }
+            // "Today" is a stream, not a value captured when the screen opened: a dashboard
+            // left open across midnight must move its streak window with the calendar.
+            val today = localDateChangeSource.observe(ZoneId.systemDefault())
+
+            combine(academic, activity, extras, today) { a, act, ui, localDate ->
+                a.completions.map { it.lessonId }.distinct().forEach { lessonId -> friendlyTitle(lessonId) }
+                buildDashboardState(ui, a, act, localDate) { lessonId -> titleByLessonId[lessonId] ?: "Lesson" }
             }
                 .catch { emit(ParentDashboardState(isLoading = false)) }
                 .onEach { dashboardState -> _state.value = dashboardState }
-                .launchIn(viewModelScope)
+                .launchIn(this)
         }
     }
 
@@ -291,20 +300,35 @@ class ParentDashboardViewModel @Inject constructor(
         ui: UiExtras,
         academic: AcademicSnapshot,
         activity: ActivitySnapshot,
+        today: LocalDate,
         titleForLesson: (String) -> String,
     ): ParentDashboardState {
         val child = academic.child
 
-        // Subject progress
-        val bySubject = academic.progress.groupBy { event ->
-            subjectKeyForLessonId(event.lessonId) ?: event.lessonId.substringBefore("-")
+        // One row per lesson: a retry must replace the earlier attempt, not double-count it.
+        val latestCompletions = academic.completions
+            .sortedWith(
+                compareByDescending<LessonCompletionEntity> { it.completedAtEpochMillis }
+                    .thenByDescending { it.id },
+            )
+            .distinctBy { it.lessonId }
+
+        // Subject progress is sourced from lesson_completions (the written record), not from
+        // progress_events (the telemetry stream). Accuracy here means first-try pass rate:
+        // a lesson that needed a retry passed, but not on the first attempt.
+        val bySubject = latestCompletions.groupBy { completion ->
+            subjectKeyForLessonId(completion.lessonId) ?: completion.lessonId.substringBefore("-")
         }
-        val subjectProgress = bySubject.map { (subj, events) ->
+        val subjectProgress = bySubject.map { (subj, completions) ->
             SubjectProgress(
                 subject = subj,
                 label = SUBJECT_LABELS[subj] ?: subj,
-                lessonsCompleted = events.map { it.lessonId }.distinct().size,
-                accuracy = if (events.isNotEmpty()) events.map { it.accuracy }.average().toFloat() else 0f
+                lessonsCompleted = completions.size,
+                accuracy = if (completions.isNotEmpty()) {
+                    completions.count { it.passedOnFirstAttempt }.toFloat() / completions.size
+                } else {
+                    0f
+                },
             )
         }.sortedByDescending { it.lessonsCompleted }
 
@@ -312,7 +336,7 @@ class ParentDashboardViewModel @Inject constructor(
         val mastered = academic.mastery.count { it.state == "MASTERED" }
         val developing = academic.mastery.count { it.state == "DEVELOPING" }
         val needsReview = academic.mastery.count { it.state == "NEEDS_REVIEW" || it.state == "NOT_STARTED" }
-        val completedFoundationIds = academic.progress.map { it.lessonId }
+        val completedFoundationIds = latestCompletions.map { it.lessonId }
             .filter { it.startsWith("filipino-foundations-") }.toSet()
         val foundationsProgress = FOUNDATIONS_GROUPS.map { (label, lessonNumbers) ->
             FoundationsProgress(
@@ -324,6 +348,18 @@ class ParentDashboardViewModel @Inject constructor(
             )
         }
 
+        // Streak is built from the three written proof-of-learning tables: completions,
+        // passed videos, and Arena passes. Progress telemetry alone never earns a day.
+        val learningTimestamps = buildList {
+            addAll(latestCompletions.map { it.completedAtEpochMillis })
+            addAll(activity.ledger.mapNotNull { it.firstPassedAtEpochMillis })
+            addAll(
+                academic.rewards
+                    .filter { it.metadata.startsWith("assessment_arena_passed:") }
+                    .map { it.earnedAt },
+            )
+        }
+
         return ParentDashboardState(
             childName = child?.name ?: "Learner",
             grade = child?.grade ?: 3,
@@ -331,10 +367,10 @@ class ParentDashboardViewModel @Inject constructor(
             totalCoins = academic.rewards.filter { it.type == "COIN" }.sumOf { it.amount },
             subjectProgress = subjectProgress,
             masterySummary = MasterySummary(mastered, developing, needsReview),
-            recentActivity = recentActivityLabels(activity.completions, titleForLesson),
+            recentActivity = recentActivityLabels(latestCompletions, titleForLesson),
             streakDays = currentLearningStreak(
-                localDates = localLearningDates(academic.progress.map { it.timestamp }, ZoneId.systemDefault()),
-                today = LocalDate.now(),
+                localDates = localLearningDates(learningTimestamps, ZoneId.systemDefault()),
+                today = today,
             ),
             godModeEnabled = ui.godModeEnabled,
             isUpdatingApp = ui.isUpdatingApp,
@@ -344,7 +380,7 @@ class ParentDashboardViewModel @Inject constructor(
             isPreloadingMedia = ui.isPreloadingMedia,
             prefetchStatusMessage = ui.prefetchStatusMessage,
             accreditedWatchSeconds = activity.accreditedSeconds,
-            passedVideoCount = activity.passedMediaIds.size,
+            passedVideoCount = activity.ledger.count { it.quizPassed },
             filipinoProficiency = child?.filipinoProficiency ?: "BEGINNER",
             foundationsProgress = foundationsProgress,
             clockMovedBack = ui.clockMovedBack,
