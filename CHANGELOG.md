@@ -6,6 +6,7 @@ Android `versionName`.
 
 ## [Unreleased]
 
+- **WP2 (P0):** a corrupt database is never deleted, renamed, or recreated. The startup guard now only classifies it (`HEALTHY` / `MISSING` / `RECOVERY_REQUIRED` / `UNKNOWN_ERROR`) and records that recovery is required; Room is built with `NonDeletingOpenHelperFactory`, which replaces the default handler that deleted the file. The child UI stays closed and a plain recovery screen asks for a grown-up. The pre-WP2 quarantine path (and its space check) is gone; the legacy `db_quarantined_at` marker is still read for the parent dashboard banner. Supersedes T5.1's file-moving behaviour.
 - **T1.1:** Corrected the video-quiz math keys — `yt-inczdfejnyc` no longer teaches that 41 is even, and four place-value items now have exactly one correct option.
 - **T1.2:** Fixed the named item-level content errors (tadpole options, answer-in-prompt Filipino items, Grade 3 rounding wording, Banaue age, duplicated Agila, Kami/Tayo context, fraction-interval wording, Filipino rounding explanation, iris/pupil explanation, monotreme caveat) and replaced joke distractors in the GMRC and Makabansa packs.
 - **T1.8:** Deleted the stale copy of the 18 Arena packs under `core-content`; the app's packs are the only copy that ships.
