@@ -22,6 +22,7 @@ import io.mockk.mockk
 import java.io.IOException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.resetMain
@@ -162,8 +163,12 @@ class VideoLibraryViewModelClaimTest {
             rewardDao.insert(match { it.id == "video-assessment:child_maxine:m1:STAR" })
         }
     }
+
     @Test
     fun `quiz progress and shuffle survive process death`() = runTest(testDispatcher) {
+        // Keep the background network sync suspended so the test never resumes
+        // on a torn-down Main dispatcher after resetMain().
+        coEvery { mediaLibrary.refreshCatalog() } coAnswers { awaitCancellation() }
         val handle = SavedStateHandle(mapOf("childId" to "child_maxine"))
         val first = createViewModel(handle)
         testDispatcher.scheduler.advanceUntilIdle()
