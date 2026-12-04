@@ -106,7 +106,9 @@ data class RewardBreakEntitlementEntity(
     val createdAtEpochMillis: Long,
     val startedAtEpochMillis: Long? = null,
     val consumedAtEpochMillis: Long? = null,
-    val state: String = "CREATED" // CREATED, ACTIVE, CONSUMED
+    val state: String = "CREATED", // CREATED, ACTIVE, CONSUMED
+    /** T3.7: number of playground day-pass sessions claimed for this day. */
+    val dayPassSessions: Int = 0,
 )
 
 @Entity(

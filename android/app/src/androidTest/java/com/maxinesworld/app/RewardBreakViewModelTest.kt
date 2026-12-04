@@ -1,5 +1,6 @@
 package com.maxinesworld.app
 
+import androidx.lifecycle.SavedStateHandle
 import androidx.room.Room
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
@@ -48,6 +49,7 @@ class RewardBreakViewModelTest {
             transactionRunner = RoomTransactionRunner(database),
             godModeManager = godModeManager,
             wallClockGuard = wallClockGuard,
+            savedStateHandle = SavedStateHandle(),
         )
         val now = System.currentTimeMillis()
         database.rewardBreakDao().insertIgnoring(
@@ -116,6 +118,47 @@ class RewardBreakViewModelTest {
 
         val state = awaitUnavailable()
         assertEquals("This reward break is not available.", state.message)
+    }
+
+
+    @Test
+    fun playgroundDayPassCapsAtThreeSessionsPerDay() = runBlocking {
+        seedPlaygroundDay()
+
+        repeat(RewardBreakPolicy.MAX_DAY_PASS_SESSIONS) {
+            viewModel.load("child-1", writerBreakId())
+            awaitReady()
+            // Exhaust the 5-minute window the way the timer would; exiting early
+            // intentionally keeps the same session alive.
+            database.rewardBreakDao().updateRemaining(
+                writerBreakId(),
+                "child-1",
+                0L,
+                RewardBreakPolicy.CONSUMED,
+            )
+        }
+
+        database.rewardBreakDao().getById(writerBreakId())!!.let { entitlement ->
+            assertEquals(3, entitlement.dayPassSessions)
+        }
+
+        viewModel.load("child-1", writerBreakId())
+        val state = awaitUnavailable()
+        assertEquals("Tapos na ang laro ngayon — balik bukas!", state.message)
+    }
+
+    @Test
+    fun aRunningDayPassSessionResumesWithoutSpendingAnotherOne() = runBlocking {
+        seedPlaygroundDay()
+
+        viewModel.load("child-1", writerBreakId())
+        val first = awaitReady()
+        // Re-entering while the same window is still live must not consume a second session.
+        viewModel.load("child-1", writerBreakId())
+        val second = awaitReady()
+
+        assertTrue(second.remainingMillis <= first.remainingMillis)
+        assertEquals(1, database.rewardBreakDao().getById(writerBreakId())!!.dayPassSessions)
     }
 
     @Test

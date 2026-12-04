@@ -96,7 +96,7 @@ At 3/3 the playground unlocks for the rest of the local calendar day.
 - `PlayroomHomeViewModel` observes `playground_unlock_receipts`, so the quest card flips to “Open Playground” without a restart.
 - Midnight (`LocalDate.now(ZoneId.systemDefault())`) expires the pass.
 
-**Known gap:** the day-pass is currently re-enterable without a session cap. T3.7 adds `MAX_DAY_PASS_SESSIONS = 3` and a child-facing “that's all the play for today” message.
+A day pass buys at most **three 5-minute sessions** (`MAX_DAY_PASS_SESSIONS`). The count is claimed atomically on the per-day entitlement row, and a still-running window resumes without spending another session. A fourth entry shows the child-facing message “Tapos na ang laro ngayon — balik bukas!” (that's all the play for today).
 
 ## Mini-games and keepsakes
 
@@ -165,4 +165,4 @@ Automated tests cover:
 - offline/restart reconciliation;
 - TalkBack labels, large text, and reduced-motion behaviour.
 
-Known gaps tracked in the review plan: **T3.7** day-pass cap, **T3.9** hold-to-confirm home phrase, **T3.10** credit a quest video passed just after midnight.
+Known gap tracked in the review plan: **T3.10** credit a quest video passed just after midnight.

@@ -30,7 +30,7 @@ import androidx.room.RoomDatabase
         ContentSyncRunEntity::class,
         VideoWatchLedgerEntity::class
     ],
-    version = 13,
+    version = 14,
     exportSchema = true
 )
 abstract class MaxinesDatabase : RoomDatabase() {

@@ -128,11 +128,9 @@ class RewardBreakViewModel @Inject constructor(
         // Playground day-pass: re-enterable until midnight, each launch gets a
         // fresh 5-minute session without consuming the day pass.
         if (isPlaygroundUnlockedToday(childId)) {
-            val remaining = ensurePlaygroundSession(childId, rewardBreakId)
-            if (remaining != null) {
-                startTicker(childId, rewardBreakId)
-            }
-            return remaining
+            val session = ensurePlaygroundSession(childId, rewardBreakId) ?: return null
+            startTicker(childId, rewardBreakId)
+            return session.remainingMillis
         }
         val entitlement = rewardBreakDao.getById(rewardBreakId)
         if (entitlement == null || entitlement.childId != childId) {
@@ -232,6 +230,7 @@ class RewardBreakViewModel @Inject constructor(
         /** Games finish their round after the timer ends (H1). */
         const val RESULT_GRACE_MILLIS = 2 * 60 * 1000L
         const val KEY_CONTENT_STARTED = "rewardBreakContentStarted"
+        const val DAY_PASS_EXHAUSTED_MESSAGE = "Tapos na ang laro ngayon — balik bukas!"
     }
 
     suspend fun saveResult(result: MiniGameResult): Boolean {
@@ -393,23 +392,24 @@ class RewardBreakViewModel @Inject constructor(
 
     private suspend fun publishPlaygroundDayPass(childId: String, rewardBreakId: String) {
         // Ensure an ACTIVE session exists so the hub can show Ready; create or refresh one.
-        val remaining = ensurePlaygroundSession(childId, rewardBreakId)
-        if (remaining == null) {
-            unavailable("This reward break is not available.")
-            return
-        }
+        val session = ensurePlaygroundSession(childId, rewardBreakId) ?: return
         _state.value = RewardBreakUiState.Ready(
             entitlementId = rewardBreakId,
             durationMillis = RewardBreakPolicy.DEFAULT_DURATION_MILLIS,
-            remainingMillis = remaining,
+            remainingMillis = session.remainingMillis,
             started = true,
         )
         startTicker(childId, rewardBreakId)
     }
 
-    private suspend fun ensurePlaygroundSession(childId: String, rewardBreakId: String): Long? {
+    private data class PlaygroundSession(val remainingMillis: Long)
+
+    private suspend fun ensurePlaygroundSession(childId: String, rewardBreakId: String): PlaygroundSession? {
         // Never mint a new session while the clock is untrusted.
-        if (!wallClockGuard.isTrustedNow()) return null
+        if (!wallClockGuard.isTrustedNow()) {
+            unavailable("This reward break is not available.")
+            return null
+        }
         val now = System.currentTimeMillis()
         var entitlement = rewardBreakDao.getById(rewardBreakId)
         if (entitlement == null || entitlement.childId != childId) {
@@ -422,28 +422,48 @@ class RewardBreakViewModel @Inject constructor(
                     nowEpochMillis = now,
                 )
             )
-            entitlement = rewardBreakDao.getById(rewardBreakId) ?: return null
+            entitlement = rewardBreakDao.getById(rewardBreakId) ?: run {
+                unavailable("This reward break is not available.")
+                return null
+            }
             // New entitlement is CREATED — activate it immediately for the day-pass.
             rewardBreakDao.startIfCreated(rewardBreakId, childId, now)
-            entitlement = rewardBreakDao.getById(rewardBreakId) ?: return null
+            entitlement = rewardBreakDao.getById(rewardBreakId) ?: run {
+                unavailable("This reward break is not available.")
+                return null
+            }
         }
-        // Day-pass: each re-entry refreshes to a full 5-minute window. Use
-        // reactivateForDayPass so CONSUMED / expired sessions cleanly re-arm
-        // (resets startedAt + remaining + state in one atomic update).
-        rewardBreakDao.reactivateForDayPass(
+
+        // A still-running session resumes in place and does not consume a new one.
+        val runningRemaining = RewardBreakPolicy.remainingAt(entitlement, now)
+        if (entitlement.state == RewardBreakPolicy.ACTIVE && runningRemaining > 0L) {
+            return PlaygroundSession(runningRemaining)
+        }
+
+        if (entitlement.dayPassSessions >= RewardBreakPolicy.MAX_DAY_PASS_SESSIONS) {
+            unavailable(DAY_PASS_EXHAUSTED_MESSAGE)
+            return null
+        }
+        // T3.7: claim atomically. The WHERE clause stops two rapid entries from
+        // both taking the last session.
+        val claimed = rewardBreakDao.claimDayPassSession(
             id = rewardBreakId,
             childId = childId,
             startedAtEpochMillis = now,
             remaining = RewardBreakPolicy.DEFAULT_DURATION_MILLIS,
+            maxSessions = RewardBreakPolicy.MAX_DAY_PASS_SESSIONS,
         )
-        val refreshed = rewardBreakDao.getById(rewardBreakId) ?: entitlement
+        if (claimed == 0) {
+            unavailable(DAY_PASS_EXHAUSTED_MESSAGE)
+            return null
+        }
         _state.value = RewardBreakUiState.Ready(
-            entitlementId = refreshed.id,
-            durationMillis = refreshed.durationMillis,
+            entitlementId = rewardBreakId,
+            durationMillis = RewardBreakPolicy.DEFAULT_DURATION_MILLIS,
             remainingMillis = RewardBreakPolicy.DEFAULT_DURATION_MILLIS,
             started = true,
         )
-        return RewardBreakPolicy.DEFAULT_DURATION_MILLIS
+        return PlaygroundSession(RewardBreakPolicy.DEFAULT_DURATION_MILLIS)
     }
 
     private fun startTicker(childId: String, rewardBreakId: String) {

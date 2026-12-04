@@ -57,19 +57,26 @@ interface RewardBreakDao {
     """)
     suspend fun resumePaused(id: String, childId: String, startedAtEpochMillis: Long): Int
 
+    /**
+     * T3.7: atomically claim one of today's [maxSessions] day-pass sessions and
+     * re-arm a full 5-minute window. Returns 0 when the cap is already reached,
+     * so two rapid entries cannot both slip through.
+     */
     @Query("""
         UPDATE reward_break_entitlements
-        SET state = 'ACTIVE',
+        SET dayPassSessions = dayPassSessions + 1,
+            state = 'ACTIVE',
             startedAtEpochMillis = :startedAtEpochMillis,
             remainingMillis = :remaining,
             consumedAtEpochMillis = NULL
-        WHERE id = :id AND childId = :childId
+        WHERE id = :id AND childId = :childId AND dayPassSessions < :maxSessions
     """)
-    suspend fun reactivateForDayPass(
+    suspend fun claimDayPassSession(
         id: String,
         childId: String,
         startedAtEpochMillis: Long,
-        remaining: Long
+        remaining: Long,
+        maxSessions: Int
     ): Int
 }
 

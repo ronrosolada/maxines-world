@@ -8,6 +8,14 @@ package com.maxinesworld.coredatabase
  */
 object RewardBreakPolicy {
     const val DEFAULT_DURATION_MILLIS: Long = 5 * 60 * 1000L
+
+    /**
+     * T3.7: a day pass buys at most three 5-minute sessions. The count lives on
+     * the per-day entitlement row and is claimed atomically, so rapid taps or a
+     * process kill between screens cannot exceed the limit.
+     */
+    const val MAX_DAY_PASS_SESSIONS: Int = 3
+
     const val CREATED = "CREATED"
     const val ACTIVE = "ACTIVE"
     const val CONSUMED = "CONSUMED"

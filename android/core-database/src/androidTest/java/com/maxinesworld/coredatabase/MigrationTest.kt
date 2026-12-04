@@ -46,6 +46,38 @@ class MigrationTest {
             .deleteDatabase(TEST_DB)
     }
 
+
+    @Test
+    @Throws(IOException::class)
+    fun migrate13to14_addsDayPassCounterWithoutLosingEntitlement() = runTest {
+        helper.createDatabase(TEST_DB, 13).apply {
+            execSQL(
+                "INSERT INTO reward_break_entitlements " +
+                    "(id, childId, dailyQuestCompletionId, durationMillis, remainingMillis, " +
+                    "createdAtEpochMillis, startedAtEpochMillis, consumedAtEpochMillis, state) " +
+                    "VALUES ('break-1', 'child-1', 'completion-1', 300000, 120000, 1000, 1000, NULL, 'ACTIVE')"
+            )
+            close()
+        }
+
+        val dbV14 = helper.runMigrationsAndValidate(
+            TEST_DB,
+            14,
+            true,
+            MaxinesMigrations.MIGRATION_13_14,
+        )
+        val row = dbV14.query("SELECT * FROM reward_break_entitlements WHERE id = 'break-1'")
+        assertTrue("entitlement preserved across v14 migration", row.moveToFirst())
+        assertEquals(120000L, row.getLong(row.getColumnIndexOrThrow("remainingMillis")))
+        assertEquals(
+            "existing entitlements start with no day-pass sessions used",
+            0,
+            row.getInt(row.getColumnIndexOrThrow("dayPassSessions")),
+        )
+        row.close()
+        dbV14.close()
+    }
+
     // ─────────────────────────────────────────────
     // Migrate v1 → v2 → v3 preserving existing data
     // ─────────────────────────────────────────────
