@@ -37,9 +37,6 @@ data class AssessmentArenaUiState(
     val error: String? = null,
 )
 
-/** WP3: a pass is only celebrated once its reward transaction committed. */
-enum class ClaimState { NONE, PENDING, COMMITTED, FAILED }
-
 data class ActiveAssessmentQuizState(
     val packId: String,
     val language: String = "en",
