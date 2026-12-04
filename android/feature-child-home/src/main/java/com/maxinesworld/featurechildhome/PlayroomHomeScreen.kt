@@ -302,7 +302,7 @@ private fun ContentLayout(
 
         Spacer(Modifier.height(32.dp))
         Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            LearningStreakCard(content.streakDays, Modifier.fillMaxWidth())
+            LearningStreakCard(content.rangerDaysThisWeek, Modifier.fillMaxWidth())
             AssessmentArenaBannerCard(
                 onClick = onAssessmentsClick,
                 modifier = Modifier.fillMaxWidth(),

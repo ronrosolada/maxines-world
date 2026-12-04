@@ -63,7 +63,7 @@ class PlayroomHomeInteractionContractTest {
 
     private fun stateForContract(
         targets: List<QuestTargetUi> = emptyList(),
-        streakDays: Int = 2,
+        rangerDays: Set<java.time.DayOfWeek> = setOf(java.time.DayOfWeek.MONDAY, java.time.DayOfWeek.WEDNESDAY),
     ): PlayroomHomeUiState.Content =
         PlayroomHomeUiState.Content(
             childName = "Maxine",
@@ -95,7 +95,7 @@ class PlayroomHomeInteractionContractTest {
                 targets = targets,
             ),
             wildlifeStickers = WildlifeStickersUi(collectedCount = 2, totalCount = 12),
-            streakDays = streakDays,
+            rangerDaysThisWeek = rangerDays,
         )
 
     private fun setHome(
@@ -321,7 +321,7 @@ class PlayroomHomeInteractionContractTest {
         composeRule.onNodeWithTag(PlayroomHomeTestTags.TodayQuest).assertExists()
         composeRule.onNodeWithText("2 days learning").assertExists()
         composeRule.onNodeWithContentDescription(
-            "2 days learning. Each day you learn counts toward your learning days.",
+            "2 Ranger days this week. Finish a daily quest to light up a paw.",
             useUnmergedTree = true,
         ).assertExists()
     }

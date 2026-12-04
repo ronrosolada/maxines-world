@@ -315,6 +315,10 @@ interface DailyQuestCompletionDao {
 
     @Query("SELECT questId FROM daily_quest_completions WHERE childId = :childId AND dayKey = :dayKey")
     fun observeCompletedQuestIds(childId: String, dayKey: String): Flow<List<String>>
+
+    /** Distinct days a quest was completed, for the non-punishing Ranger Days card (G-A5). */
+    @Query("SELECT DISTINCT dayKey FROM daily_quest_completions WHERE childId = :childId")
+    fun observeDistinctDayKeys(childId: String): Flow<List<String>>
 }
 
 @Dao

@@ -50,7 +50,7 @@ class PlayroomHomeScreenTest {
         buttonAction: QuestAction = QuestAction.Continue,
         godModeEnabled: Boolean = false,
         playgroundUnlocked: Boolean = false,
-        streakDays: Int = 0,
+        rangerDays: Set<java.time.DayOfWeek> = emptySet(),
         targets: List<QuestTargetUi> = emptyList(),
         subjects: List<SubjectCardUi> = canonicalSubjects,
     ): PlayroomHomeUiState.Content =
@@ -70,7 +70,7 @@ class PlayroomHomeScreenTest {
                 targets = targets,
             ),
             wildlifeStickers = WildlifeStickersUi(collectedCount = 0, totalCount = 0),
-            streakDays = streakDays,
+            rangerDaysThisWeek = rangerDays,
             sanctuary = SanctuaryUi(
                 nextPiece = SanctuaryPieceUi(
                     id = "sunny-meadow",
@@ -479,29 +479,29 @@ class PlayroomHomeScreenTest {
 
     @Test
     fun learningStreakZeroStateExplainsWhatToDo() {
-        setHome(stateFor(streakDays = 0))
+        setHome(stateFor(rangerDays = emptySet()))
 
         composeRule.onNodeWithTag(PlayroomHomeTestTags.Streak)
             .assertIsDisplayed()
             .assertHasClickAction()
-        composeRule.onNodeWithText("Start your learning streak today").assertIsDisplayed()
+        composeRule.onNodeWithText("Ranger days this week").assertIsDisplayed()
         composeRule.onNodeWithContentDescription(
-            "No learning days yet. Start your learning streak today. Each day you learn counts toward your learning days.",
+            "Ranger days this week. Finish a daily quest to light up a paw.",
             useUnmergedTree = true,
         ).assertIsDisplayed()
     }
 
     @Test
     fun learningStreakPositiveStateShowsNumberAndMeaning() {
-        setHome(stateFor(streakDays = 7))
+        setHome(stateFor(rangerDays = java.time.DayOfWeek.entries.toSet()))
 
         composeRule.onNodeWithTag(PlayroomHomeTestTags.Streak)
             .assertIsDisplayed()
             .assertHasClickAction()
-        composeRule.onNodeWithText("7 days learning").assertIsDisplayed()
-        composeRule.onNodeWithText("Each day you learn counts toward your learning days.").assertIsDisplayed()
+        composeRule.onNodeWithText("7 Ranger days this week").assertIsDisplayed()
+        composeRule.onNodeWithText("Finish a daily quest to light up a paw.").assertIsDisplayed()
         composeRule.onNodeWithContentDescription(
-            "7 days learning. Each day you learn counts toward your learning days.",
+            "7 Ranger days this week. Finish a daily quest to light up a paw.",
             useUnmergedTree = true,
         ).assertIsDisplayed()
     }
@@ -509,21 +509,22 @@ class PlayroomHomeScreenTest {
     @Test
     fun learningStreakTapOpensChildExplanationNotParentDashboard() {
         var parentClicks = 0
-        setHome(stateFor(streakDays = 7), onParentsClick = { parentClicks++ })
+        setHome(stateFor(rangerDays = java.time.DayOfWeek.entries.toSet()), onParentsClick = { parentClicks++ })
 
         composeRule.onNodeWithTag(PlayroomHomeTestTags.Streak).performClick()
-        composeRule.onNodeWithText("Your learning days").assertIsDisplayed()
+        composeRule.onNodeWithText("Your Ranger days").assertIsDisplayed()
         composeRule.onNodeWithText("Got it").performClick()
         composeRule.runOnIdle { assertEquals(0, parentClicks) }
     }
 
     @Test
     fun learningStreakDialogUsesSingularCopyForOneDay() {
-        setHome(stateFor(streakDays = 1))
+        setHome(stateFor(rangerDays = setOf(java.time.DayOfWeek.WEDNESDAY)))
 
         composeRule.onNodeWithTag(PlayroomHomeTestTags.Streak).performClick()
-        composeRule.onNodeWithText("You have learned on 1 day in a row. Learning today keeps your learning days going.")
-            .assertIsDisplayed()
+        composeRule.onNodeWithText(
+            "You finished a quest on 1 day this week. Days you miss just stay unfilled — you never lose a paw.",
+        ).assertIsDisplayed()
     }
 
     @Test
@@ -531,7 +532,7 @@ class PlayroomHomeScreenTest {
         composeRule.setContent {
             CompositionLocalProvider(LocalAnimationsDisabled provides true) {
                 PlayroomHomeScreen(
-                    state = stateFor(streakDays = 7),
+                    state = stateFor(rangerDays = java.time.DayOfWeek.entries.toSet()),
                     onSubjectClick = {},
                     onQuestAction = {},
                     onQuestTargetClick = {},
@@ -542,7 +543,7 @@ class PlayroomHomeScreenTest {
             }
         }
 
-        composeRule.onNodeWithText("7 days learning").assertIsDisplayed()
+        composeRule.onNodeWithText("7 Ranger days this week").assertIsDisplayed()
         composeRule.onNodeWithTag(PlayroomHomeTestTags.Streak).assertHasClickAction()
     }
 
