@@ -28,6 +28,7 @@ Android `versionName`.
 - **G-A1:** Earning a sticker now shows the reveal celebration in the Video Library instead of setting a name nothing read. `pendingStickerReveals` queues every sticker a claim actually inserted, "See it in my Field Guide" opens that card, and each reveal clears itself.
 - **G-A3:** The Field Guide no longer tells a child to "complete lessons" (the lesson path is retired); locked cards now say "pass quizzes to meet this animal".
 - **G-A6:** Sticker awards read the earned set inside the claim transaction and use the insert's return value, so a sticker won by a concurrent caregiver award is never reported twice. `CollectedBadgeDao.insert` now returns the row id (`-1` when ignored).
+- **G-A7:** Arena stars and tokens commit in one Room transaction, so a failure on the second insert can no longer leave a star with no token.
 
 ## [0.83.0] - 2026-12-02
 

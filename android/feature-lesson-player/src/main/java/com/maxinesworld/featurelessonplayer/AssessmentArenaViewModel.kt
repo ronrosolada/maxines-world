@@ -6,6 +6,7 @@ import androidx.lifecycle.viewModelScope
 import com.maxinesworld.corecontent.AssessmentRepository
 import com.maxinesworld.coredatabase.RewardDao
 import com.maxinesworld.coredatabase.RewardEntity
+import com.maxinesworld.coredatabase.RoomTransactionRunner
 import com.maxinesworld.coremodel.AssessmentPack
 import com.maxinesworld.coremodel.AssessmentPackMetadata
 import com.maxinesworld.coremodel.AssessmentQuestionItem
@@ -63,6 +64,7 @@ class AssessmentArenaViewModel @Inject constructor(
     savedStateHandle: SavedStateHandle,
     private val assessmentRepository: AssessmentRepository,
     private val rewardDao: RewardDao,
+    private val transactionRunner: RoomTransactionRunner,
     private val quizRandom: QuizRandomSource,
 ) : ViewModel() {
 
@@ -244,31 +246,35 @@ class AssessmentArenaViewModel @Inject constructor(
             // Deterministic ids + IGNORE make an arena pack's stars/coins a ONE-TIME
             // reward — Retake after a pass is reward-free (no replay farming), and
             // the canonical "STAR" type is what the balances actually read.
-            if (stars > 0) {
-                rewardDao.insertIgnoring(
-                    RewardEntity(
-                        id = "assessment-arena:$actualChildId:$packId:STAR",
-                        childId = actualChildId,
-                        type = "STAR",
-                        subject = subject,
-                        amount = stars,
-                        earnedAt = now,
-                        metadata = "assessment_arena_passed:$packId",
+            // G-A7: both rows commit or neither does. A crash between two bare
+            // inserts used to leave a star with no token.
+            transactionRunner.run {
+                if (stars > 0) {
+                    rewardDao.insertIgnoring(
+                        RewardEntity(
+                            id = "assessment-arena:$actualChildId:$packId:STAR",
+                            childId = actualChildId,
+                            type = "STAR",
+                            subject = subject,
+                            amount = stars,
+                            earnedAt = now,
+                            metadata = "assessment_arena_passed:$packId",
+                        )
                     )
-                )
-            }
-            if (tokens > 0) {
-                rewardDao.insertIgnoring(
-                    RewardEntity(
-                        id = "assessment-arena:$actualChildId:$packId:COIN",
-                        childId = actualChildId,
-                        type = "COIN",
-                        subject = subject,
-                        amount = tokens,
-                        earnedAt = now,
-                        metadata = "assessment_arena_passed:$packId",
+                }
+                if (tokens > 0) {
+                    rewardDao.insertIgnoring(
+                        RewardEntity(
+                            id = "assessment-arena:$actualChildId:$packId:COIN",
+                            childId = actualChildId,
+                            type = "COIN",
+                            subject = subject,
+                            amount = tokens,
+                            earnedAt = now,
+                            metadata = "assessment_arena_passed:$packId",
+                        )
                     )
-                )
+                }
             }
         }
     }

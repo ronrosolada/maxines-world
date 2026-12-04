@@ -94,11 +94,26 @@ class AssessmentArenaViewModelTest {
         Dispatchers.resetMain()
     }
 
+    private var transactionDepth = 0
+    private var insertsSeenInTransaction = 0
+
+    private val transactionRunner = object : com.maxinesworld.coredatabase.RoomTransactionRunner(mockk<com.maxinesworld.coredatabase.MaxinesDatabase>()) {
+        override suspend fun <T> run(block: suspend () -> T): T {
+            transactionDepth++
+            try {
+                return block()
+            } finally {
+                transactionDepth--
+            }
+        }
+    }
+
     private fun createViewModel(childId: String = "child_maxine", subject: String = "mathematics"): AssessmentArenaViewModel {
         return AssessmentArenaViewModel(
             savedStateHandle = SavedStateHandle(mapOf("childId" to childId, "subject" to subject)),
             assessmentRepository = assessmentRepository,
             rewardDao = rewardDao,
+            transactionRunner = transactionRunner,
             quizRandom = SeededQuizRandomSource(),
         )
     }
@@ -188,6 +203,28 @@ class AssessmentArenaViewModelTest {
                 it.childId == "child_maxine" && it.type == "COIN" && it.amount == 2
             })
         }
+    }
+
+    @Test
+    fun `arena stars and tokens are written inside one transaction`() = runTest(testDispatcher) {
+        coEvery { rewardDao.insertIgnoring(any()) } answers {
+            if (transactionDepth > 0) insertsSeenInTransaction++
+            1L
+        }
+        val vm = createViewModel()
+        testDispatcher.scheduler.advanceUntilIdle()
+        vm.startQuiz("math-g3-ph")
+        testDispatcher.scheduler.advanceUntilIdle()
+
+        for (i in 0 until 10) {
+            vm.selectOption("a")
+            vm.submitAnswer()
+            vm.nextQuestion()
+        }
+        testDispatcher.scheduler.advanceUntilIdle()
+
+        assertEquals(2, insertsSeenInTransaction)
+        assertEquals(0, transactionDepth)
     }
 
     @Test
