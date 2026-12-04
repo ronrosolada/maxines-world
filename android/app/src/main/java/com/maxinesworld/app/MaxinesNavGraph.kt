@@ -16,6 +16,7 @@ import androidx.compose.ui.window.DialogProperties
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -312,16 +313,33 @@ fun MaxinesNavGraph(navController: NavHostController) {
         ) { backStackEntry ->
             val childId = backStackEntry.arguments?.getString("childId") ?: return@composable
             val parentSession = entryPoint.parentSession()
+            // A journal PIN authorises exactly one export. It never opens the parent
+            // dashboard session, it is consumed by the export (or its cancellation),
+            // and it dies when the journal route leaves the back stack.
+            var exportGrant by remember { mutableStateOf(false) }
             var pendingExport by remember { mutableStateOf<(() -> Unit)?>(null) }
             var showExportGate by remember { mutableStateOf(false) }
+            var gateRequestId by remember { mutableIntStateOf(0) }
+            DisposableEffect(Unit) {
+                onDispose {
+                    exportGrant = false
+                    pendingExport = null
+                    parentSession.revoke()
+                }
+            }
             RangerJournalScreen(
                 childId = childId,
                 onBack = { navController.popBackStack() },
                 onTakePhoto = { navController.navigate(Routes.rangerCamera(childId)) },
-                isExportAuthorized = { parentSession.isAuthorized() },
+                isExportAuthorized = { exportGrant },
                 onRequestExportAuthorization = { action ->
                     pendingExport = action
+                    gateRequestId += 1
                     showExportGate = true
+                },
+                onExportFinished = {
+                    exportGrant = false
+                    pendingExport = null
                 },
             )
             if (showExportGate) {
@@ -329,21 +347,27 @@ fun MaxinesNavGraph(navController: NavHostController) {
                     onDismissRequest = {
                         showExportGate = false
                         pendingExport = null
+                        exportGrant = false
                     },
                     properties = DialogProperties(usePlatformDefaultWidth = false),
                 ) {
                     Surface(modifier = Modifier.fillMaxSize()) {
                         ParentGateScreen(
+                            startsParentSession = false,
                             onAuthenticated = {
                                 val action = pendingExport
                                 showExportGate = false
                                 pendingExport = null
+                                exportGrant = true
                                 action?.invoke()
                             },
                             onBack = {
                                 showExportGate = false
                                 pendingExport = null
                             },
+                            // A fresh gate per request: an old success token must never
+                            // authorise a second export.
+                            viewModel = hiltViewModel(key = "journal-export-$gateRequestId"),
                         )
                     }
                 }

@@ -6,6 +6,7 @@ Android `versionName`.
 
 ## [Unreleased]
 
+- **WP5 (B-9, T2.x):** A journal export PIN is now an action token, not a parent login: it authorises one export without opening the parent dashboard, it is consumed by the export or its cancellation, and it dies when the journal closes. Selection no longer prompts at all; only the final Share does. A freshly re-opened gate can never replay an earlier success, and a download that finishes after the caregiver's session was revoked refuses to open the package installer.
 - **T1.1:** Corrected the video-quiz math keys — `yt-inczdfejnyc` no longer teaches that 41 is even, and four place-value items now have exactly one correct option.
 - **T1.2:** Fixed the named item-level content errors (tadpole options, answer-in-prompt Filipino items, Grade 3 rounding wording, Banaue age, duplicated Agila, Kami/Tayo context, fraction-interval wording, Filipino rounding explanation, iris/pupil explanation, monotreme caveat) and replaced joke distractors in the GMRC and Makabansa packs.
 - **T1.8:** Deleted the stale copy of the 18 Arena packs under `core-content`; the app's packs are the only copy that ships.

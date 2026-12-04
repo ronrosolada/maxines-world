@@ -504,6 +504,14 @@ class ParentDashboardViewModel @Inject constructor(
                 onProgress = { fraction -> extras.update { it.copy(updateProgress = fraction) } },
             )) {
                 is AppUpdateResult.ReadyToInstall -> {
+                    // The download can outlive the caregiver's session. Never launch
+                    // the package installer on a revoked session.
+                    if (!parentSession.isAuthorized()) {
+                        extras.update {
+                            it.copy(isUpdatingApp = false, updateStatusMessage = "Unlock again to install.")
+                        }
+                        return@launch
+                    }
                     extras.update {
                         it.copy(
                             updateProgress = 1.0f,
