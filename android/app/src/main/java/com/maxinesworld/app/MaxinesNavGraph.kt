@@ -759,10 +759,14 @@ fun MaxinesNavGraph(navController: NavHostController) {
             val childId = backStackEntry.arguments?.getString("childId") ?: return@composable
             val badgeId = backStackEntry.arguments?.getString("badgeId")
             val badgeAwarder: BadgeAwarder = entryPoint.badgeAwarder()
+            val videoWatchLedgerDao = entryPoint.videoWatchLedgerDao()
             WildlifeFieldGuideScreen(
                 childId = childId,
                 badgeAwarder = badgeAwarder,
                 initialBadgeId = badgeId,
+                loadAccreditedSeconds = {
+                    videoWatchLedgerDao.getTotalAccreditedSeconds(childId)
+                },
                 onBack = { navController.popBackStack() }
             )
         }

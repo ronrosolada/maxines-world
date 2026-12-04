@@ -67,12 +67,19 @@ fun WildlifeFieldGuideScreen(
     childId: String,
     badgeAwarder: BadgeAwarder,
     initialBadgeId: String? = null,
+    loadAccreditedSeconds: suspend () -> Int = { 0 },
     onBack: () -> Unit
 ) {
     val allBadges by produceState<List<CollectibleBadge>>(emptyList()) {
         value = badgeAwarder.getCollectedBadges(childId)
     }
+    val accreditedSeconds by produceState<Int?>(null) {
+        value = runCatching { loadAccreditedSeconds() }.getOrNull()
+    }
     val totalCollected = allBadges.count { it.isCollected }
+    val nextAnimal = remember(allBadges, accreditedSeconds) {
+        accreditedSeconds?.let { seconds -> nextAnimalHint(allBadges, seconds) }
+    }
     var selectedBadge by remember { mutableStateOf<CollectibleBadge?>(null) }
 
     // #32: collected biomes come first so a newly earned sticker is visible
@@ -125,7 +132,14 @@ fun WildlifeFieldGuideScreen(
             )
         }
     ) { padding ->
-        LazyColumn(Modifier.padding(padding).fillMaxSize().background(Cream), state = listState) {
+        Column(Modifier.padding(padding).fillMaxSize().background(Cream)) {
+            nextAnimal?.let { hint ->
+                NextAnimalProgressCard(badge = hint.badge, remainingSeconds = hint.remainingSeconds)
+            }
+            if (accreditedSeconds != null && nextAnimal == null && allBadges.isNotEmpty()) {
+                NextAnimalCompleteCard()
+            }
+            LazyColumn(Modifier.weight(1f).fillMaxWidth(), state = listState) {
             items(fieldGuideItems, key = { it.key }) { item ->
                 when (item) {
                     is FieldGuideItem.Header -> {
@@ -162,11 +176,92 @@ fun WildlifeFieldGuideScreen(
                     is FieldGuideItem.Spacer -> Spacer(Modifier.height(8.dp))
                 }
             }
+            }
         }
     }
 
     selectedBadge?.let { badge ->
         BadgeDetailSheet(badge = badge, onDismiss = { selectedBadge = null })
+    }
+}
+
+// ─── G-A2: concrete progress toward the next animal ───
+
+internal data class NextAnimalHint(
+    val badge: CollectibleBadge,
+    val remainingSeconds: Int,
+)
+
+/**
+ * Next animal = first still-locked field-guide badge (milestones excluded,
+ * they are not wildlife). Progress is the 30-minute watch policy remainder so
+ * the number shown always matches the real award rule.
+ */
+internal fun nextAnimalHint(
+    allBadges: List<CollectibleBadge>,
+    totalAccreditedSeconds: Int,
+): NextAnimalHint? {
+    val next = allBadges.firstOrNull { badge ->
+        !badge.isCollected && badge.biome.lowercase() != "milestone"
+    } ?: return null
+    return NextAnimalHint(
+        badge = next,
+        remainingSeconds = VideoWatchRewardPolicy.remainingSecondsToNextSticker(totalAccreditedSeconds),
+    )
+}
+
+@Composable
+private fun NextAnimalProgressCard(badge: CollectibleBadge, remainingSeconds: Int) {
+    val minutes = ((remainingSeconds + 59) / 60).coerceAtLeast(1)
+    val progress = 1f - remainingSeconds.toFloat() / VideoWatchRewardPolicy.SECONDS_PER_STICKER
+    val spoken = "Next animal: ${badge.name}. $minutes more minutes of passed videos to meet this friend."
+    Card(
+        Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 16.dp, vertical = 8.dp)
+            .semantics(mergeDescendants = true) { contentDescription = spoken },
+        shape = RoundedCornerShape(16.dp),
+        colors = CardDefaults.cardColors(containerColor = SunshineGold.copy(alpha = 0.16f)),
+    ) {
+        Row(Modifier.padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
+            Icon(Icons.Default.Pets, null, tint = VillageTeal, modifier = Modifier.size(30.dp))
+            Spacer(Modifier.width(12.dp))
+            Column(Modifier.weight(1f)) {
+                Text("Next animal: ${badge.name}", fontWeight = FontWeight.ExtraBold, fontSize = 15.sp, color = Ink)
+                Text(
+                    "$minutes more ${if (minutes == 1) "minute" else "minutes"} of passed videos to meet this friend.",
+                    fontSize = 13.sp,
+                    color = Ink.copy(alpha = 0.7f),
+                )
+                Spacer(Modifier.height(6.dp))
+                LinearProgressIndicator(
+                    progress = { progress.coerceIn(0f, 1f) },
+                    modifier = Modifier.fillMaxWidth().height(8.dp).clip(RoundedCornerShape(4.dp)),
+                    color = VillageTeal,
+                    trackColor = VillageTeal.copy(alpha = 0.15f),
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun NextAnimalCompleteCard() {
+    Card(
+        Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
+        shape = RoundedCornerShape(16.dp),
+        colors = CardDefaults.cardColors(containerColor = SunshineGold.copy(alpha = 0.16f)),
+    ) {
+        Row(Modifier.padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
+            Icon(Icons.Default.EmojiEvents, null, tint = SunshineGold, modifier = Modifier.size(30.dp))
+            Spacer(Modifier.width(12.dp))
+            Text(
+                "Every animal friend is in your Field Guide. You are a true wildlife ranger!",
+                fontWeight = FontWeight.Bold,
+                fontSize = 14.sp,
+                color = Ink,
+            )
+        }
     }
 }
 
