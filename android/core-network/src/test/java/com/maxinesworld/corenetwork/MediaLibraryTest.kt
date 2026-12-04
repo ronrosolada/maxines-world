@@ -41,7 +41,7 @@ class MediaLibraryTest {
         val library = MediaLibrary(
             catalogUrl = server.url("/media/catalog.json").toString(),
             mediaBaseUrl = server.url("/").toString(),
-            catalogClient = MediaCatalogClient(client),
+            catalogClient = MediaCatalogClient(client, verifySignatures = false),
             downloader = MediaDownloader(client, storage),
             storage = storage,
         )
@@ -63,7 +63,7 @@ class MediaLibraryTest {
         val library = MediaLibrary(
             catalogUrl = server.url("/media/catalog.json").toString(),
             mediaBaseUrl = server.url("/").toString(),
-            catalogClient = MediaCatalogClient(client),
+            catalogClient = MediaCatalogClient(client, verifySignatures = false),
             downloader = MediaDownloader(client, storage),
             storage = storage,
         )
@@ -86,7 +86,7 @@ class MediaLibraryTest {
         val firstLibrary = MediaLibrary(
             catalogUrl = server.url("/media/catalog.json").toString(),
             mediaBaseUrl = server.url("/").toString(),
-            catalogClient = MediaCatalogClient(client),
+            catalogClient = MediaCatalogClient(client, verifySignatures = false),
             downloader = MediaDownloader(client, storage),
             storage = storage,
         )
@@ -95,7 +95,7 @@ class MediaLibraryTest {
         val restartedLibrary = MediaLibrary(
             catalogUrl = server.url("/media/catalog.json").toString(),
             mediaBaseUrl = server.url("/").toString(),
-            catalogClient = MediaCatalogClient(client),
+            catalogClient = MediaCatalogClient(client, verifySignatures = false),
             downloader = MediaDownloader(client, storage),
             storage = storage,
         )

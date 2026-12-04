@@ -1,6 +1,7 @@
 package com.maxinesworld.featurelessonplayer
 
 import android.content.Context
+import com.maxinesworld.corenetwork.CatalogSignature
 import com.maxinesworld.corenetwork.ContentEndpoints
 import com.maxinesworld.coremodel.QuickBitItem
 import com.maxinesworld.coremodel.QuickBitsCatalog
@@ -94,6 +95,18 @@ class QuickBitsRepository @Inject constructor(
                 if (response.isSuccessful) {
                     val body = response.body?.string()
                     if (!body.isNullOrBlank()) {
+                        val signatureRequest = Request.Builder()
+                            .url("${ContentEndpoints.baseUrl}/quickbits/quickbits_catalog.json${CatalogSignature.SIGNATURE_SUFFIX}")
+                            .build()
+                        val signature = okHttpClient.newCall(signatureRequest).execute().use { sigResponse ->
+                            if (!sigResponse.isSuccessful) {
+                                throw IOException("Quick Bits signature HTTP ${sigResponse.code}")
+                            }
+                            sigResponse.body?.string()?.trim()
+                        }
+                        if (signature.isNullOrBlank() || !CatalogSignature.verifyText(body, signature)) {
+                            throw IOException("Quick Bits catalog signature verification failed")
+                        }
                         catalog = QuickBitsStoragePolicy.validateCatalog(
                             json.decodeFromString<QuickBitsCatalog>(body)
                         )
