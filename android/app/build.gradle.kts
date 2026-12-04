@@ -8,6 +8,7 @@ plugins {
 }
 
 import java.io.File
+import java.security.MessageDigest
 import java.util.Properties
 
 fun isReleaseBuildRequested(): Boolean =
@@ -225,17 +226,31 @@ val allowUnreviewedContent = providers.gradleProperty("allowUnreviewedContent")
 
 val verifyPlayableContent by tasks.registering {
     group = "verification"
-    description = "Validate educator metadata and enforce release approval across EVERY lesson-bearing asset directory"
+    description = "Validate educator metadata, approval hashes, and enforce release approval across EVERY lesson-bearing asset directory"
     // Scan the whole assets tree, not just content-pack/month-01: any JSON that
     // has the lesson shape (an `activities` list) is playable content, and no
     // unreviewed lesson may ship in the APK (external review finding C3).
+    //
+    // Approval is tied to exact bytes (T7.6): review-manifest.json records the
+    // SHA-256 of each approved lesson file. Editing approved content without a
+    // fresh human review invalidates the hash and fails this gate — even in
+    // relaxed CI mode, so tampered curriculum cannot pass unnoticed.
     val assetsDir = project.layout.projectDirectory.dir("src/main/assets")
+    val manifestFile = assetsDir.file("content-pack/review-manifest.json").asFile
     doLast {
         val slurper = groovy.json.JsonSlurper()
         var total = 0
         var unreviewed = 0
+        var releasedCount = 0
         val bad = mutableListOf<String>()
         val invalidMetadata = mutableListOf<String>()
+        val approvalProblems = mutableListOf<String>()
+
+        fun sha256(file: java.io.File): String =
+            MessageDigest.getInstance("SHA-256")
+                .digest(file.readBytes())
+                .joinToString("") { byte -> "%02x".format(byte) }
+
         val files = assetsDir.asFileTree.matching {
             include("**/*.json")
             exclude("**/mini-games/**")
@@ -248,6 +263,23 @@ val verifyPlayableContent by tasks.registering {
                 candidate["activities"] is List<*>
             }.getOrDefault(false)
         }
+
+        val approvalEntries = mutableMapOf<String, Map<*, *>>()
+        if (manifestFile.exists()) {
+            val manifest = runCatching { slurper.parse(manifestFile) }.getOrNull() as? Map<*, *>
+            val entries = manifest?.get("entries") as? Map<*, *>
+            if (entries == null) {
+                throw GradleException(
+                    "Approval manifest is malformed: ${manifestFile.path}. " +
+                        "Regenerate it with tools/mark_lessons_reviewed.py."
+                )
+            }
+            entries.forEach { (key, value) ->
+                val entry = value as? Map<*, *>
+                if (key is String && entry != null) approvalEntries[key] = entry
+            }
+        }
+
         files.forEach { file ->
             total++
             @Suppress("UNCHECKED_CAST")
@@ -263,6 +295,31 @@ val verifyPlayableContent by tasks.registering {
             if (!(validated && released)) {
                 unreviewed++
                 bad += file.relativeTo(assetsDir.asFile).path
+                return@forEach
+            }
+
+            // Only released lessons carry an approval claim; verify it against
+            // the exact bytes an educator signed off on.
+            releasedCount++
+            val relative = file.relativeTo(assetsDir.asFile).invariantSeparatorsPath
+            val entry = approvalEntries[relative]
+            if (entry == null) {
+                approvalProblems += "$relative (no approval record)"
+                return@forEach
+            }
+            val reviewedBy = (entry["reviewedBy"] as? String)?.trim().orEmpty()
+            val reviewedAt = (entry["reviewedAt"] as? String)?.trim().orEmpty()
+            val recordedHash = (entry["reviewedHash"] as? String)?.trim().orEmpty()
+            val isoInstant = Regex(
+                """\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?(?:Z|[+-]\d{2}:\d{2})"""
+            )
+            when {
+                reviewedBy.isEmpty() -> approvalProblems += "$relative (reviewedBy missing)"
+                !isoInstant.matches(reviewedAt) -> approvalProblems += "$relative (reviewedAt not ISO-8601: '$reviewedAt')"
+                !Regex("[0-9a-f]{64}").matches(recordedHash) ->
+                    approvalProblems += "$relative (reviewedHash not a SHA-256 hex digest)"
+                recordedHash != sha256(file) ->
+                    approvalProblems += "$relative (content changed since review)"
             }
         }
         if (invalidMetadata.isNotEmpty()) {
@@ -270,6 +327,20 @@ val verifyPlayableContent by tasks.registering {
                 "Educator metadata INVALID for ${invalidMetadata.size}/$total lessons " +
                     "(e.g. ${invalidMetadata.take(5)}). Use educatorValidated=false " +
                     "with REQUIRES_EDUCATOR_REVIEW, or educatorValidated=true with RELEASED."
+            )
+        }
+        if (releasedCount > 0 && !manifestFile.exists()) {
+            throw GradleException(
+                "Approval manifest missing: ${manifestFile.path}. " +
+                    "Run tools/mark_lessons_reviewed.py --backfill --write (after a human review)."
+            )
+        }
+        if (approvalProblems.isNotEmpty()) {
+            throw GradleException(
+                "Approval integrity FAILED for ${approvalProblems.size}/$releasedCount released lessons " +
+                    "(e.g. ${approvalProblems.take(5)}). Content changed after review or the " +
+                    "approval record is incomplete; a human must review the new content and run " +
+                    "tools/mark_lessons_reviewed.py --write."
             )
         }
         if (unreviewed > 0 && !allowUnreviewedContent.get()) {
@@ -282,10 +353,14 @@ val verifyPlayableContent by tasks.registering {
         if (unreviewed > 0) {
             println(
                 "Educator metadata OK: $total playable lessons parsed; " +
-                    "$unreviewed remain explicitly gated for human review."
+                    "$unreviewed remain explicitly gated for human review; " +
+                    "$releasedCount approval hashes verified."
             )
         } else {
-            println("Release gate OK: $total playable lessons are educator-reviewed.")
+            println(
+                "Release gate OK: $total playable lessons are educator-reviewed " +
+                    "and $releasedCount approval hashes match their content."
+            )
         }
     }
 }
