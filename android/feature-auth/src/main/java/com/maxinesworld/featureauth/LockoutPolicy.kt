@@ -29,8 +29,9 @@ object LockoutPolicy {
      *
      * Within a boot the monotonic clock is authoritative, so moving the wall clock neither
      * shortens nor extends a lockout. After a reboot — detected by the monotonic clock running
-     * *behind* the stored anchor — the wall clock is used instead, bounded by one lockout
-     * duration so a forward clock jump cannot strand the device.
+     * *behind* the stored anchor — the lock is re-armed for its full stored duration against the
+     * new boot. The wall clock is not trusted here: a forward jump past the old deadline must not
+     * turn an active lock into an instant unlock.
      */
     fun remainingMillis(
         anchorElapsedRealtime: Long,
@@ -45,7 +46,7 @@ object LockoutPolicy {
             return (untilWallClock - nowWallClock).coerceIn(0L, MAX_LOCKOUT_MILLIS)
         }
         return if (nowElapsedRealtime < anchorElapsedRealtime) {
-            (untilWallClock - nowWallClock).coerceIn(0L, boundedDuration)
+            boundedDuration
         } else {
             (anchorElapsedRealtime + boundedDuration - nowElapsedRealtime).coerceAtLeast(0L)
         }

@@ -136,13 +136,30 @@ class ParentAuthManager @Inject constructor(
         val prefs = context.authDataStore.data.first()
         val until = prefs[KEY_LOCKED_UNTIL] ?: return 0L
         if (until <= 0L) return 0L
-        return LockoutPolicy.remainingMillis(
-            anchorElapsedRealtime = prefs[KEY_LOCK_ANCHOR] ?: 0L,
-            durationMillis = prefs[KEY_LOCK_DURATION] ?: 0L,
+        val anchor = prefs[KEY_LOCK_ANCHOR] ?: 0L
+        val duration = prefs[KEY_LOCK_DURATION] ?: 0L
+        val nowWall = System.currentTimeMillis()
+        val nowElapsed = SystemClock.elapsedRealtime()
+        val remaining = LockoutPolicy.remainingMillis(
+            anchorElapsedRealtime = anchor,
+            durationMillis = duration,
             untilWallClock = until,
-            nowWallClock = System.currentTimeMillis(),
-            nowElapsedRealtime = SystemClock.elapsedRealtime(),
+            nowWallClock = nowWall,
+            nowElapsedRealtime = nowElapsed,
         )
+        // The monotonic clock restarted, so the old anchor is meaningless. Re-anchor the
+        // remaining lock to this boot; otherwise every read would look like a reboot and a
+        // later ordinary read could compute an early expiry against the stale anchor.
+        if (anchor > 0L && nowElapsed < anchor && remaining > 0L) {
+            context.authDataStore.edit { edit ->
+                if (edit[KEY_LOCK_ANCHOR] == anchor) {
+                    edit[KEY_LOCK_ANCHOR] = nowElapsed
+                    edit[KEY_LOCK_DURATION] = remaining
+                    edit[KEY_LOCKED_UNTIL] = nowWall + remaining
+                }
+            }
+        }
+        return remaining
     }
 
     /**
