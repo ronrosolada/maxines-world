@@ -1,5 +1,6 @@
 package com.maxinesworld.app
 
+import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.maxinesworld.coredatabase.InventoryDao
@@ -53,9 +54,23 @@ class RewardBreakViewModel @Inject constructor(
     private val inventoryDao: InventoryDao,
     private val transactionRunner: RoomTransactionRunner,
     private val godModeManager: GodModeManager,
+    private val savedStateHandle: SavedStateHandle,
 ) : ViewModel() {
     private val _state = MutableStateFlow<RewardBreakUiState>(RewardBreakUiState.Loading)
     val state: StateFlow<RewardBreakUiState> = _state.asStateFlow()
+
+    /**
+     * T3.5: once the child has entered a game the hub must keep rendering that
+     * game across an activity recreate (dark mode, font size), even if the
+     * break has since expired or been consumed. SavedStateHandle keeps the flag
+     * through configuration changes and process death, unlike `remember`.
+     */
+    val contentStarted: StateFlow<Boolean> =
+        savedStateHandle.getStateFlow(KEY_CONTENT_STARTED, false)
+
+    fun markContentStarted() {
+        savedStateHandle[KEY_CONTENT_STARTED] = true
+    }
 
     private var tickerJob: Job? = null
 
@@ -214,6 +229,7 @@ class RewardBreakViewModel @Inject constructor(
     private companion object {
         /** Games finish their round after the timer ends (H1). */
         const val RESULT_GRACE_MILLIS = 2 * 60 * 1000L
+        const val KEY_CONTENT_STARTED = "rewardBreakContentStarted"
     }
 
     suspend fun saveResult(result: MiniGameResult): Boolean {
