@@ -20,6 +20,14 @@ class GodModeManagerTest {
             manager.setEnabled(childId, true)
             val newManagerInstance = GodModeManager(context)
             assertTrue(newManagerInstance.isEnabledNow(childId))
+            val enabledAt = System.currentTimeMillis()
+            assertTrue(newManagerInstance.stateNow(childId, enabledAt + 60_000L).isActive)
+            assertFalse(
+                newManagerInstance.stateNow(
+                    childId,
+                    enabledAt + GodModeManager.PREVIEW_DURATION_MILLIS + 60_000L,
+                ).isActive,
+            )
         } finally {
             manager.setEnabled(childId, false)
         }

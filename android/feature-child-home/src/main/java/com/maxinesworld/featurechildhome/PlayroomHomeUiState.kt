@@ -116,6 +116,8 @@ data class QuestUi(
     val targets: List<QuestTargetUi> = emptyList(),
     val nextTargetId: String? = null,
     val godModeEnabled: Boolean = false,
+    /** Minutes left in the parent's 30-minute preview window; null when inactive. */
+    val godModePreviewMinutes: Int? = null,
     val sanctuaryComplete: Boolean = false,
     val playgroundUnlocked: Boolean = false,
 )

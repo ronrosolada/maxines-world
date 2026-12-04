@@ -94,6 +94,7 @@ private data class HomeDataTuple(
     val mediaAssets: List<MediaAsset>?,
     val totalAccreditedSeconds: Int,
     val godModeEnabled: Boolean,
+    val godModePreviewMinutes: Int? = null,
     val playgroundUnlocked: Boolean = false,
     val passedArenaPackIds: Set<String> = emptySet(),
 )
@@ -256,11 +257,12 @@ class PlayroomHomeViewModel @Inject constructor(
                 }
                 combine(
                     questInputs,
-                    godModeManager.isEnabled(childId),
+                    godModeManager.previewState(childId),
                     playgroundUnlockFlow,
-                ) { data, godMode, playgroundReceipt ->
+                ) { data, godPreview, playgroundReceipt ->
                     data.copy(
-                        godModeEnabled = godMode,
+                        godModeEnabled = godPreview.isActive,
+                        godModePreviewMinutes = godPreview.remainingMinutes.takeIf { godPreview.isActive },
                         playgroundUnlocked = playgroundReceipt != null,
                     )
                 }.map { data -> dayKey to data }
@@ -341,6 +343,7 @@ class PlayroomHomeViewModel @Inject constructor(
                         sanctuary,
                         data.godModeEnabled,
                         data.playgroundUnlocked,
+                        data.godModePreviewMinutes,
                     ).copy(openingSubjectId = openingSubjectId, dayKey = dailyQuest.dayKey)
                 }
             } catch (cancelled: CancellationException) {
@@ -415,6 +418,7 @@ class PlayroomHomeViewModel @Inject constructor(
         sanctuary: SanctuaryUi,
         godModeEnabled: Boolean,
         playgroundUnlocked: Boolean = false,
+        godModePreviewMinutes: Int? = null,
     ): PlayroomHomeUiState.Content {
         val completed = lessonIds.toSet()
 
@@ -466,6 +470,7 @@ class PlayroomHomeViewModel @Inject constructor(
                 targets = targets,
                 nextTargetId = nextTargetId,
                 godModeEnabled = true,
+                godModePreviewMinutes = godModePreviewMinutes,
                 sanctuaryComplete = true,
             )
         } else if (missionUnavailable) {

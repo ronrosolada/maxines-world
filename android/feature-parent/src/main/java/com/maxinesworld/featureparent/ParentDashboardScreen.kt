@@ -860,7 +860,7 @@ fun ParentDashboardScreen(childId: String, onBack: () -> Unit, viewModel: Parent
                         Column(Modifier.weight(1f)) {
                             Text("God mode", fontWeight = FontWeight.Bold, fontSize = 18.sp, color = Ink)
                             Text(
-                                "Unlock Playground, every sticker, and all sanctuary rewards for this child. Existing progress is not changed.",
+                                "Preview unlocks Playground, every sticker, and all sanctuary rewards for 30 minutes. Existing progress is not changed.",
                                 fontSize = 14.sp,
                                 color = Ink.copy(alpha = 0.65f),
                             )
