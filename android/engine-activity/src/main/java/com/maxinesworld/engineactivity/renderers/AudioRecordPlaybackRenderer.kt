@@ -59,6 +59,8 @@ fun AudioRecordPlaybackRenderer(
         onDispose {
             runCatching { recorder?.release() }
             runCatching { player?.release() }
+            // The clip is only needed while this step is on screen.
+            runCatching { output.delete() }
         }
     }
 

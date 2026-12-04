@@ -23,6 +23,13 @@ class MaxinesWorldApp : Application() {
     override fun onCreate() {
         super.onCreate()
         cancelLegacySyncWork()
+        cleanupStaleVoiceRecordings()
+    }
+
+    private fun cleanupStaleVoiceRecordings() {
+        scope.launch {
+            VoiceRecordingCleanup.deleteOlderThan(cacheDir)
+        }
     }
 
     /**
