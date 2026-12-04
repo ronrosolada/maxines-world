@@ -28,13 +28,16 @@ class PolaroidCameraShutterTest {
 
         override suspend fun entries(childId: String): List<JournalEntry> = emptyList()
 
-        override suspend fun add(entry: JournalEntry) {
+        override suspend fun needsRepair(childId: String): Boolean = false
+
+        override suspend fun add(entry: JournalEntry): Boolean {
             events += "add:${entry.sceneId}"
+            return true
         }
 
-        override suspend fun delete(childId: String, entryId: String) = Unit
+        override suspend fun delete(childId: String, entryId: String): Boolean = true
 
-        override suspend fun setFavorite(childId: String, entryId: String, favorite: Boolean) = Unit
+        override suspend fun setFavorite(childId: String, entryId: String, favorite: Boolean): Boolean = true
     }
 
     @Test

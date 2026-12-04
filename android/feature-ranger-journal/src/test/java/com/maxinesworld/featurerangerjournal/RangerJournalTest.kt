@@ -15,6 +15,16 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
+import androidx.datastore.preferences.core.PreferenceDataStoreFactory
+import androidx.datastore.preferences.core.edit
+import androidx.datastore.preferences.core.stringPreferencesKey
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.runBlocking
+import java.io.File
+import java.nio.file.Files
 import java.util.Locale
 
 @OptIn(ExperimentalCoroutinesApi::class)
@@ -193,5 +203,79 @@ class RangerJournalTest {
         val name = RangerJournalExporter.exportFilename("c1", 123L)
         assertTrue(name.startsWith("ranger-journal-c1-123"))
         assertTrue(name.endsWith(".md"))
+    }
+
+    @Test
+    fun `a corrupt journal is backed up and never overwritten`() = runBlocking {
+        val file = Files.createTempDirectory("journal-store").resolve("journal.preferences_pb").toFile()
+        val scope = CoroutineScope(Dispatchers.IO + Job())
+        val dataStore = PreferenceDataStoreFactory.create(
+            scope = scope,
+            produceFile = { file },
+        )
+        try {
+            val store = DataStoreJournalStore(dataStore)
+            val key = stringPreferencesKey("journal_child_1")
+            val corrupt = "{\"broken\":"
+            dataStore.edit { it[key] = corrupt }
+
+            assertTrue(store.needsRepair("child_1"))
+            assertFalse(store.add(JournalEntry("new", "child_1", "tarsier", 5L)))
+
+            val after = dataStore.data.first()
+            assertEquals(corrupt, after[key])
+            assertTrue(
+                after.asMap().keys.any { it.name.startsWith("journal_corrupt_backup_") },
+            )
+
+            // A second refused write must not stack another copy of the same payload.
+            assertFalse(store.delete("child_1", "new"))
+            val backups = dataStore.data.first().asMap().keys
+                .count { it.name.startsWith("journal_corrupt_backup_") }
+            assertEquals(1, backups)
+        } finally {
+            scope.cancel()
+            file.delete()
+            file.parentFile?.delete()
+        }
+    }
+
+    @Test
+    fun `a healthy journal still saves and reports no repair needed`() = runBlocking {
+        val file = Files.createTempDirectory("journal-store").resolve("journal.preferences_pb").toFile()
+        val scope = CoroutineScope(Dispatchers.IO + Job())
+        val dataStore = PreferenceDataStoreFactory.create(
+            scope = scope,
+            produceFile = { file },
+        )
+        try {
+            val store = DataStoreJournalStore(dataStore)
+            assertTrue(store.add(JournalEntry("a", "child_1", "tarsier", 1L)))
+            assertFalse(store.needsRepair("child_1"))
+            assertEquals(listOf("a"), store.entries("child_1").map { it.id })
+        } finally {
+            scope.cancel()
+            file.delete()
+            file.parentFile?.delete()
+        }
+    }
+
+    @Test
+    fun `a refused write keeps the list empty and asks for a grown-up`() = runTest(scheduler) {
+        val brokenStore = object : JournalStore {
+            override suspend fun entries(childId: String) = emptyList<JournalEntry>()
+            override suspend fun needsRepair(childId: String) = true
+            override suspend fun add(entry: JournalEntry) = false
+            override suspend fun delete(childId: String, entryId: String) = false
+            override suspend fun setFavorite(childId: String, entryId: String, favorite: Boolean) = false
+        }
+        val viewModel = RangerJournalViewModel("child_1", brokenStore)
+
+        viewModel.saveEntry("tarsier", "Hello")
+        advanceUntilIdle()
+
+        assertTrue(viewModel.state.value.needsRepair)
+        assertTrue(viewModel.state.value.entries.isEmpty())
+        assertEquals(null, viewModel.state.value.lastSavedId)
     }
 }
