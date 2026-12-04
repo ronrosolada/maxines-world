@@ -112,6 +112,7 @@ class VideoLibraryViewModelClaimTest {
         collectedBadgeDao = badgeDao,
         badgeLoader = badgeLoader,
         transactionRunner = transactionRunner,
+        quizRandom = SeededQuizRandomSource(),
     )
 
     private fun answerBothCorrectly(vm: VideoLibraryViewModel) {

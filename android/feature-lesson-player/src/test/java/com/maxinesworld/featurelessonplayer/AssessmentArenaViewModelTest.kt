@@ -23,6 +23,7 @@ import kotlinx.coroutines.test.setMain
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
@@ -98,6 +99,7 @@ class AssessmentArenaViewModelTest {
             savedStateHandle = SavedStateHandle(mapOf("childId" to childId, "subject" to subject)),
             assessmentRepository = assessmentRepository,
             rewardDao = rewardDao,
+            quizRandom = SeededQuizRandomSource(),
         )
     }
 
@@ -286,5 +288,36 @@ class AssessmentArenaViewModelTest {
         assertEquals(0, quiz?.earnedTokens)
         assertFalse(vm.state.value.showCelebrationDialog)
         coVerify(exactly = 0) { rewardDao.insertIgnoring(any()) }
+    }
+
+    @Test
+    fun `a retake reshuffles items and options but scores by id`() = runTest(testDispatcher) {
+        val vm = createViewModel()
+        testDispatcher.scheduler.advanceUntilIdle()
+        vm.startQuiz("math-g3-ph")
+        testDispatcher.scheduler.advanceUntilIdle()
+
+        val first = vm.state.value.activeQuiz!!
+        assertNotEquals(first.items.map { it.sequence.toString() }, first.itemOrder)
+        assertEquals(1, first.attemptNumber)
+
+        repeat(10) {
+            vm.selectOption("a")
+            vm.submitAnswer()
+            vm.nextQuestion()
+        }
+        testDispatcher.scheduler.advanceUntilIdle()
+
+        vm.restartQuiz()
+        val retake = vm.state.value.activeQuiz!!
+        assertEquals(2, retake.attemptNumber)
+        assertNotEquals(first.itemOrder, retake.itemOrder)
+        assertEquals(first.items.map { it.sequence.toString() }.toSet(), retake.itemOrder.toSet())
+        assertEquals(0, retake.correctCount)
+
+        // Scoring still compares option ids, so the authored key still wins.
+        vm.selectOption("a")
+        vm.submitAnswer()
+        assertTrue(vm.state.value.activeQuiz?.isCorrect == true)
     }
 }

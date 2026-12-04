@@ -112,6 +112,7 @@ class VideoLibraryRewardPolicyTest {
             collectedBadgeDao = collectedBadgeDao,
             badgeLoader = badgeLoader,
             transactionRunner = transactionRunner,
+            quizRandom = SeededQuizRandomSource(),
         )
     }
 

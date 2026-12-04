@@ -463,10 +463,10 @@ private fun MediaAssessmentQuizCard(
                     }
                 }
             } else {
-                val currentItem = assessment.items.getOrNull(quiz.questionIndex)
+                val currentItem = currentQuizItem(quiz, assessment)
                 if (currentItem != null) {
                     Text(
-                        "Question ${quiz.questionIndex + 1} of ${assessment.items.size}",
+                        "Question ${quiz.questionIndex + 1} of ${quiz.itemOrder.size.takeIf { it > 0 } ?: assessment.items.size}",
                         fontSize = 13.sp,
                         fontWeight = FontWeight.Bold,
                         color = VillageTeal,
@@ -478,7 +478,11 @@ private fun MediaAssessmentQuizCard(
                         color = Ink,
                     )
                     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        currentItem.options.forEach { option ->
+                        orderedOptions(
+                            options = currentItem.options,
+                            order = quiz.optionOrder[currentItem.itemId],
+                            id = { it.id },
+                        ).forEachIndexed { index, option ->
                             val isSelected = quiz.selectedOptionId == option.id
                             val isChecked = quiz.submitted
                             val isCorrectOption = option.id in currentItem.correctOptionIds
@@ -518,7 +522,7 @@ private fun MediaAssessmentQuizCard(
                                         contentAlignment = Alignment.Center,
                                     ) {
                                         Text(
-                                            option.id.uppercase(),
+                                            optionLabel(index),
                                             fontWeight = FontWeight.Bold,
                                             fontSize = 13.sp,
                                             color = if (isSelected) Color.White else Ink,

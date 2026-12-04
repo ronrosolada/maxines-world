@@ -564,7 +564,10 @@ private fun ActiveQuizView(
     onExitQuiz: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val currentItem = quiz.items.getOrNull(quiz.currentIndex)
+    val currentItem = quiz.currentItem()
+    val attemptOptions = currentItem?.let {
+        orderedOptions(it.options, quiz.optionOrder[it.sequence.toString()], id = { option -> option.id })
+    }.orEmpty()
     val copy = arenaCopy(quiz.packId)
     var showExitDialog by remember { mutableStateOf(false) }
 
@@ -671,7 +674,9 @@ private fun ActiveQuizView(
                     color = VillageTeal.copy(alpha = 0.12f),
                     modifier = Modifier.clickable {
                         if (currentItem != null) {
-                            val fullSpeechText = "${currentItem.prompt}. Option A: ${currentItem.options.getOrNull(0)?.text.orEmpty()}. Option B: ${currentItem.options.getOrNull(1)?.text.orEmpty()}. Option C: ${currentItem.options.getOrNull(2)?.text.orEmpty()}. Option D: ${currentItem.options.getOrNull(3)?.text.orEmpty()}."
+                            val fullSpeechText = "${currentItem.prompt}. " + attemptOptions.mapIndexed { index, option ->
+                                "Option ${optionLabel(index)}: ${option.text}"
+                            }.joinToString(". ") + "."
                             ttsPlayer.speak(fullSpeechText, copy.ttsLanguage)
                         }
                     }
@@ -835,14 +840,14 @@ private fun ActiveQuizView(
             Spacer(Modifier.height(16.dp))
 
             // Options Layout (2-Column Grid on Tablet/Wide, 1-Column on Phone)
-            val chunkedOptions = currentItem.options.chunked(2)
+            val chunkedOptions = attemptOptions.chunked(2)
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                chunkedOptions.forEach { rowOptions ->
+                chunkedOptions.forEachIndexed { rowIndex, rowOptions ->
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
-                        rowOptions.forEach { option ->
+                        rowOptions.forEachIndexed { columnIndex, option ->
                             val isSelected = quiz.selectedOptionId == option.id
                             val isSubmitted = quiz.isAnswerSubmitted
                             val isCorrectOption = option.id in currentItem.correctOptionIds
@@ -899,7 +904,7 @@ private fun ActiveQuizView(
                                         contentAlignment = Alignment.Center,
                                     ) {
                                         Text(
-                                            option.id.uppercase(),
+                                            optionLabel(rowIndex * 2 + columnIndex),
                                             fontWeight = FontWeight.ExtraBold,
                                             fontSize = 14.sp,
                                             color = if (isSelected) White else DeepNight,
