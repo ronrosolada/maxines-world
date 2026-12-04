@@ -49,11 +49,12 @@ composite index fix shipped in `b0831fb` is the right design:
   row's id (or the constant `"parent"` on fresh installs) instead of a fresh
   UUID, and `ParentAccountDao.getParent()` orders by `createdAt ASC`, a second
   PIN setup can no longer strand child data under an orphaned parent id.
-- **Corruption guard:** `DatabaseModule` runs `PRAGMA quick_check(1)` on the
-  raw DB file before Room opens; a corrupt database is quarantined
-  (`*.corrupt-<ts>` rename) so Room recreates fresh instead of crash-looping.
-  `fallbackToDestructiveMigration()` is enabled as a last-resort crash
-  prevention for unknown schema versions.
+- **Corruption guard:** `DatabaseCorruptionGuard` runs `PRAGMA quick_check(1)`
+  on `Dispatchers.IO` from `Application.onCreate`, before Room opens. A
+  confirmed corruption is quarantined (`*.corrupt-<ts>` rename) so Room
+  recreates fresh; locks, a full disk, and I/O errors leave the file alone.
+  Room is built **without** `fallbackToDestructiveMigration()`, so an unknown
+  schema version fails closed instead of wiping progress.
 
 ## Test coverage
 
@@ -66,8 +67,9 @@ composite index fix shipped in `b0831fb` is the right design:
 5. `lessonCompletionUniquePerChildLessonAttempt`, attempt idempotency, original
    row preserved, distinct count unaffected
 
-Plus `MigrationTest`: 1→2→3, 3→7, 4→7, 6→7, 7→8 (v5 never shipped to main  - 
-no v5 migration needed; see audit F6).
+Plus `MigrationTest`: 1→2→3, 3→7, 4→7, 5→7, 6→7, 7→8, 8→9, 9→10, 10→11,
+11→12, 12→13, 13→14. v5 shipped in the `v0.6.13-next.10` prerelease, so the
+5→7 path remains covered even though v5 never reached `main`.
 
 ## Rules going forward
 
@@ -76,3 +78,20 @@ no v5 migration needed; see audit F6).
   predecessor (see `MigrationTest`).
 - Any new table's uniqueness must map to a documented product invariant before
   merge.
+
+## Shipped schemas are immutable
+
+In the v11 cycle `11.json` was regenerated after v11 had shipped. Devices in the
+field therefore held a schema that no longer matched the recorded history.
+Never regenerate a shipped schema: add the next version and a migration.
+
+CI enforces this on every build:
+
+- `python3 android/tools/check_schema_immutability.py --base-ref origin/main`
+  fails when an `N.json` below the current `@Database` version differs from
+  `origin/main`, was deleted, or was newly invented.
+- `git diff --exit-code android/core-database/schemas` fails when a build
+  rewrites a committed schema.
+
+The current version's JSON may change while preparing the next migration; older
+files may not.
