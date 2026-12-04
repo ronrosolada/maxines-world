@@ -87,6 +87,8 @@ data class ParentDashboardState(
     val foundationsProgress: List<FoundationsProgress> = emptyList(),
     /** T3.8: the tablet clock was seen running backwards; rewards are paused. */
     val clockMovedBack: Boolean = false,
+    /** Non-null when the reactive pipeline failed; the UI must show this instead of numbers. */
+    val loadError: String? = null,
     val isLoading: Boolean = true
 )
 
@@ -191,6 +193,7 @@ class ParentDashboardViewModel @Inject constructor(
 
     /** The child whose reactive dashboard pipeline is currently wired, if any. */
     private var observedChildId: String? = null
+    private var lastChildId: String? = null
     private var dashboardJob: Job? = null
     private var clockObservationStarted = false
 
@@ -210,6 +213,7 @@ class ParentDashboardViewModel @Inject constructor(
      */
     fun load(childId: String) {
         if (observedChildId == childId) return
+        lastChildId = childId
         observedChildId = childId
         // A second load for a different child must not leave the previous child's Room
         // collectors alive; otherwise both pipelines write _state and the dashboard flickers
@@ -273,10 +277,27 @@ class ParentDashboardViewModel @Inject constructor(
                 a.completions.map { it.lessonId }.distinct().forEach { lessonId -> friendlyTitle(lessonId) }
                 buildDashboardState(ui, a, act, localDate) { lessonId -> titleByLessonId[lessonId] ?: "Lesson" }
             }
-                .catch { emit(ParentDashboardState(isLoading = false)) }
+                .catch {
+                    emit(
+                        _state.value.copy(
+                            isLoading = false,
+                            loadError = "Couldn't load progress",
+                        ),
+                    )
+                }
                 .onEach { dashboardState -> _state.value = dashboardState }
                 .launchIn(this)
         }
+    }
+
+    /** Rebuilds the pipeline after a read failure; the same child is re-observed from scratch. */
+    fun retry() {
+        val childId = lastChildId ?: return
+        dashboardJob?.cancel()
+        dashboardJob = null
+        observedChildId = null
+        _state.value = _state.value.copy(isLoading = true, loadError = null)
+        load(childId)
     }
 
     fun onUpdateProficiency(proficiency: String) {
@@ -530,6 +551,15 @@ fun ParentDashboardScreen(childId: String, onBack: () -> Unit, viewModel: Parent
         if (state.isLoading) {
             Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                 CircularProgressIndicator(color = VillageTeal)
+            }
+        } else if (state.loadError != null) {
+            // Never fall through to the stat cards: default zeros would read as real progress.
+            Box(Modifier.fillMaxSize().padding(24.dp), contentAlignment = Alignment.Center) {
+                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    Text(state.loadError.orEmpty(), style = MaterialTheme.typography.bodyLarge, color = Color(0xFF5C0000))
+                    Spacer(Modifier.height(16.dp))
+                    Button(onClick = viewModel::retry) { Text("Retry") }
+                }
             }
         } else {
             Column(

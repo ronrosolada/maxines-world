@@ -432,4 +432,24 @@ class ParentDashboardViewModelTest {
         testDispatcher.scheduler.advanceUntilIdle()
         assertEquals("Bea", viewModel.state.value.childName)
     }
+
+    @Test
+    fun `a failing progress read shows an error and Retry rebuilds the pipeline`() = runTest {
+        every { lessonCompletionDao.observeByChild(any()) } returns kotlinx.coroutines.flow.flow {
+            throw IllegalStateException("database unavailable")
+        }
+
+        loadAndWait("child_maxine")
+
+        assertEquals("Couldn't load progress", viewModel.state.value.loadError)
+        assertFalse(viewModel.state.value.isLoading)
+
+        // Retry must re-subscribe rather than leave the failed pipeline pinned.
+        every { lessonCompletionDao.observeByChild(any()) } returns completionsFlow
+        viewModel.retry()
+        testDispatcher.scheduler.advanceUntilIdle()
+
+        assertEquals(null, viewModel.state.value.loadError)
+        assertFalse(viewModel.state.value.isLoading)
+    }
 }
