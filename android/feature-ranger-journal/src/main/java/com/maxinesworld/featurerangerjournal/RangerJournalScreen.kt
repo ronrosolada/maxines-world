@@ -181,6 +181,22 @@ fun RangerJournalScreen(
                     onShare = { dispatchExport() },
                 )
             }
+            if (state.needsRepair) {
+                Surface(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp, vertical = 8.dp),
+                    color = Color(0xFFFFF1C2),
+                    shape = RoundedCornerShape(14.dp),
+                ) {
+                    Text(
+                        text = stringResource(R.string.ranger_journal_needs_repair),
+                        modifier = Modifier.padding(14.dp),
+                        color = Color(0xFF5B4300),
+                        fontWeight = FontWeight.SemiBold,
+                    )
+                }
+            }
             when {
                 state.loading && state.entries.isEmpty() -> JournalEmptyLoading()
                 state.entries.isEmpty() -> JournalEmptyState(onTakePhoto)

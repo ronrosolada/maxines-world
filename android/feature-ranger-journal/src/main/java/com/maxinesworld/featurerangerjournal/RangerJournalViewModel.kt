@@ -13,6 +13,8 @@ data class JournalUiState(
     val entries: List<JournalEntry> = emptyList(),
     val loading: Boolean = true,
     val lastSavedId: String? = null,
+    /** The stored journal is unreadable; writes are refused until repaired. */
+    val needsRepair: Boolean = false,
 ) {
     val favoriteCount: Int get() = entries.count { it.isFavorite }
 }
@@ -35,7 +37,14 @@ class RangerJournalViewModel(
         viewModelScope.launch {
             _state.update { it.copy(loading = true) }
             val entries = store.entries(childId)
-            _state.update { JournalUiState(entries = entries, loading = false, lastSavedId = it.lastSavedId) }
+            _state.update {
+                JournalUiState(
+                    entries = entries,
+                    loading = false,
+                    lastSavedId = it.lastSavedId,
+                    needsRepair = store.needsRepair(childId),
+                )
+            }
         }
     }
 
@@ -56,7 +65,10 @@ class RangerJournalViewModel(
             takenAtEpochMillis = clock(),
             caption = caption.trim(),
         )
-        store.add(entry)
+        if (!store.add(entry)) {
+            _state.update { it.copy(needsRepair = true) }
+            return
+        }
         _state.update {
             it.copy(
                 entries = (listOf(entry) + it.entries.filter { e -> e.id != entry.id })
@@ -68,7 +80,10 @@ class RangerJournalViewModel(
 
     fun delete(entryId: String) {
         viewModelScope.launch {
-            store.delete(childId, entryId)
+            if (!store.delete(childId, entryId)) {
+                _state.update { state -> state.copy(needsRepair = true) }
+                return@launch
+            }
             _state.update { state ->
                 state.copy(entries = state.entries.filterNot { it.id == entryId })
             }
@@ -79,7 +94,10 @@ class RangerJournalViewModel(
         viewModelScope.launch {
             val entry = _state.value.entries.firstOrNull { it.id == entryId } ?: return@launch
             val favorite = !entry.isFavorite
-            store.setFavorite(childId, entryId, favorite)
+            if (!store.setFavorite(childId, entryId, favorite)) {
+                _state.update { state -> state.copy(needsRepair = true) }
+                return@launch
+            }
             _state.update { state ->
                 state.copy(
                     entries = state.entries.map { if (it.id == entryId) it.copy(isFavorite = favorite) else it }
