@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -247,13 +248,14 @@ private fun VideoLibraryContent(
                                         Button(
                                             onClick = onDownloadAll,
                                             colors = ButtonDefaults.buttonColors(containerColor = VillageTeal),
-                                            shape = RoundedCornerShape(12.dp)
+                                            shape = RoundedCornerShape(12.dp),
+                                            modifier = Modifier.heightIn(min = 48.dp)
                                         ) {
                                             Text(
                                                 "Download All ($unDownloadedCount)",
                                                 color = Color.White,
                                                 fontWeight = FontWeight.Bold,
-                                                fontSize = 13.sp
+                                                fontSize = 14.sp
                                             )
                                         }
                                     } else if (unDownloadedCount == 0 && state.allItems.isNotEmpty()) {
@@ -468,8 +470,11 @@ private fun MediaAssessmentQuizCard(
                             color = Color(0xFFB3261E),
                             fontWeight = FontWeight.Bold,
                         )
-                        TextButton(onClick = onRetryClaim) {
-                            Text("Retry", color = VillageTeal, fontWeight = FontWeight.Bold)
+                        TextButton(
+                            onClick = onRetryClaim,
+                            modifier = Modifier.heightIn(min = 48.dp)
+                        ) {
+                            Text("Retry", color = VillageTeal, fontWeight = FontWeight.Bold, fontSize = 14.sp)
                         }
                     }
                     Spacer(Modifier.height(4.dp))
@@ -477,12 +482,16 @@ private fun MediaAssessmentQuizCard(
                         Button(
                             onClick = onRestart,
                             colors = ButtonDefaults.buttonColors(containerColor = VillageTeal),
-                            shape = RoundedCornerShape(12.dp)
+                            shape = RoundedCornerShape(12.dp),
+                            modifier = Modifier.heightIn(min = 48.dp)
                         ) {
-                            Text("Try Again", color = Color.White, fontWeight = FontWeight.Bold)
+                            Text("Try Again", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 14.sp)
                         }
-                        TextButton(onClick = onClose) {
-                            Text("Done", color = Ink, fontWeight = FontWeight.Bold)
+                        TextButton(
+                            onClick = onClose,
+                            modifier = Modifier.heightIn(min = 48.dp)
+                        ) {
+                            Text("Done", color = Ink, fontWeight = FontWeight.Bold, fontSize = 14.sp)
                         }
                     }
                 }
@@ -491,7 +500,7 @@ private fun MediaAssessmentQuizCard(
                 if (currentItem != null) {
                     Text(
                         "Question ${quiz.questionIndex + 1} of ${quiz.itemOrder.size.takeIf { it > 0 } ?: assessment.items.size}",
-                        fontSize = 13.sp,
+                        fontSize = 14.sp,
                         fontWeight = FontWeight.Bold,
                         color = VillageTeal,
                     )
@@ -531,6 +540,7 @@ private fun MediaAssessmentQuizCard(
                                 border = BorderStroke(1.5.dp, borderColor),
                                 modifier = Modifier
                                     .fillMaxWidth()
+                                    .heightIn(min = 48.dp)
                                     .clickable(enabled = !isChecked) { onSelectOption(option.id) },
                             ) {
                                 Row(
@@ -548,7 +558,7 @@ private fun MediaAssessmentQuizCard(
                                         Text(
                                             optionLabel(index),
                                             fontWeight = FontWeight.Bold,
-                                            fontSize = 13.sp,
+                                            fontSize = 14.sp,
                                             color = if (isSelected) Color.White else Ink,
                                         )
                                     }
@@ -559,6 +569,15 @@ private fun MediaAssessmentQuizCard(
                                         color = Ink,
                                         modifier = Modifier.weight(1f)
                                     )
+                                    if (isChecked && (isCorrectOption || isSelected)) {
+                                        Spacer(Modifier.width(8.dp))
+                                        Icon(
+                                            imageVector = if (isCorrectOption) Icons.Filled.CheckCircle else Icons.Default.Close,
+                                            contentDescription = if (isCorrectOption) "Correct" else "Not quite",
+                                            tint = if (isCorrectOption) VillageTeal else Color(0xFFE53935),
+                                            modifier = Modifier.size(22.dp),
+                                        )
+                                    }
                                 }
                             }
                         }
@@ -571,21 +590,33 @@ private fun MediaAssessmentQuizCard(
                             color = if (isCorrect) VillageTeal.copy(alpha = 0.12f) else Color(0xFFFFF3E0),
                             modifier = Modifier.fillMaxWidth()
                         ) {
-                            Text(
-                                if (isCorrect) "Correct! Awesome job!" else "Learning clue: ${currentItem.explanation}",
+                            Row(
                                 modifier = Modifier.padding(10.dp),
-                                fontSize = 13.sp,
-                                fontWeight = FontWeight.Bold,
-                                color = Ink
-                            )
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            ) {
+                                Icon(
+                                    imageVector = if (isCorrect) Icons.Filled.CheckCircle else Icons.Default.Close,
+                                    contentDescription = if (isCorrect) "Correct" else "Not quite",
+                                    tint = if (isCorrect) VillageTeal else Color(0xFFE53935),
+                                    modifier = Modifier.size(22.dp),
+                                )
+                                Text(
+                                    if (isCorrect) "Correct! Awesome job!" else "Learning clue: ${currentItem.explanation}",
+                                    modifier = Modifier.weight(1f),
+                                    fontSize = 14.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = Ink
+                                )
+                            }
                         }
                         Button(
                             onClick = onNextQuestion,
                             colors = ButtonDefaults.buttonColors(containerColor = VillageTeal),
                             shape = RoundedCornerShape(12.dp),
-                            modifier = Modifier.fillMaxWidth()
+                            modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)
                         ) {
-                            Text("Next Question", color = Color.White, fontWeight = FontWeight.Bold)
+                            Text("Next Question", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 14.sp)
                         }
                     } else {
                         Button(
@@ -593,9 +624,9 @@ private fun MediaAssessmentQuizCard(
                             enabled = quiz.selectedOptionId != null,
                             colors = ButtonDefaults.buttonColors(containerColor = VillageTeal),
                             shape = RoundedCornerShape(12.dp),
-                            modifier = Modifier.fillMaxWidth()
+                            modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)
                         ) {
-                            Text("Check Answer", color = Color.White, fontWeight = FontWeight.Bold)
+                            Text("Check Answer", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 14.sp)
                         }
                     }
                 }
