@@ -284,6 +284,7 @@ internal fun WideWildlifeStickersCard(
     CreamCard(
         modifier = modifier
             .fillMaxWidth()
+            .fillMaxHeight()
             .clickable(role = Role.Button, onClick = onOpenCollection),
         contentPadding = PaddingValues(horizontal = 16.dp, vertical = 14.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp),
@@ -311,6 +312,8 @@ internal fun WideWildlifeStickersCard(
                 maxLines = 1,
             )
         }
+
+        Spacer(Modifier.weight(1f))
 
         Row(
             modifier = Modifier.fillMaxWidth(),

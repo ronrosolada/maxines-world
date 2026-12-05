@@ -322,7 +322,7 @@ internal fun WideTodayQuestCard(
             ) {
                 Box(
                     modifier = Modifier
-                        .padding(bottom = 10.dp)
+                        .padding(bottom = 20.dp)
                         .size(180.dp)
                         .clip(CircleShape)
                         .background(Color(0xFFFFE5A1)),

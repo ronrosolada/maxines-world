@@ -38,10 +38,10 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.VolumeUp
+import androidx.compose.material.icons.automirrored.outlined.VolumeUp
 import androidx.compose.material.icons.rounded.Close
-import androidx.compose.material.icons.rounded.EmojiEvents
-import androidx.compose.material.icons.rounded.Lightbulb
+import androidx.compose.material.icons.outlined.EmojiEvents
+import androidx.compose.material.icons.outlined.Lightbulb
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
@@ -626,7 +626,7 @@ private fun PlayQuizListenButton(
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Icon(
-            imageVector = Icons.AutoMirrored.Rounded.VolumeUp,
+            imageVector = Icons.AutoMirrored.Outlined.VolumeUp,
             contentDescription = null,
             tint = Ink,
             modifier = Modifier.size(22.dp),
@@ -751,7 +751,7 @@ private fun PlayQuizQuestionCard(
                         onClick = onToggleHint,
                         leading = {
                             Icon(
-                                imageVector = Icons.Rounded.Lightbulb,
+                                imageVector = Icons.Outlined.Lightbulb,
                                 contentDescription = null,
                                 tint = VillageTeal,
                                 modifier = Modifier
@@ -1087,7 +1087,7 @@ private fun ResultsTextColumn(
             contentAlignment = Alignment.Center,
         ) {
             Icon(
-                imageVector = Icons.Rounded.EmojiEvents,
+                imageVector = Icons.Outlined.EmojiEvents,
                 contentDescription = null,
                 tint = PlayroomColors.KeepsakeHeading,
                 modifier = Modifier.size(42.dp),

@@ -379,6 +379,7 @@ private fun WideContentLayout(
                 wildlifeStickers = content.wildlifeStickers,
                 questComplete = content.quest.isComplete,
                 onOpenCollection = onOpenCollection,
+                modifier = Modifier.weight(1f),
             )
         }
     }
