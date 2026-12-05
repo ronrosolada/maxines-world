@@ -77,6 +77,7 @@ import androidx.compose.ui.viewinterop.AndroidView
 import androidx.media3.common.MediaItem
 import androidx.media3.common.Player
 import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.ui.AspectRatioFrameLayout
 import androidx.media3.ui.PlayerView
 import com.maxinesworld.coredesignsystem.components.CreamCard
 import com.maxinesworld.coredesignsystem.components.HeroCard
@@ -591,6 +592,7 @@ private fun QuickBitsPlayerCard(
     }
 }
 
+@androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
 @Composable
 private fun QuickBitVideoPage(
     itemUi: QuickBitItemUi,
@@ -645,11 +647,15 @@ private fun QuickBitVideoPage(
                         .inflate(R.layout.view_offline_video_player, null, false) as PlayerView).apply {
                         this.player = player
                         useController = false
+                        resizeMode = AspectRatioFrameLayout.RESIZE_MODE_ZOOM
+                        setShutterBackgroundColor(android.graphics.Color.TRANSPARENT)
+                        setBackgroundColor(android.graphics.Color.TRANSPARENT)
                         contentDescription = itemUi.item.title
                     }
                 },
                 update = {
                     it.player = player
+                    it.resizeMode = AspectRatioFrameLayout.RESIZE_MODE_ZOOM
                     it.contentDescription = itemUi.item.title
                 },
                 onRelease = { it.player = null },
@@ -913,8 +919,8 @@ private fun QuickBitsUpNextCard(
 ) {
     CreamCard(
         modifier = modifier,
-        contentPadding = PaddingValues(14.dp),
-        verticalArrangement = Arrangement.spacedBy(10.dp),
+        contentPadding = PaddingValues(horizontal = 14.dp, vertical = 10.dp),
+        verticalArrangement = Arrangement.spacedBy(6.dp),
     ) {
         Text(
             text = stringResource(R.string.quickbits_up_next),
@@ -948,7 +954,7 @@ private fun QuickBitsUpNextCard(
                 modifier = Modifier
                     .fillMaxWidth()
                     .then(if (scrollable) Modifier.verticalScroll(rememberScrollState()) else Modifier),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp),
             ) {
                 upNextItems.forEach { itemUi ->
                     UpNextVideoRow(
@@ -972,17 +978,17 @@ private fun UpNextVideoRow(
     Row(
         modifier = modifier
             .fillMaxWidth()
-            .heightIn(min = 66.dp)
+            .heightIn(min = 56.dp)
             .clip(RoundedCornerShape(14.dp))
             .background(White)
             .clickable(role = Role.Button, onClick = onClick)
-            .padding(6.dp),
-        horizontalArrangement = Arrangement.spacedBy(12.dp),
+            .padding(horizontal = 6.dp, vertical = 4.dp),
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Box(
             modifier = Modifier
-                .size(width = 96.dp, height = 54.dp)
+                .size(width = 84.dp, height = 48.dp)
                 .clip(RoundedCornerShape(10.dp))
                 .background(categoryFallbackBrush(itemUi.item.category)),
             contentAlignment = Alignment.Center,
@@ -1009,7 +1015,7 @@ private fun UpNextVideoRow(
         ) {
             Text(
                 text = itemUi.item.title,
-                style = PlayType.LabelS,
+                style = PlayType.LabelS.copy(fontSize = 13.sp, lineHeight = 16.sp),
                 color = Ink,
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
@@ -1021,7 +1027,7 @@ private fun UpNextVideoRow(
                     itemUi.item.durationSeconds / 60,
                     itemUi.item.durationSeconds % 60,
                 ),
-                style = PlayType.BodyS.copy(fontSize = 13.sp, lineHeight = 18.sp),
+                style = PlayType.BodyS.copy(fontSize = 12.sp, lineHeight = 15.sp),
                 color = PlayroomColors.Muted,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
@@ -1039,10 +1045,70 @@ private fun rememberThumbnailBitmap(url: String?): Bitmap? {
             return@LaunchedEffect
         }
         bitmap = withContext(Dispatchers.IO) {
-            runCatching { java.net.URL(url).openStream().use(BitmapFactory::decodeStream) }.getOrNull()
+            runCatching {
+                java.net.URL(url).openStream().use(BitmapFactory::decodeStream)?.let(::trimBlackLetterbox)
+            }.getOrNull()
         }
     }
     return bitmap
+}
+
+private fun trimBlackLetterbox(bitmap: Bitmap): Bitmap {
+    val width = bitmap.width
+    val height = bitmap.height
+    if (width < 8 || height < 8) return bitmap
+
+    val threshold = 16
+    val maxVerticalTrim = (height * 0.25f).toInt()
+    val maxHorizontalTrim = (width * 0.25f).toInt()
+    val xStep = (width / 24).coerceAtLeast(1)
+    val yStep = (height / 24).coerceAtLeast(1)
+
+    fun isNearBlack(pixel: Int): Boolean {
+        val r = (pixel shr 16) and 0xFF
+        val g = (pixel shr 8) and 0xFF
+        val b = pixel and 0xFF
+        return r <= threshold && g <= threshold && b <= threshold
+    }
+
+    fun isRowBlack(y: Int): Boolean {
+        var x = 0
+        while (x < width) {
+            if (!isNearBlack(bitmap.getPixel(x, y))) return false
+            x += xStep
+        }
+        return isNearBlack(bitmap.getPixel(width - 1, y))
+    }
+
+    fun isColBlack(x: Int, top: Int, bottom: Int): Boolean {
+        var y = top
+        while (y < bottom) {
+            if (!isNearBlack(bitmap.getPixel(x, y))) return false
+            y += yStep
+        }
+        return isNearBlack(bitmap.getPixel(x, bottom - 1))
+    }
+
+    var top = 0
+    while (top < maxVerticalTrim && isRowBlack(top)) top++
+    var bottom = 0
+    while (bottom < maxVerticalTrim && isRowBlack(height - 1 - bottom)) bottom++
+    val vTrim = minOf(top, bottom)
+
+    val croppedTop = vTrim
+    val croppedBottom = height - vTrim
+    var left = 0
+    while (left < maxHorizontalTrim && isColBlack(left, croppedTop, croppedBottom)) left++
+    var right = 0
+    while (right < maxHorizontalTrim && isColBlack(width - 1 - right, croppedTop, croppedBottom)) right++
+    val hTrim = minOf(left, right)
+
+    val newWidth = width - hTrim * 2
+    val newHeight = height - vTrim * 2
+    if ((vTrim == 0 && hTrim == 0) || newWidth < width / 2 || newHeight < height / 2) {
+        return bitmap
+    }
+    return Bitmap.createBitmap(bitmap, hTrim, vTrim, newWidth, newHeight)
 }
 
 @Composable
