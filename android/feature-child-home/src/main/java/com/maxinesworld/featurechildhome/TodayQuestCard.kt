@@ -157,61 +157,49 @@ internal fun WideTodayQuestCard(
                 contentDescription = "Today's mission. ${quest.pawPrintsCompleted} of ${quest.pawPrintTotal} complete"
                 stateDescription = "${quest.pawPrintsCompleted} of ${quest.pawPrintTotal} complete"
             },
-        contentPadding = PaddingValues(28.dp),
+        contentPadding = PaddingValues(horizontal = 24.dp, vertical = 20.dp),
     ) {
+        val titleStyle = if (questTitle.length > 24) {
+            PlayType.CardTitleL.copy(fontSize = 26.sp, lineHeight = 31.sp)
+        } else {
+            PlayType.Display.copy(fontSize = 32.sp, lineHeight = 36.sp)
+        }
+
         Row(
             modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.Bottom,
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
         ) {
             Column(
                 modifier = Modifier.weight(1f),
             ) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Text(
-                        text = eyebrow,
-                        style = PlayType.Eyebrow,
-                        color = VillageTeal,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.weight(1f),
-                    )
-                    if (quest.targets.isNotEmpty()) {
-                        Text(
-                            text = stringResource(R.string.home_quest_see_steps),
-                            style = PlayType.LabelS,
-                            color = VillageTeal,
-                            modifier = Modifier
-                                .clip(RoundedCornerShape(8.dp))
-                                .clickable(role = Role.Button) { showStepsDialog = true }
-                                .padding(horizontal = 8.dp, vertical = 4.dp),
-                        )
-                    }
-                }
+                Text(
+                    text = eyebrow,
+                    style = PlayType.Eyebrow,
+                    color = VillageTeal,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
 
-                Spacer(Modifier.height(2.dp))
+                Spacer(Modifier.height(4.dp))
                 Text(
                     text = questTitle,
-                    style = PlayType.Display.copy(lineHeight = 42.sp),
+                    style = titleStyle,
                     color = Ink,
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
                 )
 
-                Spacer(Modifier.height(8.dp))
+                Spacer(Modifier.height(6.dp))
                 Text(
                     text = taskText,
-                    style = PlayType.BodyL,
+                    style = PlayType.BodyL.copy(fontSize = 16.sp, lineHeight = 22.sp),
                     color = PlayroomColors.Muted,
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
                 )
 
-                Spacer(Modifier.height(16.dp))
+                Spacer(Modifier.height(12.dp))
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -242,14 +230,14 @@ internal fun WideTodayQuestCard(
                         }
                         Box(
                             modifier = Modifier
-                                .size(38.dp)
+                                .size(36.dp)
                                 .graphicsLayer(scaleX = pawScale, scaleY = pawScale)
                                 .clip(CircleShape)
                                 .background(fill)
                                 .border(2.dp, ring, CircleShape),
                             contentAlignment = Alignment.Center,
                         ) {
-                            PawGlyph(color = glyphTint, size = 20.dp)
+                            PawGlyph(color = glyphTint, size = 19.dp)
                         }
                     }
                     Spacer(Modifier.width(4.dp))
@@ -270,10 +258,10 @@ internal fun WideTodayQuestCard(
                     )
                 }
 
-                Spacer(Modifier.height(18.dp))
+                Spacer(Modifier.height(14.dp))
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(16.dp),
+                    horizontalArrangement = Arrangement.spacedBy(14.dp),
                 ) {
                     if (pendingHomePhrase != null) {
                         HoldToConfirmButton(
@@ -299,7 +287,7 @@ internal fun WideTodayQuestCard(
                             contentScale = ContentScale.Fit,
                             colorFilter = if (rewardEarned) null else grayscaleFilter,
                             modifier = Modifier
-                                .size(40.dp)
+                                .size(38.dp)
                                 .alpha(if (rewardEarned) 1f else 0.5f),
                         )
                         Text(
@@ -311,18 +299,31 @@ internal fun WideTodayQuestCard(
                         )
                     }
                 }
+
+                if (quest.targets.isNotEmpty()) {
+                    Spacer(Modifier.height(8.dp))
+                    Text(
+                        text = stringResource(R.string.home_quest_see_steps),
+                        style = PlayType.LabelS,
+                        color = VillageTeal,
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(8.dp))
+                            .clickable(role = Role.Button) { showStepsDialog = true }
+                            .padding(vertical = 2.dp),
+                    )
+                }
             }
 
             Box(
                 modifier = Modifier
-                    .width(196.dp)
-                    .height(204.dp),
+                    .width(164.dp)
+                    .height(176.dp),
                 contentAlignment = Alignment.BottomCenter,
             ) {
                 Box(
                     modifier = Modifier
-                        .padding(bottom = 12.dp)
-                        .size(180.dp)
+                        .padding(bottom = 10.dp)
+                        .size(148.dp)
                         .clip(CircleShape)
                         .background(Color(0xFFFFE5A1)),
                 )
@@ -330,7 +331,7 @@ internal fun WideTodayQuestCard(
                     painter = painterResource(R.drawable.mw_mascot_guide),
                     contentDescription = null,
                     contentScale = ContentScale.Fit,
-                    modifier = Modifier.size(200.dp),
+                    modifier = Modifier.size(164.dp),
                 )
             }
         }

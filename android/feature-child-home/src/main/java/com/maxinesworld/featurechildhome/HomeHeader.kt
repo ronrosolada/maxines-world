@@ -142,13 +142,14 @@ internal fun WidePlayroomHeader(
                 )
                 Text(
                     text = greeting,
-                    style = PlayType.Display,
+                    style = PlayType.Display.copy(lineHeight = 40.sp),
                     color = Ink,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
             }
             if (showPills) {
+                val starsLabel = pluralStringResource(R.plurals.home_stars_count, starBalance, starBalance)
                 Spacer(Modifier.width(16.dp))
                 Row(
                     horizontalArrangement = Arrangement.spacedBy(10.dp),
@@ -157,8 +158,9 @@ internal fun WidePlayroomHeader(
                     StreakHeaderPill(rangerDays = rangerDays)
                     StarsPill(
                         starBalance = starBalance,
+                        label = starsLabel,
                         modifier = Modifier.semantics(mergeDescendants = true) {
-                            contentDescription = "$starBalance stars"
+                            contentDescription = starsLabel
                         },
                     )
                     if (coinBalance > 0) {

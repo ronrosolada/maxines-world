@@ -115,7 +115,7 @@ internal fun PlayroomNavRail(
             .width(104.dp)
             .fillMaxHeight()
             .background(Cream)
-            .padding(vertical = 24.dp)
+            .padding(vertical = 18.dp)
             .selectableGroup(),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
@@ -139,11 +139,11 @@ internal fun PlayroomNavRail(
             )
         }
 
-        Spacer(Modifier.height(28.dp))
+        Spacer(Modifier.height(22.dp))
 
         Column(
             horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(10.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             NavRailItem(
                 label = stringResource(R.string.nav_home),
@@ -204,9 +204,9 @@ private fun NavRailItem(
 
     Column(
         modifier = Modifier
-            .width(80.dp)
-            .heightIn(min = 72.dp)
-            .clip(RoundedCornerShape(20.dp))
+            .width(76.dp)
+            .heightIn(min = 62.dp)
+            .clip(RoundedCornerShape(18.dp))
             .background(containerColor)
             .semantics(mergeDescendants = true) {
                 contentDescription = accessibilityLabel
@@ -221,19 +221,19 @@ private fun NavRailItem(
                 role = Role.Button,
                 onClick = onClick,
             )
-            .padding(horizontal = 4.dp, vertical = 10.dp),
+            .padding(horizontal = 4.dp, vertical = 8.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(4.dp, Alignment.CenterVertically),
+        verticalArrangement = Arrangement.spacedBy(3.dp, Alignment.CenterVertically),
     ) {
         Icon(
             imageVector = icon,
             contentDescription = null,
             tint = contentColor,
-            modifier = Modifier.size(26.dp),
+            modifier = Modifier.size(24.dp),
         )
         Text(
             text = label,
-            style = PlayType.LabelXS.copy(fontSize = 13.sp, lineHeight = 16.sp),
+            style = PlayType.LabelXS.copy(fontSize = 12.sp, lineHeight = 15.sp),
             color = contentColor,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,

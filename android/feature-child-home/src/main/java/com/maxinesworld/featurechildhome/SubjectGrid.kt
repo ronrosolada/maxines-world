@@ -241,14 +241,14 @@ private fun WideSubjectCard(
                 onClickLabel = "Open ${subject.formalName}",
                 onClick = onClick,
             )
-            .padding(start = 10.dp, end = 10.dp, top = 10.dp, bottom = 14.dp),
-        verticalArrangement = Arrangement.spacedBy(8.dp),
+            .padding(start = 10.dp, end = 10.dp, top = 10.dp, bottom = 12.dp),
+        verticalArrangement = Arrangement.spacedBy(6.dp),
     ) {
-        // Illustration tile: 96 dp tall, corner 14 dp, pale fill (locked -> #F3EFE2 + greyscale + lock circle)
+        // Illustration tile: 86 dp tall, corner 14 dp, pale fill (locked -> #F3EFE2 + greyscale + lock circle)
         Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(96.dp)
+                .height(86.dp)
                 .clip(RoundedCornerShape(14.dp))
                 .background(if (isLocked) PlayroomColors.StickerLockedStart else pale),
             contentAlignment = Alignment.Center,
@@ -259,7 +259,7 @@ private fun WideSubjectCard(
                 contentScale = ContentScale.Fit,
                 colorFilter = if (isLocked) grayscaleFilter else null,
                 modifier = Modifier
-                    .size(88.dp)
+                    .size(78.dp)
                     .alpha(if (isLocked) 0.45f else 1f),
             )
             if (isLocked) {
@@ -284,14 +284,14 @@ private fun WideSubjectCard(
         Column(modifier = Modifier.padding(horizontal = 4.dp)) {
             Text(
                 text = subject.formalName,
-                style = PlayType.Label.copy(fontSize = 17.sp, lineHeight = 22.sp),
+                style = PlayType.Label.copy(fontSize = 16.sp, lineHeight = 20.sp),
                 color = if (isLocked) PlayroomColors.Muted else Ink,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
             Text(
                 text = subject.playfulName,
-                style = PlayType.BodyS,
+                style = PlayType.BodyS.copy(fontSize = 13.sp, lineHeight = 18.sp),
                 color = PlayroomColors.Muted,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,

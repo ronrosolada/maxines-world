@@ -213,7 +213,7 @@ fun PlayroomHomeScreen(
                         .weight(1f)
                         .fillMaxHeight()
                         .verticalScroll(rememberScrollState())
-                        .padding(horizontal = 32.dp, vertical = 22.dp),
+                        .padding(horizontal = 32.dp, vertical = 14.dp),
                 ) {
                     WidePlayroomHeader(
                         childName = contentState?.childName.orEmpty(),
@@ -348,29 +348,24 @@ private fun WideContentLayout(
         )
     }
 
-    Spacer(Modifier.height(20.dp))
+    Spacer(Modifier.height(14.dp))
 
     // Hero row: Quest card (1.5f) + side column (1f)
     Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .height(IntrinsicSize.Min),
-        horizontalArrangement = Arrangement.spacedBy(24.dp),
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(20.dp),
+        verticalAlignment = Alignment.Top,
     ) {
         WideTodayQuestCard(
             quest = content.quest,
             onQuestAction = questAction,
             onQuestTargetClick = onQuestTargetClick,
-            modifier = Modifier
-                .weight(1.5f)
-                .fillMaxHeight(),
+            modifier = Modifier.weight(1.5f),
         )
 
         Column(
-            modifier = Modifier
-                .weight(1f)
-                .fillMaxHeight(),
-            verticalArrangement = Arrangement.spacedBy(16.dp),
+            modifier = Modifier.weight(1f),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             WideAssessmentArenaRow(onClick = onAssessmentsClick)
             WideQuickBitsRow(onClick = onQuickBitsClick)
@@ -378,16 +373,15 @@ private fun WideContentLayout(
                 wildlifeStickers = content.wildlifeStickers,
                 questComplete = content.quest.isComplete,
                 onOpenCollection = onOpenCollection,
-                modifier = Modifier.weight(1f),
             )
         }
     }
 
-    Spacer(Modifier.height(24.dp))
+    Spacer(Modifier.height(16.dp))
 
     Text(
         text = stringResource(R.string.home_explore_subjects),
-        style = PlayType.CardTitle.copy(fontSize = 24.sp, lineHeight = 30.sp),
+        style = PlayType.CardTitle.copy(fontSize = 22.sp, lineHeight = 26.sp),
         color = Ink,
         maxLines = 2,
         modifier = Modifier
@@ -395,7 +389,7 @@ private fun WideContentLayout(
             .semantics { heading() },
     )
 
-    Spacer(Modifier.height(14.dp))
+    Spacer(Modifier.height(10.dp))
 
     WideSubjectGrid(
         subjects = content.subjects,

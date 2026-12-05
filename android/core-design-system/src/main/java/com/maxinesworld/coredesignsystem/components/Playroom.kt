@@ -302,7 +302,7 @@ fun StarsPill(
             )
         }
         Text(
-            text = label ?: "$starBalance stars",
+            text = label ?: if (starBalance == 1) "$starBalance star" else "$starBalance stars",
             style = PlayType.Label,
             color = Ink,
         )
