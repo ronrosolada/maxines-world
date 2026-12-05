@@ -18,6 +18,11 @@ data class MediaAssessmentQuizState(
     val attemptNumber: Int = 1,
     val itemOrder: List<String> = emptyList(),
     val optionOrder: Map<String, List<String>> = emptyMap(),
+    // Persisted with the quiz: a PENDING claim must resume after process death.
+    val claimState: ClaimState = ClaimState.NONE,
+    // Identity of this attempt; reward/evidence ids derive from it, so a retry
+    // cannot post the same proof twice.
+    val attemptId: String = "",
 )
 
 internal fun currentQuizItem(

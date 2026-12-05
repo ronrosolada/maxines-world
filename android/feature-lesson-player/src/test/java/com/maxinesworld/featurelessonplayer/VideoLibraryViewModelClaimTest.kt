@@ -2,6 +2,7 @@ package com.maxinesworld.featurelessonplayer
 
 import android.database.sqlite.SQLiteException
 import androidx.lifecycle.SavedStateHandle
+import androidx.lifecycle.viewModelScope
 import com.maxinesworld.corecontent.AssessmentRepository
 import com.maxinesworld.coredatabase.CollectedBadgeDao
 import com.maxinesworld.coredatabase.MasteryRecordDao
@@ -12,6 +13,7 @@ import com.maxinesworld.coredatabase.ProgressEventEntity
 import com.maxinesworld.coredatabase.RewardDao
 import com.maxinesworld.coredatabase.RoomTransactionRunner
 import com.maxinesworld.coredatabase.VideoWatchLedgerDao
+import com.maxinesworld.coredatabase.VideoWatchLedgerEntity
 import com.maxinesworld.coremodel.MediaAssessment
 import com.maxinesworld.coremodel.MediaAssessmentItem
 import com.maxinesworld.coremodel.MediaAssessmentOption
@@ -27,7 +29,9 @@ import io.mockk.coVerify
 import io.mockk.every
 import io.mockk.mockk
 import java.io.IOException
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.flow.Flow
@@ -229,10 +233,110 @@ class VideoLibraryViewModelClaimTest {
         assertNull(restored.selectedOptionId)
     }
 
+    @Test
+    fun `a pending claim resumes after process death`() = runTest(testDispatcher) {
+        coEvery { ledgerDao.claimFirstPassingAssessment(any(), any(), any(), any()) } returns 1
+        coEvery { ledgerDao.getTotalAccreditedSeconds("child_maxine") } returns 0
+        coEvery { badgeLoader.loadAll() } returns emptyList()
+        val gate = CompletableDeferred<Unit>()
+        transactionRunner.gate = gate
+        val handle = SavedStateHandle(mapOf("childId" to "child_maxine"))
+        val first = createViewModel(handle)
+        testDispatcher.scheduler.advanceUntilIdle()
+
+        answerBothCorrectly(first)
+        testDispatcher.scheduler.advanceUntilIdle()
+        assertEquals(ClaimState.PENDING, first.state.value.assessmentQuiz!!.claimState)
+
+        // Process death: the view model's scope dies while the claim is in flight.
+        first.viewModelScope.cancel()
+        testDispatcher.scheduler.advanceUntilIdle()
+
+        transactionRunner.gate = null
+        val second = createViewModel(handle)
+        testDispatcher.scheduler.advanceUntilIdle()
+
+        val restored = second.state.value.assessmentQuiz!!
+        assertEquals(ClaimState.COMMITTED, restored.claimState)
+        assertTrue(restored.rewardGranted)
+        coVerify(exactly = 1) {
+            ledgerDao.claimFirstPassingAssessment("child_maxine", "m1", 1.0f, any())
+        }
+    }
+
+    @Test
+    fun `a replay pass raises the best score instead of overwriting the row`() = runTest(testDispatcher) {
+        val passed = VideoWatchLedgerEntity(
+            id = "child_maxine_m1",
+            childId = "child_maxine",
+            mediaId = "m1",
+            subjectId = "mathematics",
+            accreditedSeconds = 300,
+            quizPassed = true,
+            bestQuizScore = 0.5f,
+            firstPassedAtEpochMillis = 1L,
+            lastWatchedAtEpochMillis = 1L,
+        )
+        coEvery { ledgerDao.getEntry("child_maxine", "m1") } returns passed
+        val vm = createViewModel()
+        testDispatcher.scheduler.advanceUntilIdle()
+
+        answerBothCorrectly(vm)
+        testDispatcher.scheduler.advanceUntilIdle()
+
+        coVerify(exactly = 1) { ledgerDao.raiseBestScore("child_maxine", "m1", 1.0f, any()) }
+        coVerify(exactly = 0) { ledgerDao.insertOrUpdate(any()) }
+    }
+
+    @Test
+    fun `a second finish callback does not claim twice`() = runTest(testDispatcher) {
+        coEvery { ledgerDao.claimFirstPassingAssessment(any(), any(), any(), any()) } returns 1
+        coEvery { ledgerDao.getTotalAccreditedSeconds("child_maxine") } returns 0
+        coEvery { badgeLoader.loadAll() } returns emptyList()
+        val vm = createViewModel()
+        testDispatcher.scheduler.advanceUntilIdle()
+
+        answerBothCorrectly(vm)
+        vm.nextAssessmentQuestion()
+        vm.nextAssessmentQuestion()
+        testDispatcher.scheduler.advanceUntilIdle()
+
+        coVerify(exactly = 1) {
+            ledgerDao.claimFirstPassingAssessment("child_maxine", "m1", 1.0f, any())
+        }
+        coVerify(exactly = 1) {
+            rewardDao.insert(match { it.id == "video-assessment:child_maxine:m1:STAR" })
+        }
+    }
+
+    @Test
+    fun `retry is ignored while a claim is already pending`() = runTest(testDispatcher) {
+        val gate = CompletableDeferred<Unit>()
+        transactionRunner.gate = gate
+        val vm = createViewModel()
+        testDispatcher.scheduler.advanceUntilIdle()
+
+        answerBothCorrectly(vm)
+        vm.retryAssessmentClaim()
+        vm.retryAssessmentClaim()
+        testDispatcher.scheduler.advanceUntilIdle()
+        assertEquals(ClaimState.PENDING, vm.state.value.assessmentQuiz!!.claimState)
+
+        gate.complete(Unit)
+        testDispatcher.scheduler.advanceUntilIdle()
+
+        assertEquals(ClaimState.COMMITTED, vm.state.value.assessmentQuiz!!.claimState)
+        coVerify(exactly = 1) {
+            ledgerDao.claimFirstPassingAssessment("child_maxine", "m1", 1.0f, any())
+        }
+    }
+
     private class FakeTransactionRunner : RoomTransactionRunner(mockk<MaxinesDatabase>(relaxed = true)) {
         var failure: Throwable? = null
+        var gate: CompletableDeferred<Unit>? = null
 
         override suspend fun <T> run(block: suspend () -> T): T {
+            gate?.await()
             failure?.let { throw it }
             return block()
         }
