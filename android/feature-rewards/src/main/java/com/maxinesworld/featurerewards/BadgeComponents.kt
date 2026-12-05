@@ -21,6 +21,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.*
 import com.maxinesworld.coremodel.BadgeBiome
 import com.maxinesworld.coremodel.CollectibleBadge
+import com.maxinesworld.coredesignsystem.components.*
 import com.maxinesworld.coredesignsystem.theme.*
 
 /**
@@ -86,15 +87,15 @@ fun BadgeCard(
 
             if (badge.isCollected) {
                 // Earned: show title and name
-                Text(badge.title, fontWeight = FontWeight.Bold, fontSize = 13.sp, color = accentColor,
-                    textAlign = TextAlign.Center, lineHeight = 16.sp, maxLines = 2)
-                Text(badge.name, fontSize = 11.sp, color = Ink.copy(alpha = 0.6f),
+                Text(badge.title, style = PlayType.LabelS, color = Ink,
+                    textAlign = TextAlign.Center, maxLines = 2)
+                Text(badge.name, style = PlayType.LabelXS.copy(fontSize = 11.sp), color = PlayroomColors.Muted,
                     textAlign = TextAlign.Center, maxLines = 1)
             } else {
                 // Locked: "Undiscovered"
-                Text("???", fontWeight = FontWeight.Bold, fontSize = 14.sp, color = Color.Black.copy(alpha = 0.25f),
+                Text("???", style = PlayType.LabelS, color = PlayroomColors.StickerLockedText,
                     textAlign = TextAlign.Center)
-                Text("Undiscovered", fontSize = 10.sp, color = Color.Black.copy(alpha = 0.15f),
+                Text("Undiscovered", style = PlayType.LabelXS.copy(fontSize = 11.sp), color = PlayroomColors.Muted,
                     textAlign = TextAlign.Center)
             }
         }
@@ -109,11 +110,24 @@ fun BadgeDetailSheet(badge: CollectibleBadge, onDismiss: () -> Unit) {
     val biome = BadgeBiome.fromId(badge.biome)
     val accentColor = Color(biome.colorHex)
 
-    Card(Modifier.fillMaxWidth().padding(16.dp), shape = RoundedCornerShape(20.dp),
-        colors = CardDefaults.cardColors(containerColor = White), elevation = CardDefaults.cardElevation(8.dp)) {
-        Column(Modifier.padding(24.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+    HeroCard(
+        modifier = Modifier.fillMaxWidth().padding(16.dp),
+        contentPadding = PaddingValues(24.dp),
+    ) {
+        Column(horizontalAlignment = Alignment.CenterHorizontally) {
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-                IconButton(onClick = onDismiss) { Icon(Icons.Default.Close, "Close", tint = Ink.copy(alpha = 0.5f)) }
+                Box(
+                    modifier = Modifier
+                        .size(56.dp)
+                        .bottomLip(18.dp, 3.dp, Color(0x215C2E00))
+                        .clip(RoundedCornerShape(18.dp))
+                        .background(Cream)
+                        .clickable(role = Role.Button, onClick = onDismiss)
+                        .semantics { contentDescription = "Close" },
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(Icons.Default.Close, contentDescription = null, tint = Ink, modifier = Modifier.size(24.dp))
+                }
             }
             if (badge.isCollected) {
                 BadgeFlipCard(
@@ -128,35 +142,35 @@ fun BadgeDetailSheet(badge: CollectibleBadge, onDismiss: () -> Unit) {
                     Modifier
                         .size(100.dp)
                         .clip(CircleShape)
-                        .background(accentColor.copy(alpha = 0.15f)),
+                        .background(PlayroomColors.StickerLockedStart),
                     contentAlignment = Alignment.Center,
                 ) {
                     Icon(
                         Icons.Default.Lock,
                         "Locked",
-                        tint = Color.Black.copy(alpha = 0.2f),
+                        tint = PlayroomColors.StickerLockedText,
                         modifier = Modifier.size(36.dp),
                     )
                 }
             }
             Spacer(Modifier.height(16.dp))
             if (badge.isCollected) {
-                Text(badge.title, fontWeight = FontWeight.Bold, fontSize = 22.sp, color = accentColor, textAlign = TextAlign.Center)
-                Text(badge.name, fontSize = 16.sp, color = Ink.copy(alpha = 0.6f))
+                Text(badge.title, style = PlayType.CardTitle, color = Ink, textAlign = TextAlign.Center)
+                Text(badge.name, style = PlayType.Body, color = PlayroomColors.Muted)
             } else {
-                Text("Undiscovered Animal", fontWeight = FontWeight.Bold, fontSize = 20.sp, color = Color.Black.copy(alpha = 0.3f))
-                Text("Complete the Wildlife Expedition to reveal!", fontSize = 14.sp, color = Ink.copy(alpha = 0.4f))
+                Text("Undiscovered Animal", style = PlayType.CardTitleS, color = Ink)
+                Text("Complete the Wildlife Expedition to reveal!", style = PlayType.BodyS, color = PlayroomColors.Muted)
             }
             Spacer(Modifier.height(12.dp))
             if (badge.isCollected) {
                 Text(
                     "Tap the card to flip it and meet the real animal.",
-                    fontSize = 13.sp,
-                    color = Ink.copy(alpha = 0.55f),
+                    style = PlayType.BodyS,
+                    color = PlayroomColors.Muted,
                     textAlign = TextAlign.Center,
                 )
                 Spacer(Modifier.height(8.dp))
-                Text("${biome.displayName} • ${biome.description}", fontSize = 13.sp, color = Ink.copy(alpha = 0.5f))
+                Text("${biome.displayName} • ${biome.description}", style = PlayType.BodyS, color = PlayroomColors.Muted)
                 Spacer(Modifier.height(12.dp))
                 AssistChip(onClick = {}, label = { Text("Collected!", fontSize = 14.sp) },
                     leadingIcon = { Icon(Icons.Default.Star, null, tint = SunshineGold, modifier = Modifier.size(18.dp)) },

@@ -35,15 +35,10 @@ import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.filled.StarBorder
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -53,6 +48,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
@@ -61,22 +57,29 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
+import com.maxinesworld.coredesignsystem.components.HeroCard
+import com.maxinesworld.coredesignsystem.components.PlayLoadingPanel
+import com.maxinesworld.coredesignsystem.components.PlayPrimaryButton
+import com.maxinesworld.coredesignsystem.components.PlaySecondaryButton
+import com.maxinesworld.coredesignsystem.components.PlayStaleBanner
+import com.maxinesworld.coredesignsystem.components.PlayTopBar
+import com.maxinesworld.coredesignsystem.components.WhiteCard
+import com.maxinesworld.coredesignsystem.components.bottomLip
+import com.maxinesworld.coredesignsystem.theme.Coral
+import com.maxinesworld.coredesignsystem.theme.Cream
+import com.maxinesworld.coredesignsystem.theme.Ink
+import com.maxinesworld.coredesignsystem.theme.PlayType
+import com.maxinesworld.coredesignsystem.theme.PlayroomColors
+import com.maxinesworld.coredesignsystem.theme.SunshineGold
+import com.maxinesworld.coredesignsystem.theme.VillageTeal
+import com.maxinesworld.coredesignsystem.theme.White
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
-
-private val JournalTeal = Color(0xFF087F83)
-private val JournalCoral = Color(0xFFF47C6B)
-private val JournalGold = Color(0xFFF5B82E)
-private val JournalCream = Color(0xFFFFF7E8)
-private val JournalInk = Color(0xFF183B4A)
-private val JournalWhite = Color(0xFFFFFFFF)
 
 @Composable
 fun rangerJournalViewModel(childId: String): RangerJournalViewModel {
@@ -151,8 +154,19 @@ fun RangerJournalScreen(
         onExportFinished()
     }
 
-    Box(modifier.fillMaxSize().background(Brush.verticalGradient(listOf(Color(0xFFBFE8F5), JournalCream)))) {
-        Column(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing)) {
+    val playroomBackdrop = Brush.verticalGradient(
+        0f to PlayroomColors.GoldTop,
+        0.40f to PlayroomColors.GoldMid,
+        1f to Coral,
+    )
+
+    Box(modifier.fillMaxSize().background(playroomBackdrop)) {
+        Column(
+            Modifier
+                .fillMaxSize()
+                .windowInsetsPadding(WindowInsets.safeDrawing)
+                .padding(start = 32.dp, end = 32.dp, top = 24.dp, bottom = 16.dp),
+        ) {
             JournalHeader(
                 photoCount = state.entries.size,
                 onBack = onBack,
@@ -163,6 +177,7 @@ fun RangerJournalScreen(
                 takePhotoLabel = takePhotoLabel,
                 shareLabel = stringResource(R.string.ranger_share),
             )
+            Spacer(Modifier.height(16.dp))
             if (selecting) {
                 ExportSelectionBar(
                     selectedCount = selected.count { it.value },
@@ -175,22 +190,13 @@ fun RangerJournalScreen(
                     },
                     onShare = { dispatchExport() },
                 )
+                Spacer(Modifier.height(12.dp))
             }
             if (state.needsRepair) {
-                Surface(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 16.dp, vertical = 8.dp),
-                    color = Color(0xFFFFF1C2),
-                    shape = RoundedCornerShape(14.dp),
-                ) {
-                    Text(
-                        text = stringResource(R.string.ranger_journal_needs_repair),
-                        modifier = Modifier.padding(14.dp),
-                        color = Color(0xFF5B4300),
-                        fontWeight = FontWeight.SemiBold,
-                    )
-                }
+                PlayStaleBanner(
+                    text = stringResource(R.string.ranger_journal_needs_repair),
+                    modifier = Modifier.padding(vertical = 8.dp),
+                )
             }
             when {
                 state.loading && state.entries.isEmpty() -> JournalEmptyLoading()
@@ -198,9 +204,9 @@ fun RangerJournalScreen(
                 else -> LazyVerticalGrid(
                     columns = GridCells.Adaptive(minSize = 230.dp),
                     modifier = Modifier.fillMaxSize(),
-                    contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
-                    horizontalArrangement = Arrangement.spacedBy(14.dp),
-                    verticalArrangement = Arrangement.spacedBy(14.dp),
+                    contentPadding = PaddingValues(vertical = 12.dp),
+                    horizontalArrangement = Arrangement.spacedBy(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(16.dp),
                 ) {
                     items(state.entries, key = JournalEntry::id) { entry ->
                         PolaroidJournalCard(
@@ -224,16 +230,24 @@ fun RangerJournalScreen(
     deleteCandidate?.let { entry ->
         AlertDialog(
             onDismissRequest = { deleteCandidate = null },
-            title = { Text(stringResource(R.string.ranger_remove_confirm_title)) },
-            text = { Text(stringResource(R.string.ranger_remove_confirm_body)) },
+            shape = RoundedCornerShape(28.dp),
+            containerColor = White,
+            title = { Text(stringResource(R.string.ranger_remove_confirm_title), style = PlayType.CardTitle, color = Ink) },
+            text = { Text(stringResource(R.string.ranger_remove_confirm_body), style = PlayType.Body, color = PlayroomColors.Muted) },
             confirmButton = {
-                Button(onClick = {
-                    viewModel.delete(entry.id)
-                    deleteCandidate = null
-                }) { Text(stringResource(R.string.ranger_remove_confirm)) }
+                PlayPrimaryButton(
+                    text = stringResource(R.string.ranger_remove_confirm),
+                    onClick = {
+                        viewModel.delete(entry.id)
+                        deleteCandidate = null
+                    },
+                )
             },
             dismissButton = {
-                TextButton(onClick = { deleteCandidate = null }) { Text(stringResource(R.string.ranger_cancel)) }
+                PlaySecondaryButton(
+                    text = stringResource(R.string.ranger_cancel),
+                    onClick = { deleteCandidate = null },
+                )
             },
         )
     }
@@ -249,52 +263,41 @@ private fun JournalHeader(
     takePhotoLabel: String,
     shareLabel: String,
 ) {
-    Column(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp)) {
-        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            IconButton(
-                onClick = onBack,
-                modifier = Modifier
-                    .size(52.dp)
-                    .semantics { contentDescription = backLabel },
+    PlayTopBar(
+        title = stringResource(R.string.ranger_journal_title),
+        eyebrow = stringResource(R.string.ranger_photo_count, photoCount),
+        onBack = onBack,
+        backContentDescription = backLabel,
+        right = {
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                verticalAlignment = Alignment.CenterVertically,
             ) {
-                Icon(Icons.AutoMirrored.Filled.ArrowBack, backLabel, tint = JournalInk)
-            }
-            Icon(Icons.Filled.MenuBook, contentDescription = null, tint = JournalTeal, modifier = Modifier.size(30.dp))
-            Spacer(Modifier.width(8.dp))
-            Column(Modifier.weight(1f)) {
-                Text(
-                    stringResource(R.string.ranger_journal_title),
-                    color = JournalInk,
-                    fontWeight = FontWeight.ExtraBold,
-                    fontSize = 22.sp,
-                )
-                Text(
-                    stringResource(R.string.ranger_photo_count, photoCount),
-                    color = JournalTeal,
-                    fontWeight = FontWeight.SemiBold,
-                    fontSize = 14.sp,
-                )
-            }
-            IconButton(
-                onClick = onTakePhoto,
-                modifier = Modifier
-                    .size(56.dp)
-                    .background(JournalTeal, CircleShape)
-                    .semantics { contentDescription = takePhotoLabel },
-            ) {
-                Icon(Icons.Filled.CameraAlt, takePhotoLabel, tint = JournalWhite)
-            }
-        }
-        if (onStartExport != null) {
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-                TextButton(onClick = onStartExport) {
-                    Icon(Icons.Filled.Share, shareLabel, tint = JournalTeal, modifier = Modifier.size(20.dp))
-                    Spacer(Modifier.width(6.dp))
-                    Text(shareLabel, color = JournalTeal, fontWeight = FontWeight.Bold)
+                if (onStartExport != null) {
+                    PlaySecondaryButton(
+                        text = shareLabel,
+                        onClick = onStartExport,
+                        leading = {
+                            Icon(Icons.Filled.Share, null, tint = VillageTeal, modifier = Modifier.size(20.dp))
+                            Spacer(Modifier.width(6.dp))
+                        },
+                    )
+                }
+                Box(
+                    modifier = Modifier
+                        .size(56.dp)
+                        .bottomLip(18.dp, 3.dp, Color(0x215C2E00))
+                        .clip(RoundedCornerShape(18.dp))
+                        .background(Cream)
+                        .clickable(role = Role.Button, onClick = onTakePhoto)
+                        .semantics { contentDescription = takePhotoLabel },
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(Icons.Filled.CameraAlt, contentDescription = null, tint = VillageTeal, modifier = Modifier.size(26.dp))
                 }
             }
-        }
-    }
+        },
+    )
 }
 
 @Composable
@@ -305,31 +308,32 @@ private fun ExportSelectionBar(
     onCancel: () -> Unit,
     onShare: () -> Unit,
 ) {
-    Surface(
-        modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp),
-        shape = RoundedCornerShape(16.dp),
-        color = JournalWhite,
-        tonalElevation = 2.dp,
+    WhiteCard(
+        modifier = Modifier.fillMaxWidth(),
+        contentPadding = PaddingValues(16.dp),
     ) {
-        Column(Modifier.padding(horizontal = 12.dp, vertical = 8.dp)) {
-            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Row(
+                Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
                 Text(
                     if (selectedCount == 0) stringResource(R.string.ranger_export_select_prompt)
                     else stringResource(R.string.ranger_export_selected_count, selectedCount),
-                    color = JournalInk,
-                    fontWeight = FontWeight.Bold,
+                    style = PlayType.Label,
+                    color = Ink,
                     modifier = Modifier.weight(1f),
                 )
-                TextButton(onClick = onShare, enabled = selectedCount > 0) {
-                    Text(
-                        stringResource(R.string.ranger_export_share_action),
-                        color = if (selectedCount > 0) JournalTeal else JournalInk.copy(alpha = 0.4f),
-                        fontWeight = FontWeight.Bold,
-                    )
-                }
-                TextButton(onClick = onCancel) {
-                    Text(stringResource(R.string.ranger_export_cancel_action), color = JournalInk.copy(alpha = 0.7f))
-                }
+                PlayPrimaryButton(
+                    text = stringResource(R.string.ranger_export_share_action),
+                    onClick = onShare,
+                    enabled = selectedCount > 0,
+                )
+                PlaySecondaryButton(
+                    text = stringResource(R.string.ranger_export_cancel_action),
+                    onClick = onCancel,
+                )
             }
             Row(
                 Modifier.fillMaxWidth().clickable(onClick = onToggleCaptions),
@@ -338,8 +342,8 @@ private fun ExportSelectionBar(
                 Checkbox(checked = includeCaptions, onCheckedChange = { onToggleCaptions() })
                 Text(
                     stringResource(R.string.ranger_export_include_notes),
-                    color = JournalInk.copy(alpha = 0.8f),
-                    fontSize = 14.sp,
+                    style = PlayType.BodyS,
+                    color = PlayroomColors.Muted,
                 )
             }
         }
@@ -363,7 +367,7 @@ private fun PolaroidJournalCard(
     val date = remember(entry.takenAtEpochMillis) {
         SimpleDateFormat("MMM d, yyyy", Locale.getDefault()).format(Date(entry.takenAtEpochMillis))
     }
-    Card(
+    WhiteCard(
         modifier = Modifier
             .fillMaxWidth()
             .then(
@@ -377,9 +381,7 @@ private fun PolaroidJournalCard(
                 }
                 role = Role.Image
             },
-        shape = RoundedCornerShape(18.dp),
-        colors = CardDefaults.cardColors(containerColor = JournalWhite),
-        elevation = CardDefaults.cardElevation(defaultElevation = 4.dp),
+        contentPadding = PaddingValues(0.dp),
     ) {
         Column {
             Box(Modifier.fillMaxWidth().aspectRatio(1f)) {
@@ -390,9 +392,9 @@ private fun PolaroidJournalCard(
                             .align(Alignment.TopStart)
                             .padding(10.dp),
                         shape = CircleShape,
-                        color = JournalGold.copy(alpha = 0.95f),
+                        color = SunshineGold.copy(alpha = 0.95f),
                     ) {
-                        Icon(Icons.Filled.Star, stringResource(R.string.ranger_favorite), tint = JournalWhite, modifier = Modifier.padding(8.dp).size(18.dp))
+                        Icon(Icons.Filled.Star, stringResource(R.string.ranger_favorite), tint = White, modifier = Modifier.padding(8.dp).size(18.dp))
                     }
                 }
                 if (selecting) {
@@ -401,46 +403,59 @@ private fun PolaroidJournalCard(
                             .align(Alignment.TopEnd)
                             .padding(10.dp),
                         shape = CircleShape,
-                        color = if (selected) JournalTeal else JournalWhite.copy(alpha = 0.92f),
+                        color = if (selected) VillageTeal else White.copy(alpha = 0.92f),
                     ) {
                         Icon(
                             if (selected) Icons.Filled.CheckCircle else Icons.Filled.RadioButtonUnchecked,
                             contentDescription = null,
-                            tint = if (selected) JournalWhite else JournalTeal,
+                            tint = if (selected) White else VillageTeal,
                             modifier = Modifier.padding(6.dp).size(26.dp),
                         )
                     }
                 }
             }
-            Column(Modifier.padding(12.dp)) {
-                Text(sceneName, color = JournalInk, fontWeight = FontWeight.ExtraBold, fontSize = 17.sp)
-                Text(date, color = JournalInk.copy(alpha = 0.65f), fontSize = 13.sp)
+            Column(Modifier.padding(16.dp)) {
+                Text(sceneName, style = PlayType.CardTitleS, color = Ink)
+                Text(date, style = PlayType.BodyS, color = PlayroomColors.Muted)
                 if (entry.caption.isNotBlank()) {
                     Spacer(Modifier.height(4.dp))
-                    Text(entry.caption, color = JournalInk, fontSize = 14.sp, maxLines = 3)
+                    Text(entry.caption, style = PlayType.BodyS, color = Ink, maxLines = 3)
                 }
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-                    IconButton(
-                        onClick = { if (!selecting) onToggleFavorite() },
+                Spacer(Modifier.height(8.dp))
+                Row(
+                    Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
+                ) {
+                    Box(
                         modifier = Modifier
-                            .size(48.dp)
+                            .size(56.dp)
+                            .bottomLip(18.dp, 3.dp, Color(0x215C2E00))
+                            .clip(RoundedCornerShape(18.dp))
+                            .background(Cream)
+                            .clickable(role = Role.Button, onClick = { if (!selecting) onToggleFavorite() })
                             .semantics {
                                 contentDescription = if (entry.isFavorite) unmarkFavoriteLabel else markFavoriteLabel
                             },
+                        contentAlignment = Alignment.Center,
                     ) {
                         Icon(
                             if (entry.isFavorite) Icons.Filled.Star else Icons.Filled.StarBorder,
                             null,
-                            tint = if (entry.isFavorite) JournalGold else JournalInk.copy(alpha = 0.5f),
+                            tint = if (entry.isFavorite) SunshineGold else PlayroomColors.Muted,
+                            modifier = Modifier.size(24.dp),
                         )
                     }
-                    IconButton(
-                        onClick = { if (!selecting) onDelete() },
+                    Box(
                         modifier = Modifier
-                            .size(48.dp)
+                            .size(56.dp)
+                            .bottomLip(18.dp, 3.dp, Color(0x215C2E00))
+                            .clip(RoundedCornerShape(18.dp))
+                            .background(Cream)
+                            .clickable(role = Role.Button, onClick = { if (!selecting) onDelete() })
                             .semantics { contentDescription = removePhotoLabel },
+                        contentAlignment = Alignment.Center,
                     ) {
-                        Icon(Icons.Filled.Delete, null, tint = JournalCoral)
+                        Icon(Icons.Filled.Delete, null, tint = Coral, modifier = Modifier.size(24.dp))
                     }
                 }
             }
@@ -450,44 +465,49 @@ private fun PolaroidJournalCard(
 
 @Composable
 private fun JournalEmptyState(onTakePhoto: () -> Unit) {
-    Column(
-        Modifier.fillMaxSize().padding(32.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.Center,
-    ) {
-        Icon(Icons.Filled.MenuBook, null, tint = JournalTeal.copy(alpha = 0.5f), modifier = Modifier.size(72.dp))
-        Spacer(Modifier.height(16.dp))
-        Text(
-            stringResource(R.string.ranger_empty_title),
-            color = JournalInk,
-            fontWeight = FontWeight.ExtraBold,
-            fontSize = 24.sp,
-            textAlign = TextAlign.Center,
-        )
-        Spacer(Modifier.height(8.dp))
-        Text(
-            stringResource(R.string.ranger_empty_body),
-            color = JournalInk.copy(alpha = 0.75f),
-            fontSize = 16.sp,
-            textAlign = TextAlign.Center,
-        )
-        Spacer(Modifier.height(24.dp))
-        Button(
-            onClick = onTakePhoto,
-            shape = RoundedCornerShape(16.dp),
-            colors = androidx.compose.material3.ButtonDefaults.buttonColors(JournalTeal),
+    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+        HeroCard(
+            modifier = Modifier.fillMaxWidth().padding(vertical = 16.dp),
+            contentPadding = PaddingValues(32.dp),
         ) {
-            Icon(Icons.Filled.CameraAlt, stringResource(R.string.ranger_take_photo))
-            Spacer(Modifier.width(8.dp))
-            Text(stringResource(R.string.ranger_take_photo), fontSize = 18.sp)
+            Column(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.Center,
+            ) {
+                Icon(Icons.Filled.MenuBook, null, tint = VillageTeal, modifier = Modifier.size(64.dp))
+                Spacer(Modifier.height(16.dp))
+                Text(
+                    stringResource(R.string.ranger_empty_title),
+                    style = PlayType.CardTitle,
+                    color = Ink,
+                    textAlign = TextAlign.Center,
+                )
+                Spacer(Modifier.height(8.dp))
+                Text(
+                    stringResource(R.string.ranger_empty_body),
+                    style = PlayType.Body,
+                    color = PlayroomColors.Muted,
+                    textAlign = TextAlign.Center,
+                )
+                Spacer(Modifier.height(24.dp))
+                PlayPrimaryButton(
+                    text = stringResource(R.string.ranger_take_photo),
+                    onClick = onTakePhoto,
+                    leading = {
+                        Icon(Icons.Filled.CameraAlt, null, tint = White, modifier = Modifier.size(22.dp))
+                        Spacer(Modifier.width(8.dp))
+                    },
+                )
+            }
         }
     }
 }
 
 @Composable
 private fun JournalEmptyLoading() {
-    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-        androidx.compose.material3.CircularProgressIndicator(color = JournalTeal)
+    Box(Modifier.fillMaxSize().padding(vertical = 16.dp), contentAlignment = Alignment.Center) {
+        PlayLoadingPanel()
     }
 }
 

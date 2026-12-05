@@ -22,6 +22,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
@@ -33,7 +34,6 @@ import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
@@ -41,10 +41,14 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.verticalScroll
-import androidx.fragment.app.FragmentActivity
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import com.maxinesworld.coredatabase.ChildProfileEntity
+import com.maxinesworld.coredesignsystem.components.HeroCard
+import com.maxinesworld.coredesignsystem.components.IconTile
+import com.maxinesworld.coredesignsystem.components.PlayLoadingPanel
+import com.maxinesworld.coredesignsystem.components.PlayPrimaryButton
+import com.maxinesworld.coredesignsystem.components.PlaySecondaryButton
+import com.maxinesworld.coredesignsystem.components.WhiteCard
 import com.maxinesworld.coredesignsystem.theme.*
 
 @Composable
@@ -65,9 +69,16 @@ fun ParentAuthScreen(
         }
     }
 
+    val playroomBackdrop = Brush.verticalGradient(
+        0f to PlayroomColors.GoldTop,
+        0.40f to PlayroomColors.GoldMid,
+        1f to Coral,
+    )
+
     Box(
         modifier = Modifier
             .fillMaxSize()
+            .background(playroomBackdrop)
             .windowInsetsPadding(WindowInsets.safeDrawing),
     ) {
         when (state.currentScreen) {
@@ -82,8 +93,8 @@ fun ParentAuthScreen(
 
 @Composable
 private fun LoadingScreen() {
-    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-        CircularProgressIndicator(color = Teal40)
+    Box(Modifier.fillMaxSize().padding(32.dp), contentAlignment = Alignment.Center) {
+        PlayLoadingPanel()
     }
 }
 
@@ -133,90 +144,110 @@ internal fun PinSetupContent(
     // name field opens the software keyboard, the scrollable content and the
     // action footer must share the reduced viewport; padding only the footer
     // can push that footer below the IME on large tablet layouts.
-    Column(Modifier.fillMaxSize().imePadding()) {
-        Column(
+    Column(
+        Modifier
+            .fillMaxSize()
+            .imePadding()
+            .padding(horizontal = 24.dp, vertical = 16.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        HeroCard(
             modifier = Modifier
                 .weight(1f)
-                .verticalScroll(scrollState)
-                .padding(horizontal = 32.dp)
-                .padding(top = 32.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = if (imeVisible) Arrangement.Top else Arrangement.Center,
+                .widthIn(max = 560.dp)
+                .fillMaxWidth(),
+            contentPadding = PaddingValues(horizontal = 28.dp, vertical = 18.dp),
         ) {
-            Icon(Icons.Default.Fingerprint, contentDescription = null, tint = Teal40, modifier = Modifier.size(64.dp))
-            Spacer(Modifier.height(16.dp))
-            Text(
-                "Welcome to Maxine's World!",
-                style = MaterialTheme.typography.headlineMedium,
-                fontWeight = FontWeight.Bold,
-                color = Teal40,
-            )
-            Spacer(Modifier.height(8.dp))
-            Text(
-                "Set up a PIN to keep the parent area secure.",
-                style = MaterialTheme.typography.bodyLarge,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                textAlign = TextAlign.Center,
-            )
-            Spacer(Modifier.height(32.dp))
-
-            if (!state.setupConfirming) {
-                OutlinedTextField(
-                    value = state.displayName,
-                    onValueChange = onUpdateName,
-                    label = { Text("Parent or guardian name (optional)") },
-                    leadingIcon = { Icon(Icons.Default.Person, "Name") },
-                    modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(16.dp),
-                    singleLine = true,
-                    keyboardOptions = KeyboardOptions(
-                        keyboardType = KeyboardType.Text,
-                        imeAction = ImeAction.Done,
-                    ),
-                    keyboardActions = KeyboardActions(onDone = {
-                        keyboardController?.hide()
-                        focusManager.clearFocus(force = true)
-                    }),
+            Column(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .verticalScroll(scrollState),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = if (imeVisible) Arrangement.Top else Arrangement.Center,
+            ) {
+                IconTile(
+                    background = PlayroomColors.TealTile,
+                    tint = VillageTeal,
+                    icon = Icons.Default.Fingerprint,
+                    contentDescription = null,
+                    size = 48.dp,
                 )
-                Spacer(Modifier.height(16.dp))
-            }
+                Spacer(Modifier.height(10.dp))
+                Text(
+                    "Welcome to Maxine's World!",
+                    style = PlayType.CardTitle,
+                    color = Ink,
+                    textAlign = TextAlign.Center,
+                )
+                Spacer(Modifier.height(4.dp))
+                Text(
+                    "Set up a PIN to keep the parent area secure.",
+                    style = PlayType.BodyS,
+                    color = PlayroomColors.Muted,
+                    textAlign = TextAlign.Center,
+                )
+                Spacer(Modifier.height(12.dp))
 
-            Text(
-                if (state.setupConfirming) "Re-enter your PIN" else "Choose a 6-digit PIN",
-                fontWeight = FontWeight.Medium,
-            )
-            Spacer(Modifier.height(12.dp))
-            PinDots(
-                length = if (state.setupConfirming) state.pinConfirmInput.length
-                else state.pinInput.length
-            )
-            Text(
-                if (state.setupConfirming) "${state.pinConfirmInput.length} of 6 digits re-entered"
-                else "${state.pinInput.length} of 6 digits",
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-            Spacer(Modifier.height(16.dp))
-
-            PinPad(
-                onInteraction = onPinPadInteraction,
-            ) { digit -> onPinDigit(digit) }
-            Spacer(Modifier.height(12.dp))
-
-            // Delete/backspace — a mis-tapped digit must be correctable without
-            // restarting the app (adversarial UX review #31).
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                TextButton(
-                    onClick = onPinDelete,
-                    enabled = if (state.setupConfirming) state.pinConfirmInput.isNotEmpty()
-                    else state.pinInput.isNotEmpty(),
-                    modifier = Modifier.bringIntoViewRequester(deleteRequester),
-                ) {
-                    Text("Delete")
+                if (!state.setupConfirming) {
+                    OutlinedTextField(
+                        value = state.displayName,
+                        onValueChange = onUpdateName,
+                        label = { Text("Parent or guardian name (optional)", style = PlayType.BodyS) },
+                        leadingIcon = { Icon(Icons.Default.Person, "Name") },
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(16.dp),
+                        singleLine = true,
+                        keyboardOptions = KeyboardOptions(
+                            keyboardType = KeyboardType.Text,
+                            imeAction = ImeAction.Done,
+                        ),
+                        keyboardActions = KeyboardActions(onDone = {
+                            keyboardController?.hide()
+                            focusManager.clearFocus(force = true)
+                        }),
+                    )
+                    Spacer(Modifier.height(10.dp))
                 }
-                if (state.setupConfirming) {
-                    TextButton(onClick = onRestartSetup) {
-                        Text("Start over")
+
+                Text(
+                    if (state.setupConfirming) "Re-enter your PIN" else "Choose a 6-digit PIN",
+                    style = PlayType.Label,
+                    color = Ink,
+                )
+                Spacer(Modifier.height(8.dp))
+                PinDots(
+                    length = if (state.setupConfirming) state.pinConfirmInput.length
+                    else state.pinInput.length
+                )
+                Spacer(Modifier.height(4.dp))
+                Text(
+                    if (state.setupConfirming) "${state.pinConfirmInput.length} of 6 digits re-entered"
+                    else "${state.pinInput.length} of 6 digits",
+                    style = PlayType.BodyS,
+                    color = PlayroomColors.Muted,
+                )
+                Spacer(Modifier.height(10.dp))
+
+                PinPad(
+                    onInteraction = onPinPadInteraction,
+                ) { digit -> onPinDigit(digit) }
+                Spacer(Modifier.height(12.dp))
+
+                // Delete/backspace — a mis-tapped digit must be correctable without
+                // restarting the app (adversarial UX review #31).
+                Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    PlaySecondaryButton(
+                        text = "Delete",
+                        onClick = onPinDelete,
+                        enabled = if (state.setupConfirming) state.pinConfirmInput.isNotEmpty()
+                        else state.pinInput.isNotEmpty(),
+                        modifier = Modifier.bringIntoViewRequester(deleteRequester),
+                    )
+                    if (state.setupConfirming) {
+                        PlaySecondaryButton(
+                            text = "Start over",
+                            onClick = onRestartSetup,
+                        )
                     }
                 }
             }
@@ -224,12 +255,13 @@ internal fun PinSetupContent(
 
         Column(
             modifier = Modifier
+                .widthIn(max = 560.dp)
                 .fillMaxWidth()
-                .padding(horizontal = 32.dp, vertical = 12.dp),
+                .padding(horizontal = 16.dp, vertical = 12.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
             state.pinError?.let {
-                Text(it, color = ErrorRed, style = MaterialTheme.typography.bodyMedium)
+                Text(it, color = ReviewText, style = PlayType.LabelS)
                 Spacer(Modifier.height(8.dp))
             }
 
@@ -237,8 +269,8 @@ internal fun PinSetupContent(
             // caregiver, and cannot be bypassed from inside the app.
             Text(
                 "If you forget this PIN, the only reset is clearing this app's data in Android settings.",
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                style = PlayType.BodyS,
+                color = Ink,
                 textAlign = TextAlign.Center,
             )
         }
@@ -253,101 +285,108 @@ private fun PinLoginScreen(state: AuthUiState, viewModel: ParentAuthViewModel) {
         modifier = Modifier
             .fillMaxSize()
             .verticalScroll(rememberScrollState())
-            .padding(32.dp),
+            .padding(24.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center
     ) {
-        Icon(
-            Icons.Default.Lock,
-            contentDescription = "Parent access",
-            tint = Teal40,
-            modifier = Modifier.size(64.dp),
-        )
-        Spacer(Modifier.height(16.dp))
-        Text(
-            "Parent Access",
-            style = MaterialTheme.typography.headlineMedium,
-            fontWeight = FontWeight.Bold,
-            color = Teal40
-        )
-        Spacer(Modifier.height(8.dp))
-        Text(
-            "Enter your PIN to continue",
-            style = MaterialTheme.typography.bodyLarge,
-            color = MaterialTheme.colorScheme.onSurfaceVariant
-        )
-        Spacer(Modifier.height(24.dp))
-
-        PinDots(length = state.pinInput.length)
-        Text(
-            "${state.pinInput.length} of 6 digits",
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
-        Spacer(Modifier.height(20.dp))
-
-        PinPad(enabled = !locked) { digit -> viewModel.onPinDigit(digit) }
-        Spacer(Modifier.height(10.dp))
-
-        // Delete button
-        TextButton(
-            onClick = viewModel::onPinDelete,
-            enabled = !locked && state.pinInput.isNotEmpty(),
+        HeroCard(
+            modifier = Modifier.widthIn(max = 520.dp).fillMaxWidth(),
+            contentPadding = PaddingValues(28.dp),
         ) {
-            Text("Delete")
-        }
-
-        if (locked) {
-            Spacer(Modifier.height(8.dp))
-            Surface(
-                shape = RoundedCornerShape(16.dp),
-                color = SunshineGold.copy(alpha = 0.12f),
-                border = androidx.compose.foundation.BorderStroke(1.dp, SunshineGold.copy(alpha = 0.4f)),
-                modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp)
+            Column(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalAlignment = Alignment.CenterHorizontally,
             ) {
-                Column(
-                    modifier = Modifier.padding(12.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.spacedBy(4.dp)
-                ) {
-                    Text(
-                        "Please take a short pause (${state.lockRemainingSeconds}s)",
-                        style = MaterialTheme.typography.titleSmall,
-                        fontWeight = FontWeight.Bold,
-                        color = Teal40,
-                        textAlign = TextAlign.Center,
-                    )
-                    Text(
-                        "Too many attempts. Keypad will unlock automatically in ${state.lockRemainingSeconds} seconds.",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        textAlign = TextAlign.Center,
-                    )
-                    Text(
-                        "Kusang magbubukas pagkatapos ng ${state.lockRemainingSeconds} segundo.",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.75f),
-                        textAlign = TextAlign.Center,
-                    )
+                IconTile(
+                    background = PlayroomColors.TealTile,
+                    tint = VillageTeal,
+                    icon = Icons.Default.Lock,
+                    contentDescription = "Parent access",
+                    size = 56.dp,
+                )
+                Spacer(Modifier.height(16.dp))
+                Text(
+                    "Parent Access",
+                    style = PlayType.CardTitle,
+                    color = Ink,
+                )
+                Spacer(Modifier.height(8.dp))
+                Text(
+                    "Enter your PIN to continue",
+                    style = PlayType.Body,
+                    color = PlayroomColors.Muted,
+                )
+                Spacer(Modifier.height(24.dp))
+
+                PinDots(length = state.pinInput.length)
+                Spacer(Modifier.height(4.dp))
+                Text(
+                    "${state.pinInput.length} of 6 digits",
+                    style = PlayType.BodyS,
+                    color = PlayroomColors.Muted,
+                )
+                Spacer(Modifier.height(20.dp))
+
+                PinPad(enabled = !locked) { digit -> viewModel.onPinDigit(digit) }
+                Spacer(Modifier.height(12.dp))
+
+                // Delete button
+                PlaySecondaryButton(
+                    text = "Delete",
+                    onClick = viewModel::onPinDelete,
+                    enabled = !locked && state.pinInput.isNotEmpty(),
+                )
+
+                if (locked) {
+                    Spacer(Modifier.height(12.dp))
+                    Surface(
+                        shape = RoundedCornerShape(14.dp),
+                        color = Cream,
+                        border = androidx.compose.foundation.BorderStroke(2.dp, SunshineGold),
+                        modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp)
+                    ) {
+                        Column(
+                            modifier = Modifier.padding(14.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.spacedBy(4.dp)
+                        ) {
+                            Text(
+                                "Please take a short pause (${state.lockRemainingSeconds}s)",
+                                style = PlayType.Label,
+                                color = Ink,
+                                textAlign = TextAlign.Center,
+                            )
+                            Text(
+                                "Too many attempts. Keypad will unlock automatically in ${state.lockRemainingSeconds} seconds.",
+                                style = PlayType.BodyS,
+                                color = PlayroomColors.Muted,
+                                textAlign = TextAlign.Center,
+                            )
+                            Text(
+                                "Kusang magbubukas pagkatapos ng ${state.lockRemainingSeconds} segundo.",
+                                style = PlayType.BodyS,
+                                color = PlayroomColors.Muted,
+                                textAlign = TextAlign.Center,
+                            )
+                        }
+                    }
+                } else state.pinError?.let {
+                    Spacer(Modifier.height(10.dp))
+                    Text(it, color = ReviewText, style = PlayType.LabelS)
                 }
+
+                Spacer(Modifier.height(16.dp))
+
+                // No recovery challenge and no default PIN: nothing in the app can hand the parent
+                // area back to someone who does not know this PIN.
+                Text(
+                    "Forgotten PIN? Clearing this app's data in Android settings is the only reset.",
+                    style = PlayType.BodyS,
+                    color = PlayroomColors.Muted,
+                    textAlign = TextAlign.Center,
+                )
             }
-        } else state.pinError?.let {
-            Spacer(Modifier.height(8.dp))
-            Text(it, color = ErrorRed, style = MaterialTheme.typography.bodyMedium)
         }
-
-        Spacer(Modifier.height(16.dp))
-
-        // No recovery challenge and no default PIN: nothing in the app can hand the parent
-        // area back to someone who does not know this PIN.
-        Text(
-            "Forgotten PIN? Clearing this app's data in Android settings is the only reset.",
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            textAlign = TextAlign.Center,
-        )
-
-        Spacer(Modifier.height(16.dp))
     }
 }
 
@@ -360,62 +399,59 @@ private fun ChildSelectScreen(
     Column(
         modifier = Modifier
             .fillMaxSize()
+            .verticalScroll(rememberScrollState())
             .padding(32.dp),
-        horizontalAlignment = Alignment.CenterHorizontally
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.Center,
     ) {
-        Spacer(Modifier.height(48.dp))
-        Text(
-            "Who's learning today?",
-            style = MaterialTheme.typography.headlineMedium,
-            fontWeight = FontWeight.Bold,
-            color = Teal40
-        )
-        Spacer(Modifier.height(24.dp))
+        Column(
+            modifier = Modifier.widthIn(max = 560.dp).fillMaxWidth(),
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
+            Text(
+                "Who's learning today?",
+                style = PlayType.Display,
+                color = Ink,
+                textAlign = TextAlign.Center,
+            )
+            Spacer(Modifier.height(24.dp))
 
-        state.childProfiles.forEach { child ->
-            Card(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(vertical = 8.dp)
-                    .clickable { onChildSelected(child.id) },
-                shape = RoundedCornerShape(20.dp),
-                colors = CardDefaults.cardColors(containerColor = SurfaceContainer),
-                elevation = CardDefaults.cardElevation(defaultElevation = 4.dp)
-            ) {
-                Row(
-                    Modifier.padding(20.dp),
-                    verticalAlignment = Alignment.CenterVertically
+            state.childProfiles.forEach { child ->
+                WhiteCard(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(vertical = 8.dp)
+                        .clickable(role = Role.Button) { onChildSelected(child.id) },
+                    contentPadding = PaddingValues(20.dp),
                 ) {
-                    Box(
-                        Modifier
-                            .size(56.dp)
-                            .clip(CircleShape)
-                            .background(Teal90),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Icon(Icons.Default.Person, contentDescription = null, tint = Teal40, modifier = Modifier.size(28.dp))
-                    }
-                    Spacer(Modifier.width(16.dp))
-                    Column {
-                        Text(child.name, fontWeight = FontWeight.SemiBold, fontSize = 18.sp)
-                        Text(
-                            "Grade ${child.grade}",
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        IconTile(
+                            background = PlayroomColors.TealTile,
+                            tint = VillageTeal,
+                            icon = Icons.Default.Person,
+                            contentDescription = null,
+                            size = 56.dp,
                         )
+                        Spacer(Modifier.width(16.dp))
+                        Column {
+                            Text(child.name, style = PlayType.CardTitleS, color = Ink)
+                            Text(
+                                "Grade ${child.grade}",
+                                style = PlayType.BodyS,
+                                color = PlayroomColors.Muted,
+                            )
+                        }
                     }
                 }
             }
-        }
 
-        Spacer(Modifier.height(16.dp))
+            Spacer(Modifier.height(16.dp))
 
-        OutlinedButton(
-            onClick = viewModel::onShowCreateProfile,
-            modifier = Modifier.fillMaxWidth().height(56.dp),
-            shape = RoundedCornerShape(16.dp)
-        ) {
-            Text("+ Add another child", fontSize = 16.sp)
+            PlaySecondaryButton(
+                text = "+ Add another child",
+                onClick = viewModel::onShowCreateProfile,
+                modifier = Modifier.fillMaxWidth(),
+            )
         }
     }
 }
@@ -433,51 +469,63 @@ private fun CreateChildScreen(state: AuthUiState, viewModel: ParentAuthViewModel
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center
     ) {
-        Icon(Icons.Default.Lock, contentDescription = null, tint = SunshineGold, modifier = Modifier.size(64.dp))
-        Spacer(Modifier.height(16.dp))
-        Text(
-            "Create Child Profile",
-            style = MaterialTheme.typography.headlineMedium,
-            fontWeight = FontWeight.Bold,
-            color = Teal40
-        )
-        Spacer(Modifier.height(24.dp))
-
-        OutlinedTextField(
-            value = state.newChildName,
-            onValueChange = viewModel::onUpdateNewChildName,
-            label = { Text("Child's name (required)") },
-            placeholder = { Text("Type your child's name") },
-            isError = state.childNameError != null,
-            modifier = Modifier.fillMaxWidth(),
-            shape = RoundedCornerShape(16.dp),
-            singleLine = true,
-            keyboardOptions = KeyboardOptions(
-                keyboardType = KeyboardType.Text,
-                imeAction = ImeAction.Done,
-            ),
-            keyboardActions = KeyboardActions(onDone = {
-                keyboardController?.hide()
-                focusManager.clearFocus(force = true)
-            }),
-        )
-        Spacer(Modifier.height(8.dp))
-        Text(
-            state.childNameError ?: "Your child's name — then we can begin!",
-            color = if (state.childNameError != null) ErrorRed else Teal40.copy(alpha = 0.7f),
-            style = MaterialTheme.typography.bodySmall,
-            modifier = Modifier.fillMaxWidth()
-        )
-        Spacer(Modifier.height(24.dp))
-
-        Button(
-            onClick = { viewModel.onCreateChild(state.newChildName) },
-            enabled = state.newChildName.isNotBlank(),
-            modifier = Modifier.fillMaxWidth().height(56.dp),
-            shape = RoundedCornerShape(16.dp),
-            colors = ButtonDefaults.buttonColors(containerColor = Teal40)
+        HeroCard(
+            modifier = Modifier.widthIn(max = 520.dp).fillMaxWidth(),
+            contentPadding = PaddingValues(28.dp),
         ) {
-            Text("Start Learning!", fontSize = 18.sp)
+            Column(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
+                IconTile(
+                    background = PlayroomColors.GoldChip,
+                    tint = HeritageGold,
+                    icon = Icons.Default.Lock,
+                    contentDescription = null,
+                    size = 56.dp,
+                )
+                Spacer(Modifier.height(16.dp))
+                Text(
+                    "Create Child Profile",
+                    style = PlayType.CardTitle,
+                    color = Ink,
+                )
+                Spacer(Modifier.height(24.dp))
+
+                OutlinedTextField(
+                    value = state.newChildName,
+                    onValueChange = viewModel::onUpdateNewChildName,
+                    label = { Text("Child's name (required)", style = PlayType.BodyS) },
+                    placeholder = { Text("Type your child's name", style = PlayType.Body) },
+                    isError = state.childNameError != null,
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(16.dp),
+                    singleLine = true,
+                    keyboardOptions = KeyboardOptions(
+                        keyboardType = KeyboardType.Text,
+                        imeAction = ImeAction.Done,
+                    ),
+                    keyboardActions = KeyboardActions(onDone = {
+                        keyboardController?.hide()
+                        focusManager.clearFocus(force = true)
+                    }),
+                )
+                Spacer(Modifier.height(8.dp))
+                Text(
+                    state.childNameError ?: "Your child's name — then we can begin!",
+                    color = if (state.childNameError != null) ReviewText else PlayroomColors.Muted,
+                    style = PlayType.BodyS,
+                    modifier = Modifier.fillMaxWidth()
+                )
+                Spacer(Modifier.height(24.dp))
+
+                PlayPrimaryButton(
+                    text = "Start Learning!",
+                    onClick = { viewModel.onCreateChild(state.newChildName) },
+                    enabled = state.newChildName.isNotBlank(),
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            }
         }
     }
 }
@@ -497,12 +545,12 @@ fun PinDots(length: Int, maxLength: Int = 6) {
                     .size(20.dp)
                     .clip(CircleShape)
                     .background(
-                        if (index < length) Teal40
-                        else MaterialTheme.colorScheme.surfaceVariant
+                        if (index < length) VillageTeal
+                        else PlayroomColors.Track
                     )
                     .then(
                         if (index >= length) {
-                            Modifier.border(1.dp, Teal40.copy(alpha = 0.4f), CircleShape)
+                            Modifier.border(1.dp, VillageTeal.copy(alpha = 0.4f), CircleShape)
                         } else {
                             Modifier
                         }
@@ -536,7 +584,7 @@ fun PinPad(
                             Modifier
                                 .size(72.dp)
                                 .clip(CircleShape)
-                                .background(Teal90)
+                                .background(PlayroomColors.TealTint)
                                 .clickable(enabled = enabled, role = Role.Button) {
                                     onInteraction()
                                     onDigit(digit)
@@ -550,9 +598,8 @@ fun PinPad(
                         ) {
                             Text(
                                 digit,
-                                fontSize = 28.sp,
-                                fontWeight = FontWeight.Bold,
-                                color = Teal40
+                                style = PlayType.CardTitle.copy(fontSize = 28.sp),
+                                color = VillageTeal,
                             )
                         }
                     }

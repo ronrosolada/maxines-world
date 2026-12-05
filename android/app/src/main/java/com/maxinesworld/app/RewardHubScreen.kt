@@ -1,10 +1,13 @@
 package com.maxinesworld.app
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -15,8 +18,6 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.Lock
-import androidx.compose.material3.Button
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -30,19 +31,24 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import androidx.compose.foundation.shape.RoundedCornerShape
+import com.maxinesworld.coredesignsystem.components.HeroCard
+import com.maxinesworld.coredesignsystem.components.PlayLoadingPanel
+import com.maxinesworld.coredesignsystem.components.PlayPrimaryButton
 import com.maxinesworld.coredesignsystem.theme.Coral
 import com.maxinesworld.coredesignsystem.theme.Ink
 import com.maxinesworld.coredesignsystem.theme.LocalAnimationsDisabled
+import com.maxinesworld.coredesignsystem.theme.PlayType
+import com.maxinesworld.coredesignsystem.theme.PlayroomColors
 import com.maxinesworld.coredesignsystem.theme.VillageTeal
+import com.maxinesworld.coredesignsystem.theme.White
 
 @Composable
 fun RewardHubScreen(
@@ -150,8 +156,19 @@ private fun RewardBreakHostLifecycle(
 
 @Composable
 private fun RewardBreakLoading() {
-    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-        CircularProgressIndicator(color = VillageTeal)
+    val backdrop = Brush.verticalGradient(
+        0f to PlayroomColors.GoldTop,
+        0.40f to PlayroomColors.GoldMid,
+        1f to Coral,
+    )
+    Box(
+        Modifier
+            .fillMaxSize()
+            .background(backdrop)
+            .padding(32.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        PlayLoadingPanel()
     }
 }
 
@@ -168,50 +185,66 @@ private fun RewardBreakUnavailable(
     } else {
         0.7f
     }
-    // Reward gate: lock icon → controller via crossfade + ring breathes; gated by ANIMATOR_DURATION_SCALE.
-    val unlocked = remember(message) {
-        message.contains("Open the reward break from the Playroom first.", ignoreCase = true)
-    }
-    // For "locked gate" case, morph lock → controller feel: alpha crossfade + scale, not a true SVG morph.
     val gateAlpha by androidx.compose.animation.core.animateFloatAsState(
         targetValue = 1f,
         animationSpec = if (reduceMotion) androidx.compose.animation.core.snap() else tween(400, easing = FastOutSlowInEasing),
         label = "gateAlpha",
     )
     val ringScale = 1f
-    Column(
-        Modifier.fillMaxSize().padding(horizontal = 24.dp, vertical = 32.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = androidx.compose.foundation.layout.Arrangement.Center,
+    val backdrop = Brush.verticalGradient(
+        0f to PlayroomColors.GoldTop,
+        0.40f to PlayroomColors.GoldMid,
+        1f to Coral,
+    )
+    Box(
+        Modifier
+            .fillMaxSize()
+            .background(backdrop)
+            .padding(32.dp),
+        contentAlignment = Alignment.Center,
     ) {
-        Box(
-            Modifier
-                .size(56.dp)
-                .graphicsLayer(scaleX = ringScale, scaleY = ringScale)
-                .alpha(gateAlpha),
-            contentAlignment = Alignment.Center,
+        HeroCard(
+            modifier = Modifier.fillMaxWidth(),
+            contentPadding = PaddingValues(32.dp),
         ) {
-            CircularProgressIndicator(
-                progress = { gateProgress },
-                modifier = Modifier.fillMaxSize(),
-                color = VillageTeal,
-                trackColor = VillageTeal.copy(alpha = 0.15f),
-                strokeWidth = 4.dp,
-            )
-            Icon(
-                Icons.Default.Lock,
-                "Reward break unavailable",
-                tint = Coral,
-                modifier = Modifier.size(28.dp),
-            )
-        }
-        Spacer(Modifier.height(16.dp))
-        Text(message, textAlign = TextAlign.Center, style = MaterialTheme.typography.titleMedium, color = Ink)
-        Spacer(Modifier.height(24.dp))
-        Button(onClick = onReturnToVillage, shape = RoundedCornerShape(16.dp)) {
-            Icon(Icons.Default.Home, "Playroom")
-            Spacer(Modifier.width(8.dp))
-            Text("Back to Playroom")
+            Column(
+                Modifier.fillMaxWidth(),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.Center,
+            ) {
+                Box(
+                    Modifier
+                        .size(56.dp)
+                        .graphicsLayer(scaleX = ringScale, scaleY = ringScale)
+                        .alpha(gateAlpha),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    CircularProgressIndicator(
+                        progress = { gateProgress },
+                        modifier = Modifier.fillMaxSize(),
+                        color = VillageTeal,
+                        trackColor = PlayroomColors.Track,
+                        strokeWidth = 4.dp,
+                    )
+                    Icon(
+                        Icons.Default.Lock,
+                        "Reward break unavailable",
+                        tint = Coral,
+                        modifier = Modifier.size(28.dp),
+                    )
+                }
+                Spacer(Modifier.height(16.dp))
+                Text(message, textAlign = TextAlign.Center, style = PlayType.CardTitleS, color = Ink)
+                Spacer(Modifier.height(24.dp))
+                PlayPrimaryButton(
+                    text = "Back to Playroom",
+                    onClick = onReturnToVillage,
+                    leading = {
+                        Icon(Icons.Default.Home, "Playroom", tint = White, modifier = Modifier.size(20.dp))
+                        Spacer(Modifier.width(8.dp))
+                    },
+                )
+            }
         }
     }
 }

@@ -287,7 +287,7 @@ fun SanctuaryScene(
                             .padding(2.dp),
                     )
                 } else {
-                    Text("?", color = Color.White.copy(alpha = 0.75f), fontWeight = FontWeight.Black, fontSize = (slotSize(slot) * 0.45f).value.sp)
+                    Text("?", color = Color.White.copy(alpha = 0.75f), fontWeight = FontWeight.Bold, fontSize = (slotSize(slot) * 0.45f).value.sp)
                 }
             }
         }
