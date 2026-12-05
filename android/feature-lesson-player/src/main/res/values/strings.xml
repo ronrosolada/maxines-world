@@ -1,0 +1,92 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Subject lessons (DESIGN.md §5 & Appendix A) -->
+    <string name="lessons_eyebrow">VIDEO LESSONS · QUARTER %d</string>
+    <string name="lessons_eyebrow_all">VIDEO LESSONS</string>
+    <string name="lessons_title_default">Video Lessons</string>
+    <string name="lessons_back_description">Back to home</string>
+    <string name="lessons_done">%1$d of %2$d lessons done</string>
+    <string name="lessons_offline_count">%1$d of %2$d saved for offline</string>
+    <string name="lessons_offline_hint">Watch them without Wi-Fi</string>
+    <string name="lessons_save_all">Save all for offline (%d)</string>
+    <string name="lessons_saving">Saving %1$d of %2$d…</string>
+    <string name="lessons_tip_bold">After each video</string>
+    <string name="lessons_tip_body">, a %1$d-question memory check earns stars. Get %2$d right to pass.</string>
+    <string name="lessons_up_next">UP NEXT · EPISODE %d</string>
+    <string name="lessons_up_next_body">Watch the video, then answer %d quick questions in the memory check.</string>
+    <string name="lessons_up_next_body_no_quiz">Watch the video lesson to keep learning.</string>
+    <string name="lessons_watch">Watch lesson</string>
+    <string name="lessons_download">Download</string>
+    <string name="lessons_downloading">Downloading…</string>
+    <string name="lessons_saved_offline">Saved for offline</string>
+    <string name="lessons_play_description">Play %s</string>
+    <string name="lessons_all">All lessons</string>
+    <string name="lessons_quarter_count">Quarter %1$d · %2$d lessons</string>
+    <string name="lessons_row_meta">Episode %1$d · %2$d min</string>
+    <string name="lessons_row_passed_score">Memory check %1$d/%2$d</string>
+    <string name="lessons_row_passed">Memory check passed</string>
+    <string name="lessons_row_open">Watched · memory check open</string>
+    <string name="lessons_row_next">Up next</string>
+    <string name="lessons_row_locked">Finish episode %d first</string>
+    <string name="lessons_row_locked_fallback">Complete the previous lesson first</string>
+    <string name="lessons_row_saving">Saving for offline</string>
+    <string name="lessons_row_download_error">Couldn\'t save. Check your connection</string>
+    <string name="lessons_row_try_again">Try again</string>
+    <string name="lessons_close_player">Close player</string>
+    <string name="lessons_empty_title">No lessons yet</string>
+    <string name="lessons_empty_body">Check back soon for new video lessons.</string>
+    <plurals name="lessons_stars_pill">
+        <item quantity="one">%d star</item>
+        <item quantity="other">%d stars</item>
+    </plurals>
+    <string name="lessons_completed_description">Completed lesson</string>
+    <string name="lessons_locked_description">Locked lesson</string>
+
+    <!-- System states (DESIGN.md §3.10) -->
+    <string name="state_error_title">Hmm, something went wrong</string>
+    <string name="state_error_video_list">The video list is unavailable. Check your connection and try again.</string>
+    <string name="state_try_again">Try again</string>
+    <string name="state_back">Back</string>
+
+    <!-- Shared quiz & memory check (DESIGN.md §5.3, §7.2, §7.3 & Appendix A) -->
+    <string name="quiz_leave_description">Leave quiz</string>
+    <string name="quiz_leave_dialog_title">Leave Quiz?</string>
+    <string name="quiz_leave_dialog_body">Are you sure you want to leave this quiz? Your current question progress will not be saved.</string>
+    <string name="quiz_leave_dialog_stay">Stay &amp; keep playing</string>
+    <string name="quiz_leave_dialog_leave">Leave quiz</string>
+    <string name="quiz_title">Question %1$d of %2$d</string>
+    <string name="quiz_complete_title">Quiz complete</string>
+    <string name="quiz_memory_eyebrow">MEMORY CHECK · %s</string>
+    <string name="quiz_listen">Listen</string>
+    <string name="quiz_hint">Hint</string>
+    <string name="quiz_hide_hint">Hide hint</string>
+    <string name="quiz_score">%d correct so far</string>
+    <string name="quiz_check_answer">Check answer</string>
+    <string name="quiz_next_question">Next question</string>
+    <string name="quiz_finish_quiz">Finish quiz</string>
+    <string name="quiz_milo_says">Milo says</string>
+    <string name="quiz_default_line">Read every choice carefully.</string>
+    <string name="memory_default_line">What do you remember from the video?</string>
+    <string name="quiz_correct_header">Correct! Awesome job!</string>
+    <string name="quiz_clue_header">Milo\'s learning clue:</string>
+    <string name="quiz_option_correct">Correct</string>
+    <string name="quiz_option_wrong">Not quite</string>
+    <string name="quiz_read_explanation">Read explanation</string>
+    <string name="results_title_pass">You passed!</string>
+    <string name="results_title_retry">Nice try!</string>
+    <string name="results_score">You scored %1$d out of %2$d correct.</string>
+    <string name="results_retry_body">Review Milo\'s clues, then try again when you\'re ready.</string>
+    <string name="results_claim">Claim rewards</string>
+    <string name="results_back_to_arena">Back to Arena</string>
+    <string name="results_try_again">Try again</string>
+    <string name="results_done">Done</string>
+    <string name="results_reward_stars">+%d stars</string>
+    <string name="results_reward_tokens">+%d tokens</string>
+    <string name="memory_results_pass">Great job, Maxine!</string>
+    <string name="memory_results_fail">Nice try! Let\'s watch again.</string>
+    <string name="memory_results_replay">Practice complete! Great memory review!</string>
+    <string name="memory_results_stars_earned">5 stars earned. Lesson completed!</string>
+    <string name="quiz_saving_stars">Saving your stars…</string>
+    <string name="quiz_save_failed_action">Try saving again</string>
+    <string name="quiz_retry">Retry</string>
+</resources>
