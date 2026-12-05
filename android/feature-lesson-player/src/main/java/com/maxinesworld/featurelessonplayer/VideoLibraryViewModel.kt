@@ -30,6 +30,14 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
+/**
+ * Cancellation is teardown, not a recoverable failure. Swallowing it inside a
+ * suspend lambda leaves the coroutine machinery with a cancelled continuation
+ * it still tries to resume — which is a fatal coroutine error, not a UI error.
+ */
+private inline fun <T> runCatchingCancellable(block: () -> T): Result<T> =
+    runCatching(block).onFailure { if (it is CancellationException) throw it }
+
 data class VideoLibraryItemUi(
     val asset: MediaAsset,
     val isDownloading: Boolean = false,
@@ -122,7 +130,7 @@ class VideoLibraryViewModel @Inject constructor(
      */
     private fun loadLocalFirstAndSync() {
         // Fast synchronous attempt from in-memory cache
-        val fastCache = runCatching { mediaLibrary.getCachedCatalog() }.getOrNull()
+        val fastCache = runCatchingCancellable { mediaLibrary.getCachedCatalog() }.getOrNull()
         if (fastCache != null) {
             rawAssets = fastCache.media
             reorganizeItems(_state.value.passedMediaIds)
@@ -131,7 +139,7 @@ class VideoLibraryViewModel @Inject constructor(
 
         viewModelScope.launch {
             if (rawAssets.isEmpty()) {
-                val cached = runCatching { mediaLibrary.getCatalog() }.getOrNull()
+                val cached = runCatchingCancellable { mediaLibrary.getCatalog() }.getOrNull()
                 if (cached != null) {
                     rawAssets = cached.media
                     reorganizeItems(_state.value.passedMediaIds)
@@ -140,7 +148,7 @@ class VideoLibraryViewModel @Inject constructor(
             }
 
             // Background network synchronization (non-blocking and off the UI thread)
-            runCatching { withContext(Dispatchers.IO) { mediaLibrary.refreshCatalog() } }
+            runCatchingCancellable { withContext(Dispatchers.IO) { mediaLibrary.refreshCatalog() } }
                 .onSuccess { freshCatalog ->
                     rawAssets = freshCatalog.media
                     reorganizeItems(_state.value.passedMediaIds)
@@ -163,7 +171,7 @@ class VideoLibraryViewModel @Inject constructor(
     fun refresh() {
         viewModelScope.launch {
             _state.update { it.copy(isLoading = rawAssets.isEmpty(), error = null) }
-            runCatching { withContext(Dispatchers.IO) { mediaLibrary.refreshCatalog() } }
+            runCatchingCancellable { withContext(Dispatchers.IO) { mediaLibrary.refreshCatalog() } }
                 .onSuccess { catalog ->
                     rawAssets = catalog.media
                     reorganizeItems(_state.value.passedMediaIds)
@@ -249,7 +257,7 @@ class VideoLibraryViewModel @Inject constructor(
         updateItemInState(mediaId) { it.copy(isDownloading = true, error = null) }
 
         viewModelScope.launch {
-            runCatching { withContext(Dispatchers.IO) { mediaLibrary.download(mediaId) } }
+            runCatchingCancellable { withContext(Dispatchers.IO) { mediaLibrary.download(mediaId) } }
                 .onSuccess { file ->
                     updateItemInState(mediaId) {
                         it.copy(isDownloading = false, localPath = file.absolutePath)
@@ -296,7 +304,7 @@ class VideoLibraryViewModel @Inject constructor(
             for (item in pendingItems) {
                 val mediaId = item.asset.mediaId
                 updateItemInState(mediaId) { it.copy(isDownloading = true, error = null) }
-                runCatching { withContext(Dispatchers.IO) { mediaLibrary.download(mediaId) } }
+                runCatchingCancellable { withContext(Dispatchers.IO) { mediaLibrary.download(mediaId) } }
                     .onSuccess { file ->
                         completed++
                         _state.update { current ->
@@ -403,7 +411,7 @@ class VideoLibraryViewModel @Inject constructor(
             isPassed = savedStateHandle.get<Boolean>(QKEY_PASSED) ?: false,
             rewardGranted = savedStateHandle.get<Boolean>(QKEY_REWARD) ?: false,
             attemptNumber = savedStateHandle.get<Int>(QKEY_ATTEMPT) ?: 1,
-            claimState = runCatching {
+            claimState = runCatchingCancellable {
                 ClaimState.valueOf(savedStateHandle.get<String>(QKEY_CLAIM) ?: ClaimState.NONE.name)
             }.getOrDefault(ClaimState.NONE),
             attemptId = savedStateHandle.get<String>(QKEY_ATTEMPT_ID).orEmpty(),
@@ -503,7 +511,7 @@ class VideoLibraryViewModel @Inject constructor(
             // their own transaction so a failed write cannot touch the ledger.
             if (!quiz.isReplay) {
                 viewModelScope.launch {
-                    runCatching {
+                    runCatchingCancellable {
                         transactionRunner.run {
                             masteryRecorder.record(
                                 childId = childId.ifBlank { "default_child" },
@@ -541,10 +549,8 @@ class VideoLibraryViewModel @Inject constructor(
         // or open another video while the database write is in flight; the
         // result must never be applied to whatever quiz happens to be current.
         val claimedQuiz = _state.value.assessmentQuiz
-        // runCatching must not turn scope cancellation into a user-visible claim
-        // failure: a dying scope is a process death, not a database error.
-        val outcome = runCatching { claimAssessmentPass(asset, correctCount, itemCount, attemptId) }
-            .onFailure { if (it is CancellationException) throw it }
+        // helper keeps scope teardown from being reported as a DB failure.
+        val outcome = runCatchingCancellable { claimAssessmentPass(asset, correctCount, itemCount, attemptId) }
         var persisted: MediaAssessmentQuizState? = null
         _state.update { current ->
             val currentQuiz = current.assessmentQuiz
