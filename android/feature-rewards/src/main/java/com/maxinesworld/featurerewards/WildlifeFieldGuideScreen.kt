@@ -364,18 +364,25 @@ private fun PokemonStyleBadgeSlot(
                         .clip(shape)
                         .background(PlayroomColors.StickerLockedStart)
                         .drawBehind {
-                            if (isNextToEarn) {
-                                val strokePx = 1.5.dp.toPx()
-                                val r = 18.dp.toPx()
-                                drawRoundRect(
-                                    color = dashColor,
-                                    style = Stroke(
-                                        width = strokePx,
-                                        pathEffect = PathEffect.dashPathEffect(floatArrayOf(10f, 8f), 0f),
+                            val strokePx = 1.5.dp.toPx()
+                            val halfStroke = strokePx / 2f
+                            val insetRadius = (18.dp.toPx() - halfStroke).coerceAtLeast(0f)
+                            drawRoundRect(
+                                color = dashColor,
+                                topLeft = Offset(halfStroke, halfStroke),
+                                size = Size(
+                                    width = (size.width - strokePx).coerceAtLeast(0f),
+                                    height = (size.height - strokePx).coerceAtLeast(0f),
+                                ),
+                                style = Stroke(
+                                    width = strokePx,
+                                    pathEffect = PathEffect.dashPathEffect(
+                                        floatArrayOf(5.dp.toPx(), 4.dp.toPx()),
+                                        0f,
                                     ),
-                                    cornerRadius = CornerRadius(r, r),
-                                )
-                            }
+                                ),
+                                cornerRadius = CornerRadius(insetRadius, insetRadius),
+                            )
                         }
                 },
             )
