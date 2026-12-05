@@ -40,7 +40,6 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.VolumeUp
 import androidx.compose.material.icons.rounded.Close
-import androidx.compose.material.icons.outlined.EmojiEvents
 import androidx.compose.material.icons.outlined.Lightbulb
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
@@ -56,7 +55,11 @@ import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.graphics.vector.path
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
@@ -1086,10 +1089,9 @@ private fun ResultsTextColumn(
                 .background(SunshineGold),
             contentAlignment = Alignment.Center,
         ) {
-            Icon(
-                imageVector = Icons.Outlined.EmojiEvents,
+            Image(
+                imageVector = ResultsTrophyVector,
                 contentDescription = null,
-                tint = PlayroomColors.KeepsakeHeading,
                 modifier = Modifier.size(42.dp),
             )
         }
@@ -1202,6 +1204,49 @@ private fun ResultsTextColumn(
             }
         }
     }
+}
+
+private val TrophyCupFill = Color(0xFFFFE5A1)
+
+private val ResultsTrophyVector: ImageVector by lazy {
+    ImageVector.Builder(
+        name = "ResultsTrophy",
+        defaultWidth = 24.dp,
+        defaultHeight = 24.dp,
+        viewportWidth = 24f,
+        viewportHeight = 24f,
+    ).apply {
+        path(
+            fill = SolidColor(TrophyCupFill),
+            stroke = SolidColor(PlayroomColors.KeepsakeHeading),
+            strokeLineWidth = 2f,
+            strokeLineJoin = StrokeJoin.Round,
+        ) {
+            moveTo(8f, 4f)
+            horizontalLineToRelative(8f)
+            verticalLineToRelative(5f)
+            arcToRelative(4f, 4f, 0f, isMoreThanHalf = false, isPositiveArc = true, dx1 = -8f, dy1 = 0f)
+            close()
+        }
+        path(
+            stroke = SolidColor(PlayroomColors.KeepsakeHeading),
+            strokeLineWidth = 2f,
+            strokeLineJoin = StrokeJoin.Round,
+        ) {
+            moveTo(8f, 6f)
+            horizontalLineTo(5f)
+            arcToRelative(3f, 3f, 0f, isMoreThanHalf = false, isPositiveArc = false, dx1 = 3f, dy1 = 4f)
+            moveTo(16f, 6f)
+            horizontalLineToRelative(3f)
+            arcToRelative(3f, 3f, 0f, isMoreThanHalf = false, isPositiveArc = true, dx1 = -3f, dy1 = 4f)
+            moveTo(12f, 13f)
+            verticalLineToRelative(4f)
+            moveTo(9f, 20f)
+            horizontalLineToRelative(6f)
+            moveTo(10f, 17f)
+            horizontalLineToRelative(4f)
+        }
+    }.build()
 }
 
 @Composable
