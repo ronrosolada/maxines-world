@@ -38,7 +38,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.CloudDone
+import androidx.compose.material.icons.outlined.CloudDone
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.SkipNext
 import androidx.compose.material.icons.rounded.SkipPrevious
@@ -118,6 +118,7 @@ private val ThumbScienceStart = Color(0xFF5AB3E6)
 private val ThumbScienceEnd = Color(0xFF1F6FA3)
 private val ThumbMathEnd = Color(0xFFC0700F)
 private val PillLipColor = Color(0x215C2E00)
+private val WarmCardShadow = Color(0x295C2E00)
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
@@ -408,7 +409,7 @@ private fun QuickBitsOfflinePill(
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Icon(
-            imageVector = Icons.Rounded.CloudDone,
+            imageVector = Icons.Outlined.CloudDone,
             contentDescription = null,
             tint = SuccessGreenText,
             modifier = Modifier.size(20.dp),
@@ -671,23 +672,30 @@ private fun QuickBitVideoPage(
             }
             Box(
                 modifier = Modifier
-                    .size(96.dp)
-                    .shadow(
-                        elevation = 8.dp,
-                        shape = CircleShape,
-                        ambientColor = Color.Black.copy(alpha = 0.25f),
-                        spotColor = Color.Black.copy(alpha = 0.25f),
-                    )
-                    .clip(CircleShape)
-                    .background(White.copy(alpha = 0.95f)),
+                    .fillMaxSize()
+                    .background(Ink.copy(alpha = 0.28f)),
                 contentAlignment = Alignment.Center,
             ) {
-                Icon(
-                    imageVector = Icons.Rounded.PlayArrow,
-                    contentDescription = playCd,
-                    tint = VillageTeal,
-                    modifier = Modifier.size(44.dp),
-                )
+                Box(
+                    modifier = Modifier
+                        .size(96.dp)
+                        .shadow(
+                            elevation = 8.dp,
+                            shape = CircleShape,
+                            ambientColor = Color.Black.copy(alpha = 0.25f),
+                            spotColor = Color.Black.copy(alpha = 0.25f),
+                        )
+                        .clip(CircleShape)
+                        .background(White.copy(alpha = 0.95f)),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.PlayArrow,
+                        contentDescription = playCd,
+                        tint = VillageTeal,
+                        modifier = Modifier.size(44.dp),
+                    )
+                }
             }
         }
     }
@@ -766,11 +774,10 @@ private fun QuickBitsInfoAndControlsRow(
                     else -> {
                         Box(
                             modifier = Modifier
-                                .clip(RoundedCornerShape(8.dp))
-                                .background(White.copy(alpha = 0.12f))
+                                .heightIn(min = 56.dp)
                                 .clickable(role = Role.Button, onClick = onDownloadClick)
                                 .semantics { contentDescription = downloadCd }
-                                .padding(horizontal = 10.dp, vertical = 4.dp),
+                                .padding(horizontal = 8.dp),
                             contentAlignment = Alignment.Center,
                         ) {
                             Text(
@@ -807,7 +814,7 @@ private fun QuickBitsInfoAndControlsRow(
                 Icon(
                     imageVector = Icons.Rounded.SkipPrevious,
                     contentDescription = null,
-                    tint = White.copy(alpha = if (hasPrevious) 1f else 0.35f),
+                    tint = if (hasPrevious) White else White.copy(alpha = 0.35f),
                     modifier = Modifier.size(26.dp),
                 )
             }
@@ -840,7 +847,14 @@ private fun QuickBitsTopicsCard(
     modifier: Modifier = Modifier,
 ) {
     CreamCard(
-        modifier = modifier.fillMaxWidth(),
+        modifier = modifier
+            .fillMaxWidth()
+            .shadow(
+                elevation = 10.dp,
+                shape = RoundedCornerShape(22.dp),
+                ambientColor = WarmCardShadow,
+                spotColor = WarmCardShadow,
+            ),
         contentPadding = PaddingValues(14.dp),
         verticalArrangement = Arrangement.spacedBy(6.dp),
     ) {
@@ -918,7 +932,12 @@ private fun QuickBitsUpNextCard(
     modifier: Modifier = Modifier,
 ) {
     CreamCard(
-        modifier = modifier,
+        modifier = modifier.shadow(
+            elevation = 10.dp,
+            shape = RoundedCornerShape(22.dp),
+            ambientColor = WarmCardShadow,
+            spotColor = WarmCardShadow,
+        ),
         contentPadding = PaddingValues(horizontal = 14.dp, vertical = 10.dp),
         verticalArrangement = Arrangement.spacedBy(6.dp),
     ) {
