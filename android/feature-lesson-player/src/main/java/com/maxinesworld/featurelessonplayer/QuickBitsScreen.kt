@@ -951,8 +951,8 @@ private fun QuickBitsUpNextCard(
             ambientColor = WarmCardShadow,
             spotColor = WarmCardShadow,
         ),
-        contentPadding = PaddingValues(horizontal = 14.dp, vertical = 10.dp),
-        verticalArrangement = Arrangement.spacedBy(8.dp),
+        contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp),
+        verticalArrangement = Arrangement.spacedBy(6.dp),
     ) {
         Text(
             text = stringResource(R.string.quickbits_up_next),
@@ -986,7 +986,7 @@ private fun QuickBitsUpNextCard(
                 modifier = Modifier
                     .fillMaxWidth()
                     .then(if (scrollable) Modifier.verticalScroll(rememberScrollState()) else Modifier),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp),
             ) {
                 upNextItems.forEach { itemUi ->
                     UpNextVideoRow(
