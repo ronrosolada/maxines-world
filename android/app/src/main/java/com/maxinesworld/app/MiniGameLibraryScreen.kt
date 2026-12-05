@@ -96,7 +96,7 @@ private val BuiltInMiniGames = listOf(
     BuiltInMiniGame(
         id = "pawprint-parkour",
         title = "Pawprint Parkour",
-        description = "Jump and run with Milo!",
+        description = "Jump and run along the trail!",
         category = "Adventure",
         accent = SkyBlue,
         thumbnailRes = com.maxinesworld.gamepawprintparkour.R.drawable.parkour_background,
@@ -107,7 +107,7 @@ private val BuiltInMiniGames = listOf(
         description = "Find animal friends hiding in pairs!",
         category = "Memory",
         accent = SunshineGold,
-        thumbnailRes = com.maxinesworld.gamekittenmatch.R.drawable.ic_milo,
+        thumbnailRes = com.maxinesworld.gamekittenmatch.R.drawable.ic_tamaraw,
     ),
     BuiltInMiniGame(
         id = "tarsier-canopy",

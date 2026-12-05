@@ -1595,7 +1595,7 @@ private fun VideoLibraryScreenPreview() {
         VideoLibraryContent(
             state = previewState,
             subjectArtRes = null,
-            mascotRes = R.drawable.character_milo,
+            mascotRes = null,
             starBalance = 240,
             onDownload = {},
             onDownloadAll = {},

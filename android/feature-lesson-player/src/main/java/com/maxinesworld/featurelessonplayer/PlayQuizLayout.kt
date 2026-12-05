@@ -253,7 +253,6 @@ fun PlayQuizLayout(
                         header = miloHeader,
                         body = miloBody,
                         tone = miloTone,
-                        mascotRes = mascotRes,
                         readExplanationLabel = resolvedReadExplanation,
                         onReadExplanation = if (isSubmitted) onReadExplanation else null,
                         modifier = Modifier
@@ -293,7 +292,6 @@ fun PlayQuizLayout(
                                 header = miloHeader,
                                 body = miloBody,
                                 tone = miloTone,
-                                mascotRes = mascotRes,
                                 readExplanationLabel = resolvedReadExplanation,
                                 onReadExplanation = if (isSubmitted) onReadExplanation else null,
                             )
@@ -412,9 +410,8 @@ fun PlayQuizResultsLayout(
                                 onPrimaryClick = onPrimaryClick,
                                 secondaryButtonText = secondaryButtonText,
                                 onSecondaryClick = onSecondaryClick,
-                                modifier = Modifier.weight(1f),
+                                modifier = Modifier.fillMaxWidth(),
                             )
-                            ResultsMascotBadge(mascotRes = mascotRes)
                         }
                     } else {
                         Column(
@@ -422,9 +419,6 @@ fun PlayQuizResultsLayout(
                             verticalArrangement = Arrangement.spacedBy(20.dp),
                             horizontalAlignment = Alignment.CenterHorizontally,
                         ) {
-                            if (mascotRes != null) {
-                                ResultsMascotBadge(mascotRes = mascotRes, compact = true)
-                            }
                             ResultsTextColumn(
                                 title = title,
                                 scoreLine = scoreLine,
@@ -900,7 +894,6 @@ private fun PlayQuizMiloPanel(
     header: String,
     body: String,
     tone: PlayQuizBubbleTone,
-    @DrawableRes mascotRes: Int?,
     readExplanationLabel: String,
     onReadExplanation: (() -> Unit)?,
     modifier: Modifier = Modifier,
@@ -921,76 +914,47 @@ private fun PlayQuizMiloPanel(
             .clip(RoundedCornerShape(28.dp))
             .background(Cream)
             .padding(22.dp),
-        verticalArrangement = Arrangement.spacedBy(14.dp),
+        verticalArrangement = Arrangement.Top,
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .semantics { liveRegion = LiveRegionMode.Polite },
+                .semantics { liveRegion = LiveRegionMode.Polite }
+                .shadow(
+                    elevation = 6.dp,
+                    shape = RoundedCornerShape(22.dp),
+                    ambientColor = Color(0x245C2E00),
+                    spotColor = Color(0x245C2E00),
+                )
+                .clip(RoundedCornerShape(22.dp))
+                .background(White)
+                .padding(18.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp),
         ) {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .shadow(
-                        elevation = 6.dp,
-                        shape = RoundedCornerShape(22.dp),
-                        ambientColor = Color(0x245C2E00),
-                        spotColor = Color(0x245C2E00),
-                    )
-                    .clip(RoundedCornerShape(22.dp))
-                    .background(White)
-                    .padding(18.dp),
-                verticalArrangement = Arrangement.spacedBy(6.dp),
-            ) {
-                Text(
-                    text = header,
-                    style = PlayType.LabelS.copy(fontSize = 15.sp, lineHeight = 20.sp),
-                    color = headerColor,
-                )
-                Text(
-                    text = body,
-                    style = PlayType.Body.copy(fontSize = 17.sp, lineHeight = 25.sp),
-                    color = Ink,
-                )
-                if (onReadExplanation != null) {
-                    TextButton(
-                        onClick = onReadExplanation,
-                        contentPadding = PaddingValues(horizontal = 4.dp, vertical = 4.dp),
-                        modifier = Modifier.heightIn(min = 56.dp),
-                    ) {
-                        Text(
-                            text = readExplanationLabel,
-                            style = PlayType.LabelS,
-                            color = VillageTeal,
-                        )
-                    }
-                }
-            }
-            Canvas(
-                modifier = Modifier
-                    .padding(start = 46.dp)
-                    .size(width = 28.dp, height = 16.dp),
-            ) {
-                val path = Path().apply {
-                    moveTo(0f, 0f)
-                    lineTo(size.width, 0f)
-                    lineTo(size.width / 2f, size.height)
-                    close()
-                }
-                drawPath(path = path, color = White)
-            }
-        }
-
-        Spacer(Modifier.weight(1f))
-
-        if (mascotRes != null) {
-            Image(
-                painter = painterResource(mascotRes),
-                contentDescription = null,
-                contentScale = ContentScale.Fit,
-                modifier = Modifier.size(230.dp),
+            Text(
+                text = header,
+                style = PlayType.LabelS.copy(fontSize = 15.sp, lineHeight = 20.sp),
+                color = headerColor,
             )
+            Text(
+                text = body,
+                style = PlayType.Body.copy(fontSize = 17.sp, lineHeight = 25.sp),
+                color = Ink,
+            )
+            if (onReadExplanation != null) {
+                TextButton(
+                    onClick = onReadExplanation,
+                    contentPadding = PaddingValues(horizontal = 4.dp, vertical = 4.dp),
+                    modifier = Modifier.heightIn(min = 56.dp),
+                ) {
+                    Text(
+                        text = readExplanationLabel,
+                        style = PlayType.LabelS,
+                        color = VillageTeal,
+                    )
+                }
+            }
         }
     }
 }
@@ -1000,7 +964,6 @@ private fun PlayQuizCompactMiloStrip(
     header: String,
     body: String,
     tone: PlayQuizBubbleTone,
-    @DrawableRes mascotRes: Int?,
     readExplanationLabel: String,
     onReadExplanation: (() -> Unit)?,
 ) {
@@ -1012,49 +975,34 @@ private fun PlayQuizCompactMiloStrip(
     CreamCard(
         modifier = Modifier
             .fillMaxWidth()
-            .heightIn(min = 96.dp)
             .semantics { liveRegion = LiveRegionMode.Polite },
         contentPadding = PaddingValues(14.dp),
     ) {
-        Row(
+        Column(
             modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
-            verticalAlignment = Alignment.CenterVertically,
+            verticalArrangement = Arrangement.spacedBy(4.dp),
         ) {
-            if (mascotRes != null) {
-                Image(
-                    painter = painterResource(mascotRes),
-                    contentDescription = null,
-                    contentScale = ContentScale.Fit,
-                    modifier = Modifier.size(72.dp),
-                )
-            }
-            Column(
-                modifier = Modifier.weight(1f),
-                verticalArrangement = Arrangement.spacedBy(4.dp),
-            ) {
-                Text(
-                    text = header,
-                    style = PlayType.LabelS.copy(fontSize = 15.sp),
-                    color = headerColor,
-                )
-                Text(
-                    text = body,
-                    style = PlayType.Body,
-                    color = Ink,
-                )
-                if (onReadExplanation != null) {
-                    TextButton(
-                        onClick = onReadExplanation,
-                        contentPadding = PaddingValues(horizontal = 4.dp, vertical = 2.dp),
-                        modifier = Modifier.heightIn(min = 56.dp),
-                    ) {
-                        Text(
-                            text = readExplanationLabel,
-                            style = PlayType.LabelS,
-                            color = VillageTeal,
-                        )
-                    }
+            Text(
+                text = header,
+                style = PlayType.LabelS.copy(fontSize = 15.sp),
+                color = headerColor,
+            )
+            Text(
+                text = body,
+                style = PlayType.Body,
+                color = Ink,
+            )
+            if (onReadExplanation != null) {
+                TextButton(
+                    onClick = onReadExplanation,
+                    contentPadding = PaddingValues(horizontal = 4.dp, vertical = 2.dp),
+                    modifier = Modifier.heightIn(min = 56.dp),
+                ) {
+                    Text(
+                        text = readExplanationLabel,
+                        style = PlayType.LabelS,
+                        color = VillageTeal,
+                    )
                 }
             }
         }
@@ -1249,35 +1197,6 @@ private val ResultsTrophyVector: ImageVector by lazy {
     }.build()
 }
 
-@Composable
-private fun ResultsMascotBadge(
-    @DrawableRes mascotRes: Int?,
-    compact: Boolean = false,
-) {
-    val boxSize = if (compact) 160.dp else 240.dp
-    val circleSize = if (compact) 140.dp else 210.dp
-    Box(
-        modifier = Modifier.size(boxSize),
-        contentAlignment = Alignment.BottomCenter,
-    ) {
-        Box(
-            modifier = Modifier
-                .padding(bottom = if (compact) 8.dp else 14.dp)
-                .size(circleSize)
-                .clip(CircleShape)
-                .background(PlayroomColors.StickerWonEnd),
-        )
-        if (mascotRes != null) {
-            Image(
-                painter = painterResource(mascotRes),
-                contentDescription = null,
-                contentScale = ContentScale.Fit,
-                modifier = Modifier.size(boxSize),
-            )
-        }
-    }
-}
-
 /**
  * Shared Playroom gold-to-coral backdrop gradient (DESIGN.md §2.1).
  */
@@ -1324,14 +1243,13 @@ private fun PlayQuizLayoutQuestionPreview() {
             selectedOptionId = "b",
             isSubmitted = false,
             correctCount = 2,
-            miloHeader = "Milo says",
+            miloHeader = "Learning tip",
             miloBody = "What do you remember from the video?",
             miloTone = PlayQuizBubbleTone.Neutral,
             onSelectOption = {},
             onCheckAnswer = {},
             onNextQuestion = {},
             onLeaveRequest = {},
-            mascotRes = R.drawable.character_milo,
             onListen = {},
             onToggleHint = {},
         )
@@ -1352,7 +1270,6 @@ private fun PlayQuizLayoutResultsPreview() {
             secondaryButtonText = "Try again",
             onSecondaryClick = {},
             starBalance = 245,
-            mascotRes = R.drawable.character_milo,
             rewardChips = listOf("+5 stars"),
         )
     }

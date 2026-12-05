@@ -16,7 +16,6 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -60,7 +59,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -68,17 +66,14 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
-import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
-import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
@@ -169,7 +164,7 @@ fun LivingSanctuaryScreen(
     val audio = remember { SanctuaryAudioEngine(context) }
     var filipino by rememberSaveable { mutableStateOf(false) }
     var selected by remember { mutableStateOf<WildlifeHabitatAffinity?>(null) }
-    var miloMessage by remember { mutableStateOf<String?>(null) }
+    var statusMessage by remember { mutableStateOf<String?>(null) }
     var chosenTreat by remember { mutableStateOf<SanctuaryTreat?>(null) }
     var fedBadge by remember { mutableStateOf<String?>(null) }
     val timePeriod = remember { SanctuaryCareEngine.timePeriod(Calendar.getInstance().get(Calendar.HOUR_OF_DAY)) }
@@ -189,16 +184,16 @@ fun LivingSanctuaryScreen(
         val fresh = decorations.filterNot { it.id in seen }
         if (fresh.isNotEmpty()) {
             val names = fresh.joinToString(", ") { it.name }
-            miloMessage = if (filipino) {
-                "Bago sa tahanan ni Milo: $names!"
+            statusMessage = if (filipino) {
+                "Bago sa santuwaryo: $names!"
             } else {
-                "New in Milo's home: $names!"
+                "New in the sanctuary: $names!"
             }
             prefs.edit().putStringSet("seen", seen + fresh.map { it.id }).apply()
         }
     }
 
-    val defaultMiloMessage = if (scene.residents.isEmpty()) {
+    val defaultStatusMessage = if (scene.residents.isEmpty()) {
         stringResource(
             if (filipino) R.string.sanctuary_milo_welcome_empty_filipino
             else R.string.sanctuary_milo_welcome_empty,
@@ -208,9 +203,6 @@ fun LivingSanctuaryScreen(
     } else {
         pluralStringResource(R.plurals.sanctuary_milo_welcome_visiting, scene.residents.size, scene.residents.size)
     }
-    val petMessage = stringResource(
-        if (filipino) R.string.sanctuary_milo_pet_filipino else R.string.sanctuary_milo_pet_english,
-    )
     val treatReadyTemplate = stringResource(
         if (filipino) R.string.sanctuary_treat_ready_filipino else R.string.sanctuary_treat_ready,
         "%1\$s",
@@ -258,7 +250,7 @@ fun LivingSanctuaryScreen(
                             val treat = chosenTreat
                             if (treat != null) {
                                 val result = SanctuaryCareEngine.feed(resident.species, treat)
-                                miloMessage = if (filipino) result.messageFilipino else result.messageEnglish
+                                statusMessage = if (filipino) result.messageFilipino else result.messageEnglish
                                 if (result.accepted) {
                                     fedBadge = resident.species.badgeId
                                     audio.feedingMunch()
@@ -275,34 +267,14 @@ fun LivingSanctuaryScreen(
                 )
             }
 
-            // Milo (bottom-start) + speech bubble beside his head
-            val miloSize = if (compactHeight) 112.dp else 170.dp
-            val miloBottom = if (compactHeight) careBarHeight + careBarBottomPadding + 4.dp else 150.dp + safeBottomInset
-            val bubbleRaise = if (compactHeight) 44.dp else 96.dp
-            Row(
+            // Informational feedback banner (bottom-start, above care bar)
+            val bannerBottom = if (compactHeight) careBarHeight + careBarBottomPadding + 8.dp else 150.dp + safeBottomInset
+            SanctuaryStatusBanner(
+                message = statusMessage ?: defaultStatusMessage,
                 modifier = Modifier
                     .align(Alignment.BottomStart)
-                    .padding(start = 28.dp, bottom = miloBottom),
-                verticalAlignment = Alignment.Bottom,
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
-            ) {
-                MiloResident(
-                    reduced = reduceMotion,
-                    modifier = Modifier.size(miloSize),
-                    onPet = {
-                        audio.purr()
-                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                        miloMessage = petMessage
-                    },
-                    onTap = {
-                        miloMessage = defaultMiloMessage
-                    },
-                )
-                MiloSpeechBubble(
-                    message = miloMessage ?: defaultMiloMessage,
-                    modifier = Modifier.padding(bottom = bubbleRaise),
-                )
-            }
+                    .padding(start = 28.dp, bottom = bannerBottom),
+            )
 
             // Top bar overlay
             SanctuaryTopBar(
@@ -328,8 +300,8 @@ fun LivingSanctuaryScreen(
                     decorations = decorations,
                     filipino = filipino,
                     onDecorationClick = { item ->
-                        miloMessage = if (filipino) {
-                            "${item.name}. Palamuti para sa tahanan ni Milo."
+                        statusMessage = if (filipino) {
+                            "${item.name}. Palamuti para sa santuwaryo."
                         } else {
                             "${item.name}. ${item.description}"
                         }
@@ -351,11 +323,11 @@ fun LivingSanctuaryScreen(
                 onSelect = { treat ->
                     if (chosenTreat == treat) {
                         chosenTreat = null
-                        miloMessage = null
+                        statusMessage = null
                     } else {
                         chosenTreat = treat
                         val label = if (filipino) treat.labelFilipino else treat.labelEnglish
-                        miloMessage = String.format(treatReadyTemplate, label)
+                        statusMessage = String.format(treatReadyTemplate, label)
                     }
                 },
                 modifier = Modifier
@@ -386,7 +358,7 @@ fun LivingSanctuaryScreen(
                     languageResult != TextToSpeech.LANG_MISSING_DATA &&
                     languageResult != TextToSpeech.LANG_NOT_SUPPORTED &&
                     voice.speak(text, TextToSpeech.QUEUE_FLUSH, null, animal.badgeId) != TextToSpeech.ERROR
-                if (!spoke) miloMessage = unavailable
+                if (!spoke) statusMessage = unavailable
             },
         )
     }
@@ -664,7 +636,7 @@ private fun DecorationsStrip(
 }
 
 @Composable
-private fun MiloSpeechBubble(
+private fun SanctuaryStatusBanner(
     message: String,
     modifier: Modifier = Modifier,
 ) {
@@ -672,22 +644,6 @@ private fun MiloSpeechBubble(
     Box(
         modifier = modifier
             .widthIn(max = 300.dp)
-            .drawBehind {
-                // Left-pointing speech bubble tail
-                val tailWidth = 14.dp.toPx()
-                val tailHeight = 24.dp.toPx()
-                val tailLeft = -12.dp.toPx()
-                val tailBottom = size.height - 18.dp.toPx()
-                val tailTop = (tailBottom - tailHeight).coerceAtLeast(8.dp.toPx())
-                val tailMidY = (tailTop + tailBottom) / 2f
-                val path = Path().apply {
-                    moveTo(tailLeft, tailMidY)
-                    lineTo(tailLeft + tailWidth, tailTop)
-                    lineTo(tailLeft + tailWidth, tailBottom)
-                    close()
-                }
-                drawPath(path = path, color = White)
-            }
             .shadow(
                 elevation = 8.dp,
                 shape = shape,
@@ -1080,43 +1036,4 @@ private fun ResidentAnimal(
             )
         }
     }
-}
-
-@Composable
-private fun MiloResident(
-    reduced: Boolean,
-    modifier: Modifier,
-    onPet: () -> Unit,
-    onTap: () -> Unit,
-) {
-    val transition = rememberInfiniteTransition(label = "miloIdle")
-    val breath by transition.animateFloat(
-        initialValue = 1f,
-        targetValue = if (reduced) 1f else 1.035f,
-        animationSpec = infiniteRepeatable(tween(1200), RepeatMode.Reverse),
-        label = "breathing",
-    )
-    var drag by remember { mutableFloatStateOf(0f) }
-    val description = stringResource(R.string.sanctuary_milo_description)
-    Image(
-        painter = painterResource(R.drawable.mw_mascot_guide),
-        contentDescription = description,
-        modifier = modifier
-            .graphicsLayer {
-                scaleX = breath
-                scaleY = breath
-            }
-            .clickable(onClick = onTap)
-            .pointerInput(Unit) {
-                detectDragGestures(
-                    onDragEnd = {
-                        if (drag > 28f) onPet()
-                        drag = 0f
-                    },
-                ) { _, amount ->
-                    drag += kotlin.math.abs(amount.x) + kotlin.math.abs(amount.y)
-                }
-            },
-        contentScale = ContentScale.Fit,
-    )
 }

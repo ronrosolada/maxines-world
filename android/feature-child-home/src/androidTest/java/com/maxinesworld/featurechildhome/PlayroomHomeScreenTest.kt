@@ -116,7 +116,7 @@ class PlayroomHomeScreenTest {
     fun loadingStateExplainsWhatMiloIsDoing() {
         setHome(PlayroomHomeUiState.Loading)
         composeRule.onNodeWithText("Loading your adventures…").assertIsDisplayed()
-        composeRule.onNodeWithText("Milo is getting your adventures ready.").assertIsDisplayed()
+        composeRule.onNodeWithText("Getting your adventures ready.").assertIsDisplayed()
         composeRule.onAllNodesWithTag(PlayroomHomeTestTags.Streak).assertCountEquals(0)
     }
 
@@ -289,7 +289,7 @@ class PlayroomHomeScreenTest {
         setHome(stateFor())
         composeRule.onNodeWithText("Reward after all 3 adventures: a sanctuary piece + 5-minute play break").assertExists()
         composeRule.onNodeWithContentDescription("Quest reward: one sanctuary piece and five minute play break").assertExists()
-        composeRule.onNodeWithText("Milo’s Wildlife Sanctuary").assertExists()
+        composeRule.onNodeWithText("Wildlife Sanctuary").assertExists()
         composeRule.onNodeWithText("0 / 12 places added").assertExists()
         composeRule.onNodeWithText("Next place to add").assertExists()
         // The next piece name renders both on the board cell and in the
@@ -300,7 +300,7 @@ class PlayroomHomeScreenTest {
     @Test
     fun sanctuaryExplainsItsNextRewardInsteadOfRepeatingStickerSlots() {
         setHome(stateFor())
-        composeRule.onNodeWithText("Build Milo’s home by finishing today’s 3 lessons.").assertExists()
+        composeRule.onNodeWithText("Build your sanctuary by finishing today’s 3 lessons.").assertExists()
         composeRule.onAllNodesWithText("Complete today's learning adventures to grow it.").assertCountEquals(0)
         composeRule.onNodeWithText("Wildlife Stickers").assertExists()
         composeRule.onNodeWithText("Open Field Guide").assertHasClickAction()
@@ -323,7 +323,7 @@ class PlayroomHomeScreenTest {
             )
         )
         composeRule.onNodeWithText("12 / 12 places added").assertExists()
-        composeRule.onNodeWithText("Milo’s home is complete! You built every place.").assertExists()
+        composeRule.onNodeWithText("Your sanctuary is complete! You built every place.").assertExists()
         composeRule.onAllNodesWithText("Finish all 3 lessons in Today’s mission to add this place.").assertCountEquals(0)
     }
 
@@ -358,15 +358,15 @@ class PlayroomHomeScreenTest {
                 ),
             )
         )
-        composeRule.onNodeWithText("Milo’s decorations").assertIsDisplayed()
+        composeRule.onNodeWithText("Today’s decorations").assertIsDisplayed()
         composeRule.onNodeWithText("Fish Treat Basket").assertIsDisplayed()
-        composeRule.onNodeWithContentDescription("Milo's keepsake: Fish Treat Basket").assertIsDisplayed()
+        composeRule.onNodeWithContentDescription("Sanctuary keepsake: Fish Treat Basket").assertIsDisplayed()
     }
 
     @Test
     fun noKeepsakesMeansNoStrip() {
         setHome(stateFor())
-        composeRule.onAllNodesWithText("Milo’s decorations").assertCountEquals(0)
+        composeRule.onAllNodesWithText("Today’s decorations").assertCountEquals(0)
     }
 
     @Test
@@ -410,7 +410,7 @@ class PlayroomHomeScreenTest {
             )
         }
         composeRule.waitForIdle()
-        composeRule.onNodeWithText("Today’s mission is complete — Milo’s sanctuary is growing!").assertExists()
+        composeRule.onNodeWithText("Today’s mission is complete — your sanctuary is growing!").assertExists()
         composeRule.onNodeWithText("Open Sanctuary").assertExists()
         composeRule.onNodeWithText("3 of 3").assertExists()
 

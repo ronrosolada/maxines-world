@@ -83,7 +83,7 @@ class TreatShopViewModel @Inject constructor(
             val coins = repository.coinBalance(childId)
             val owned = repository.ownedItemIds(childId)
             val message = when (result) {
-                PurchaseResult.Purchased -> "${item.name} is now part of Milo's sanctuary."
+                PurchaseResult.Purchased -> "${item.name} is now part of your sanctuary."
                 PurchaseResult.AlreadyOwned -> "You already have ${item.name}."
                 PurchaseResult.NotEnoughCoins -> "You need more tokens for ${item.name}."
             }
@@ -129,7 +129,7 @@ fun TreatShopContent(
                 .padding(start = 32.dp, end = 32.dp, top = 24.dp, bottom = 16.dp),
         ) {
             PlayTopBar(
-                title = "Milo's Sanctuary Workshop",
+                title = "Sanctuary Workshop",
                 eyebrow = "Treat Shop",
                 onBack = onBack,
                 backContentDescription = "Back",
@@ -140,7 +140,7 @@ fun TreatShopContent(
                 contentPadding = PaddingValues(18.dp),
             ) {
                 Text(
-                    "Use tokens from your lessons to add a decoration to Milo's sanctuary.",
+                    "Use tokens from your lessons to add a decoration to your sanctuary.",
                     style = PlayType.Body,
                     color = Ink,
                 )

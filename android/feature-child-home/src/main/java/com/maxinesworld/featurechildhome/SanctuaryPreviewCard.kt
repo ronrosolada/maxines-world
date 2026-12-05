@@ -97,7 +97,7 @@ import com.maxinesworld.featurerewards.SanctuaryCatalog
 import kotlin.math.roundToInt
 
 
-// ─── Milo's Wildlife Sanctuary ───────────────────────────────────────
+// ─── Wildlife Sanctuary ──────────────────────────────────────────────
 
 @Composable
 internal fun SanctuaryPreview(
@@ -109,7 +109,6 @@ internal fun SanctuaryPreview(
     modifier: Modifier = Modifier,
 ) {
     var selectedPieceForInspect by remember { mutableStateOf<SanctuaryPieceUi?>(null) }
-    var miloTapCount by remember { mutableIntStateOf(0) }
     val progress = if (sanctuary.totalPieces > 0) {
         (sanctuary.earnedPieces.toFloat() / sanctuary.totalPieces).coerceIn(0f, 1f)
     } else {
@@ -171,7 +170,6 @@ internal fun SanctuaryPreview(
             SanctuaryScene(
                 sanctuary = sanctuary,
                 onPieceClick = { piece -> selectedPieceForInspect = piece },
-                onMiloClick = { miloTapCount++ },
             )
             Spacer(Modifier.height(10.dp))
             LinearProgressIndicator(
@@ -187,7 +185,7 @@ internal fun SanctuaryPreview(
                 modifier = Modifier
                     .fillMaxWidth()
                     .semantics {
-                        contentDescription = "Milo's home board. ${sanctuary.earnedPieces} of ${sanctuary.totalPieces} places added. Tap any place to inspect."
+                        contentDescription = "Sanctuary board. ${sanctuary.earnedPieces} of ${sanctuary.totalPieces} places added. Tap any place to inspect."
                     },
             ) {
                 Column(Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -369,7 +367,7 @@ private fun RowScope.SanctuaryBoardCell(
             .semantics {
                 role = Role.Button
                 contentDescription = when {
-                    cell.isEarned -> "${cell.piece.name}, place added to Milo's home. Tap to inspect."
+                    cell.isEarned -> "${cell.piece.name}, place added to the sanctuary. Tap to inspect."
                     cell.isNext -> "Next reward: ${cell.piece.name}. Finish today's quest to unlock. Tap to preview."
                     else -> "${cell.piece.name}, locked place."
                 }
@@ -497,7 +495,7 @@ private fun SanctuaryPieceInspectionDialog(
                     ) {
                         Column(modifier = Modifier.padding(12.dp)) {
                             Text(
-                                "Milo's Field Note",
+                                "Field Note",
                                 style = MaterialTheme.typography.labelLarge,
                                 fontWeight = FontWeight.Bold,
                                 color = PlayTeal

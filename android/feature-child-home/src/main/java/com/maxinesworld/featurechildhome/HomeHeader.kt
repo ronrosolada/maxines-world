@@ -492,7 +492,7 @@ private fun KeepsakesStrip(keepsakes: List<KeepsakeUi>) {
                     color = Color.White.copy(alpha = 0.85f),
                     shadowElevation = 1.dp,
                     modifier = Modifier.semantics(mergeDescendants = true) {
-                        contentDescription = "Milo's keepsake: ${keepsake.name}"
+                        contentDescription = "Sanctuary keepsake: ${keepsake.name}"
                     },
                 ) {
                     Row(
