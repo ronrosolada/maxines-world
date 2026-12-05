@@ -22,11 +22,12 @@ REPORTS="$(mktemp -d)"
 trap 'rm -rf "$REPORTS"' EXIT
 
 echo "== schema immutability =="
-if git rev-parse --verify --quiet origin/main >/dev/null; then
-  python3 android/tools/check_schema_immutability.py --base-ref origin/main
+SCHEMA_BASE="${SCHEMA_BASE_REF:-v0.83.0}"
+if git rev-parse --verify --quiet "$SCHEMA_BASE^{}" >/dev/null; then
+  python3 android/tools/check_schema_immutability.py --base-ref "$SCHEMA_BASE" --require-release-tag
 else
-  echo "check-local: origin/main not found; checking HEAD against the shipped schemas"
-  python3 android/tools/check_schema_immutability.py
+  git fetch --tags --force origin
+  python3 android/tools/check_schema_immutability.py --base-ref "$SCHEMA_BASE" --require-release-tag
 fi
 
 echo "== content schema + assets =="
@@ -65,7 +66,7 @@ echo "== assemble + lint =="
 ./gradlew assembleDebug lintDebug --no-daemon "$J" --stacktrace
 
 echo "== schemas untouched by the build =="
-git diff --exit-code -- core-database/schemas
+test -z "$(git status --porcelain --untracked-files=all -- android/core-database/schemas)"
 
 echo "== unit tests =="
 ./gradlew testDebugUnitTest --no-daemon --no-parallel --max-workers=1 "$J" --stacktrace
