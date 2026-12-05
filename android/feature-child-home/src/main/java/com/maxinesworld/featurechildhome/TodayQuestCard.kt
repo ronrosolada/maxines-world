@@ -68,6 +68,13 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.IntrinsicMeasurable
+import androidx.compose.ui.layout.IntrinsicMeasureScope
+import androidx.compose.ui.layout.Layout
+import androidx.compose.ui.layout.Measurable
+import androidx.compose.ui.layout.MeasurePolicy
+import androidx.compose.ui.layout.MeasureResult
+import androidx.compose.ui.layout.MeasureScope
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.testTag
@@ -87,6 +94,7 @@ import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -259,46 +267,45 @@ internal fun WideTodayQuestCard(
                 }
 
                 Spacer(Modifier.height(14.dp))
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(14.dp),
-                ) {
-                    if (pendingHomePhrase != null) {
-                        HoldToConfirmButton(
-                            text = stringResource(R.string.home_phrase_hold_confirm),
-                            onConfirm = { onQuestTargetClick(pendingHomePhrase) },
-                            modifier = Modifier.widthIn(min = 180.dp),
-                        )
-                    } else {
-                        PlayPrimaryButton(
-                            text = buttonText,
-                            onClick = { onQuestAction(quest.buttonAction) },
-                        )
-                    }
-
-                    Row(
-                        modifier = Modifier.weight(1f),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    ) {
-                        Image(
-                            painter = painterResource(R.drawable.animal_tamaraw),
-                            contentDescription = null,
-                            contentScale = ContentScale.Fit,
-                            colorFilter = if (rewardEarned) null else grayscaleFilter,
-                            modifier = Modifier
-                                .size(38.dp)
-                                .alpha(if (rewardEarned) 1f else 0.5f),
-                        )
-                        Text(
-                            text = rewardText,
-                            style = PlayType.LabelS.copy(lineHeight = 17.sp),
-                            color = PlayroomColors.Muted,
-                            maxLines = 3,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                    }
-                }
+                QuestActionAndRewardLayout(
+                    modifier = Modifier.fillMaxWidth(),
+                    action = {
+                        if (pendingHomePhrase != null) {
+                            HoldToConfirmButton(
+                                text = stringResource(R.string.home_phrase_hold_confirm),
+                                onConfirm = { onQuestTargetClick(pendingHomePhrase) },
+                                modifier = Modifier.widthIn(min = 180.dp),
+                            )
+                        } else {
+                            PlayPrimaryButton(
+                                text = buttonText,
+                                onClick = { onQuestAction(quest.buttonAction) },
+                            )
+                        }
+                    },
+                    reward = {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            Image(
+                                painter = painterResource(R.drawable.animal_tamaraw),
+                                contentDescription = null,
+                                contentScale = ContentScale.Fit,
+                                colorFilter = if (rewardEarned) null else grayscaleFilter,
+                                modifier = Modifier
+                                    .size(38.dp)
+                                    .alpha(if (rewardEarned) 1f else 0.5f),
+                            )
+                            Text(
+                                text = rewardText,
+                                style = PlayType.LabelS.copy(lineHeight = 17.sp),
+                                color = PlayroomColors.Muted,
+                                modifier = Modifier.weight(1f, fill = false),
+                            )
+                        }
+                    },
+                )
 
                 if (quest.targets.isNotEmpty()) {
                     Spacer(Modifier.height(8.dp))
@@ -347,6 +354,165 @@ internal fun WideTodayQuestCard(
             onDismiss = { showStepsDialog = false },
         )
     }
+}
+
+/**
+ * Places the quest CTA and reward preview side by side when the reward block
+ * fits comfortably next to the CTA without exceeding the CTA height, and
+ * stacks the reward block below the CTA otherwise so long CTAs (such as
+ * caregiver hold-to-confirm) never squeeze or ellipsize the reward caption.
+ *
+ * Implements explicit intrinsic height queries so it works safely inside
+ * parent rows using [IntrinsicSize.Min].
+ */
+@Composable
+private fun QuestActionAndRewardLayout(
+    action: @Composable () -> Unit,
+    reward: @Composable () -> Unit,
+    modifier: Modifier = Modifier,
+    horizontalGap: Dp = 14.dp,
+    verticalGap: Dp = 10.dp,
+    minSideBySideRewardWidth: Dp = 120.dp,
+) {
+    val density = LocalDensity.current
+    val horizontalGapPx = with(density) { horizontalGap.roundToPx() }
+    val verticalGapPx = with(density) { verticalGap.roundToPx() }
+    val minSideBySideRewardWidthPx = with(density) { minSideBySideRewardWidth.roundToPx() }
+
+    val measurePolicy = remember(horizontalGapPx, verticalGapPx, minSideBySideRewardWidthPx) {
+        object : MeasurePolicy {
+            private fun fitsOnOneRow(
+                maxWidth: Int,
+                ctaWidth: Int,
+                ctaHeight: Int,
+                rewardIntrinsicHeightAt: (Int) -> Int,
+            ): Boolean {
+                if (maxWidth == Constraints.Infinity) return true
+                val remainingWidth = maxWidth - ctaWidth - horizontalGapPx
+                if (remainingWidth < minSideBySideRewardWidthPx) return false
+                return rewardIntrinsicHeightAt(remainingWidth) <= ctaHeight
+            }
+
+            override fun MeasureScope.measure(
+                measurables: List<Measurable>,
+                constraints: Constraints,
+            ): MeasureResult {
+                val ctaMeasurable = measurables[0]
+                val rewardMeasurable = measurables[1]
+                val childConstraints = constraints.copy(minWidth = 0, minHeight = 0)
+                val ctaPlaceable = ctaMeasurable.measure(childConstraints)
+                val maxWidth = constraints.maxWidth
+                val horizontal = fitsOnOneRow(
+                    maxWidth = maxWidth,
+                    ctaWidth = ctaPlaceable.width,
+                    ctaHeight = ctaPlaceable.height,
+                    rewardIntrinsicHeightAt = { width -> rewardMeasurable.minIntrinsicHeight(width) },
+                )
+                return if (horizontal) {
+                    val rewardMaxWidth = if (maxWidth == Constraints.Infinity) {
+                        Constraints.Infinity
+                    } else {
+                        (maxWidth - ctaPlaceable.width - horizontalGapPx).coerceAtLeast(0)
+                    }
+                    val rewardPlaceable = rewardMeasurable.measure(
+                        childConstraints.copy(maxWidth = rewardMaxWidth),
+                    )
+                    val layoutWidth = if (maxWidth == Constraints.Infinity) {
+                        ctaPlaceable.width + horizontalGapPx + rewardPlaceable.width
+                    } else {
+                        maxWidth.coerceIn(constraints.minWidth, constraints.maxWidth)
+                    }
+                    val layoutHeight = maxOf(ctaPlaceable.height, rewardPlaceable.height)
+                        .coerceIn(constraints.minHeight, constraints.maxHeight)
+                    layout(layoutWidth, layoutHeight) {
+                        ctaPlaceable.placeRelative(
+                            x = 0,
+                            y = (layoutHeight - ctaPlaceable.height) / 2,
+                        )
+                        rewardPlaceable.placeRelative(
+                            x = ctaPlaceable.width + horizontalGapPx,
+                            y = (layoutHeight - rewardPlaceable.height) / 2,
+                        )
+                    }
+                } else {
+                    val rewardPlaceable = rewardMeasurable.measure(childConstraints)
+                    val layoutWidth = if (maxWidth == Constraints.Infinity) {
+                        maxOf(ctaPlaceable.width, rewardPlaceable.width)
+                    } else {
+                        maxWidth.coerceIn(constraints.minWidth, constraints.maxWidth)
+                    }
+                    val layoutHeight = (ctaPlaceable.height + verticalGapPx + rewardPlaceable.height)
+                        .coerceIn(constraints.minHeight, constraints.maxHeight)
+                    layout(layoutWidth, layoutHeight) {
+                        ctaPlaceable.placeRelative(x = 0, y = 0)
+                        rewardPlaceable.placeRelative(
+                            x = 0,
+                            y = ctaPlaceable.height + verticalGapPx,
+                        )
+                    }
+                }
+            }
+
+            override fun IntrinsicMeasureScope.minIntrinsicWidth(
+                measurables: List<IntrinsicMeasurable>,
+                height: Int,
+            ): Int = maxOf(
+                measurables[0].minIntrinsicWidth(height),
+                measurables[1].minIntrinsicWidth(height),
+            )
+
+            override fun IntrinsicMeasureScope.maxIntrinsicWidth(
+                measurables: List<IntrinsicMeasurable>,
+                height: Int,
+            ): Int = measurables[0].maxIntrinsicWidth(height) +
+                horizontalGapPx +
+                measurables[1].maxIntrinsicWidth(height)
+
+            override fun IntrinsicMeasureScope.minIntrinsicHeight(
+                measurables: List<IntrinsicMeasurable>,
+                width: Int,
+            ): Int {
+                val cta = measurables[0]
+                val reward = measurables[1]
+                val ctaWidth = if (width == Constraints.Infinity) {
+                    cta.maxIntrinsicWidth(Constraints.Infinity)
+                } else {
+                    cta.maxIntrinsicWidth(Constraints.Infinity).coerceAtMost(width)
+                }
+                val ctaHeight = cta.minIntrinsicHeight(ctaWidth)
+                val horizontal = fitsOnOneRow(
+                    maxWidth = width,
+                    ctaWidth = ctaWidth,
+                    ctaHeight = ctaHeight,
+                    rewardIntrinsicHeightAt = { w -> reward.minIntrinsicHeight(w) },
+                )
+                return if (horizontal) {
+                    val remainingWidth = if (width == Constraints.Infinity) {
+                        Constraints.Infinity
+                    } else {
+                        (width - ctaWidth - horizontalGapPx).coerceAtLeast(0)
+                    }
+                    maxOf(ctaHeight, reward.minIntrinsicHeight(remainingWidth))
+                } else {
+                    ctaHeight + verticalGapPx + reward.minIntrinsicHeight(width)
+                }
+            }
+
+            override fun IntrinsicMeasureScope.maxIntrinsicHeight(
+                measurables: List<IntrinsicMeasurable>,
+                width: Int,
+            ): Int = minIntrinsicHeight(measurables, width)
+        }
+    }
+
+    Layout(
+        content = {
+            action()
+            reward()
+        },
+        modifier = modifier,
+        measurePolicy = measurePolicy,
+    )
 }
 
 @Composable
