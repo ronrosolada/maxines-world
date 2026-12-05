@@ -8,9 +8,16 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.ui.Modifier
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.lifecycleScope
 import com.maxinesworld.app.di.MediaLibraryEntryPoint
 import com.maxinesworld.app.di.StartupCheckEntryPoint
+import com.maxinesworld.coredatabase.DatabaseCorruptionGuard
 import com.maxinesworld.featureauth.ParentSession
 import dagger.hilt.android.EntryPointAccessors
 import kotlinx.coroutines.Dispatchers
@@ -57,8 +64,23 @@ class MainActivity : ComponentActivity() {
                     modifier = Modifier.fillMaxSize(),
                     color = MaterialTheme.colorScheme.background
                 ) {
-                    val navController = rememberNavController()
-                    MaxinesNavGraph(navController)
+                    val context = LocalContext.current
+                    // A confirmed corruption keeps the child UI closed (WP2). The
+                    // check is one DataStore read; until it lands, draw nothing.
+                    var recoveryRequired by remember { mutableStateOf<Boolean?>(null) }
+                    LaunchedEffect(Unit) {
+                        recoveryRequired =
+                            DatabaseReadyGate.await() == DatabaseCorruptionGuard.Outcome.RECOVERY_REQUIRED ||
+                            DatabaseCorruptionGuard.isRecoveryRequired(context)
+                    }
+                    when (recoveryRequired) {
+                        null -> Unit
+                        true -> DatabaseRecoveryScreen()
+                        false -> {
+                            val navController = rememberNavController()
+                            MaxinesNavGraph(navController)
+                        }
+                    }
                 }
             }
         }
