@@ -16,7 +16,6 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxHeight
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
@@ -125,14 +124,23 @@ fun PlayPrimaryButton(
                 onClick = onClick,
             ),
     ) {
-        Row(
+        // The face fills the button without taking part in its width
+        // measurement. A fillMaxSize child here would consume the Row's
+        // remaining width and collapse sibling buttons to 0.dp.
+        Box(
             modifier = Modifier
-                .fillMaxSize()
+                .matchParentSize()
                 .padding(bottom = if (enabled) 5.dp else 0.dp)
                 .offset(y = pressedOffset)
                 .clip(shape)
-                .background(face)
+                .background(face),
+        )
+        Row(
+            modifier = Modifier
+                .align(Alignment.Center)
                 .heightIn(min = 60.dp)
+                .padding(bottom = if (enabled) 5.dp else 0.dp)
+                .offset(y = pressedOffset)
                 .padding(horizontal = 28.dp),
             horizontalArrangement = Arrangement.Center,
             verticalAlignment = Alignment.CenterVertically,

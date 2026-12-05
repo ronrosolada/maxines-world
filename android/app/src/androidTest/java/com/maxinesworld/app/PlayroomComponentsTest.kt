@@ -1,6 +1,7 @@
 package com.maxinesworld.app
 
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.ProgressBarRangeInfo
 import androidx.compose.ui.semantics.Role
@@ -9,8 +10,10 @@ import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertHeightIsAtLeast
+import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertHasClickAction
+import androidx.compose.ui.test.assertWidthIsAtLeast
 import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithText
@@ -41,6 +44,48 @@ class PlayroomComponentsTest {
 
     @get:Rule
     val compose = createComposeRule()
+
+    @Test
+    fun primaryButtonsInARowKeepTheirOwnHitTargets() {
+        compose.setContent {
+            MaxinesWorldTheme(displayFont = Baloo2, bodyFont = Nunito) {
+                Row {
+                    PlayPrimaryButton(text = "Start", onClick = {})
+                    PlayPrimaryButton(text = "Continue", onClick = {})
+                }
+            }
+        }
+
+        compose.onNodeWithText("Start")
+            .assertIsDisplayed()
+            .assertWidthIsAtLeast(56.dp)
+        compose.onNodeWithText("Continue")
+            .assertIsDisplayed()
+            .assertWidthIsAtLeast(56.dp)
+    }
+
+    @Test
+    fun errorCardWithBackKeepsBothActionsUsable() {
+        compose.setContent {
+            MaxinesWorldTheme(displayFont = Baloo2, bodyFont = Nunito) {
+                PlayErrorCard(
+                    title = "Hmm, something went wrong",
+                    message = "Your stars are safe.",
+                    onRetry = {},
+                    onBack = {},
+                )
+            }
+        }
+
+        compose.onNodeWithText("Try again")
+            .assertIsDisplayed()
+            .assertWidthIsAtLeast(56.dp)
+            .assertHasClickAction()
+        compose.onNodeWithText("Back")
+            .assertIsDisplayed()
+            .assertWidthIsAtLeast(56.dp)
+            .assertHasClickAction()
+    }
 
     @Test
     fun buttonsProgressAndFeedbackExposeTheirContract() {
