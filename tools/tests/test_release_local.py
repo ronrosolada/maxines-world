@@ -299,6 +299,27 @@ class ReleaseLocalTest(unittest.TestCase):
         proc = self.run_script(TAG)
         self.assert_refused(proc, "exactly one signer")
 
+    def test_accepts_build_tools_37_v2_and_v3_signer_output(self):
+        self.cert_file.write_text(
+            "V2 Signer: certificate DN: CN=Maxine's World\n"
+            + "V2 Signer: certificate SHA-256 digest: %s\n" % CERT
+            + "V3 Signer: certificate SHA-256 digest: %s\n" % CERT
+        )
+        proc = self.run_script(TAG)
+        self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
+        self.assertIn("signer certificate sha256: " + CERT, proc.stdout)
+        scp_calls = [line for line in self.calls() if line.startswith("scp|")]
+        self.assertEqual(len(scp_calls), 2)
+
+    def test_rejects_build_tools_37_multiple_distinct_signers(self):
+        self.cert_file.write_text(
+            "V2 Signer: certificate SHA-256 digest: %s\n" % CERT
+            + "V3 Signer: certificate SHA-256 digest: %s\n" % ("cd" * 32)
+        )
+        proc = self.run_script(TAG)
+        self.assert_refused(proc, "exactly one signer")
+        self.assertIn("found 2", proc.stdout + proc.stderr)
+
     def test_unreadable_served_version_is_refused(self):
         proc = self.run_script(TAG, CURL_SERVED_FAIL="1")
         self.assert_refused(proc, "--first-install")
