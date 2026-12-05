@@ -273,7 +273,7 @@ fun ParentGateScreen(
             backContentDescription = "Back",
             backBackground = White,
         )
-        Spacer(Modifier.height(12.dp))
+        Spacer(Modifier.height(8.dp))
         Column(
             modifier = Modifier
                 .weight(1f)
@@ -284,7 +284,7 @@ fun ParentGateScreen(
         ) {
             HeroCard(
                 modifier = Modifier.widthIn(max = 520.dp).fillMaxWidth(),
-                contentPadding = PaddingValues(24.dp),
+                contentPadding = PaddingValues(horizontal = 24.dp, vertical = 20.dp),
             ) {
                 Column(
                     modifier = Modifier.fillMaxWidth(),
@@ -304,13 +304,13 @@ fun ParentGateScreen(
                         color = Ink,
                         textAlign = TextAlign.Center,
                     )
-                    Spacer(Modifier.height(16.dp))
+                    Spacer(Modifier.height(12.dp))
 
                     PinDots(length = state.pinInput.length)
-                    Spacer(Modifier.height(14.dp))
-
-                    PinPad(enabled = !locked, buttonSize = 64.dp) { digit -> viewModel.onPinDigit(digit) }
                     Spacer(Modifier.height(10.dp))
+
+                    PinPad(enabled = !locked, buttonSize = 60.dp) { digit -> viewModel.onPinDigit(digit) }
+                    Spacer(Modifier.height(8.dp))
 
                     PlaySecondaryButton(
                         text = "Delete",
