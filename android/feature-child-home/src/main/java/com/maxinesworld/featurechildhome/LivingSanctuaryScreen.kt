@@ -4,49 +4,153 @@ import android.content.Context
 import android.net.ConnectivityManager
 import android.net.NetworkCapabilities
 import android.speech.tts.TextToSpeech
-import androidx.compose.animation.core.*
-import androidx.compose.foundation.*
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.snap
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectDragGestures
-import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.only
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.sizeIn
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.ArrowBack
-import androidx.compose.material.icons.filled.Language
-import androidx.compose.material.icons.filled.Pets
-import androidx.compose.material.icons.filled.PhotoCamera
-import androidx.compose.material3.*
-import androidx.compose.runtime.*
+import androidx.compose.material.icons.rounded.ChevronLeft
+import androidx.compose.material.icons.rounded.Pets
+import androidx.compose.material.icons.rounded.PhotoCamera
+import androidx.compose.material.icons.rounded.ShoppingBag
+import androidx.compose.material.icons.rounded.VolumeUp
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.ui.*
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ColorFilter
+import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.platform.*
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
-import androidx.compose.ui.semantics.*
+import androidx.compose.ui.res.pluralStringResource
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.window.Dialog
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.maxinesworld.coredesignsystem.components.HeroCard
+import com.maxinesworld.coredesignsystem.components.PlayPrimaryButton
+import com.maxinesworld.coredesignsystem.components.PlaySecondaryButton
+import com.maxinesworld.coredesignsystem.components.bottomLip
+import com.maxinesworld.coredesignsystem.theme.Cream
+import com.maxinesworld.coredesignsystem.theme.Ink
+import com.maxinesworld.coredesignsystem.theme.LeafGreen
 import com.maxinesworld.coredesignsystem.theme.LocalAnimationsDisabled
-import com.maxinesworld.featurerewards.*
-import java.util.Locale
+import com.maxinesworld.coredesignsystem.theme.PlayType
+import com.maxinesworld.coredesignsystem.theme.PlayroomColors
+import com.maxinesworld.coredesignsystem.theme.SkyBlue
+import com.maxinesworld.coredesignsystem.theme.SunshineGold
+import com.maxinesworld.coredesignsystem.theme.VillageTeal
+import com.maxinesworld.coredesignsystem.theme.White
+import com.maxinesworld.featurerewards.HabitatAnchor
+import com.maxinesworld.featurerewards.SanctuaryCareEngine
+import com.maxinesworld.featurerewards.SanctuaryCatalog
+import com.maxinesworld.featurerewards.SanctuaryResident
+import com.maxinesworld.featurerewards.SanctuaryScene
+import com.maxinesworld.featurerewards.SanctuaryTimePeriod
+import com.maxinesworld.featurerewards.SanctuaryTreat
+import com.maxinesworld.featurerewards.TreatShopItem
+import com.maxinesworld.featurerewards.WildlifeHabitatAffinity
 import java.util.Calendar
+import java.util.Locale
+
+private val SanctuaryOverlayLip = Color(0x215C2E00)
+private val SanctuaryOverlayCream = Cream.copy(alpha = 0.94f)
+private val SanctuaryTreatUnselectedBorder = Color(0xFFE9DFC8)
+private val SanctuaryWildFigsDot = Color(0xFF8E5A9E)
+private val SanctuaryHeartColor = Color(0xFFE84A67)
+private val SanctuaryGroundShadowColor = Color(0x471E3214)
 
 @Composable
 fun LivingSanctuaryRoute(
     onBack: () -> Unit,
     viewModel: LivingSanctuaryViewModel,
     onOpenJournal: () -> Unit = {},
+    onTreatShopClick: () -> Unit = {},
 ) {
     val scene by viewModel.scene.collectAsStateWithLifecycle()
     val decorations by viewModel.decorations.collectAsStateWithLifecycle()
-    LivingSanctuaryScreen(scene, onBack, onOpenJournal, decorations)
+    LivingSanctuaryScreen(
+        scene = scene,
+        onBack = onBack,
+        onOpenJournal = onOpenJournal,
+        decorations = decorations,
+        onTreatShopClick = onTreatShopClick,
+    )
 }
 
 @Composable
@@ -55,6 +159,9 @@ fun LivingSanctuaryScreen(
     onBack: () -> Unit,
     onOpenJournal: () -> Unit = {},
     decorations: List<TreatShopItem> = emptyList(),
+    onTreatShopClick: () -> Unit = {},
+    earnedPieces: Int? = null,
+    totalPieces: Int = SanctuaryCatalog.pieces.size,
 ) {
     val context = LocalContext.current
     val haptic = LocalHapticFeedback.current
@@ -68,6 +175,7 @@ fun LivingSanctuaryScreen(
     val timePeriod = remember { SanctuaryCareEngine.timePeriod(Calendar.getInstance().get(Calendar.HOUR_OF_DAY)) }
     var tts by remember { mutableStateOf<TextToSpeech?>(null) }
     var ttsReady by remember { mutableStateOf(false) }
+
     DisposableEffect(Unit) {
         tts = TextToSpeech(context) { status -> ttsReady = status == TextToSpeech.SUCCESS }
         onDispose { tts?.shutdown(); audio.close() }
@@ -76,7 +184,7 @@ fun LivingSanctuaryScreen(
     // G-A4: name a just-bought decoration once, the first time she sees it here.
     LaunchedEffect(decorations) {
         if (decorations.isEmpty()) return@LaunchedEffect
-        val prefs = context.getSharedPreferences("sanctuary_decorations", android.content.Context.MODE_PRIVATE)
+        val prefs = context.getSharedPreferences("sanctuary_decorations", Context.MODE_PRIVATE)
         val seen = prefs.getStringSet("seen", emptySet()) ?: emptySet()
         val fresh = decorations.filterNot { it.id in seen }
         if (fresh.isNotEmpty()) {
@@ -90,12 +198,44 @@ fun LivingSanctuaryScreen(
         }
     }
 
-    var careBarHeight by remember { mutableStateOf(96.dp) }
+    val defaultMiloMessage = if (scene.residents.isEmpty()) {
+        stringResource(
+            if (filipino) R.string.sanctuary_milo_welcome_empty_filipino
+            else R.string.sanctuary_milo_welcome_empty,
+        )
+    } else if (filipino) {
+        stringResource(R.string.sanctuary_milo_welcome_visiting_filipino, scene.residents.size)
+    } else {
+        pluralStringResource(R.plurals.sanctuary_milo_welcome_visiting, scene.residents.size, scene.residents.size)
+    }
+    val petMessage = stringResource(
+        if (filipino) R.string.sanctuary_milo_pet_filipino else R.string.sanctuary_milo_pet_english,
+    )
+    val treatReadyTemplate = stringResource(
+        if (filipino) R.string.sanctuary_treat_ready_filipino else R.string.sanctuary_treat_ready,
+        "%1\$s",
+    )
+
+    val safeInsets = WindowInsets.safeDrawing.asPaddingValues()
+    val safeBottomInset = safeInsets.calculateBottomPadding()
+    val safeTopInset = safeInsets.calculateTopPadding()
+    val careBarBottomPadding = 24.dp + safeBottomInset
+    var careBarHeight by remember { mutableStateOf(116.dp) }
     val density = LocalDensity.current
-    Box(Modifier.fillMaxSize().background(Color(0xFFCCE8C7))) {
-        Image(painterResource(R.drawable.sanctuary_backdrop), null, Modifier.fillMaxSize().graphicsLayer { translationX = -8f }, contentScale = ContentScale.Crop)
+
+    Box(Modifier.fillMaxSize().background(Color(0xFF9CCB6B))) {
+        Image(
+            painter = painterResource(R.drawable.sanctuary_backdrop),
+            contentDescription = null,
+            modifier = Modifier.fillMaxSize(),
+            contentScale = ContentScale.Crop,
+        )
         Box(Modifier.fillMaxSize().background(atmosphereColor(timePeriod)))
+
         BoxWithConstraints(Modifier.fillMaxSize()) {
+            val compactHeight = maxHeight < 520.dp
+            val compactWidth = maxWidth < 900.dp
+
             scene.residents.sortedBy { it.anchor.zIndex }.forEach { resident ->
                 val awake = SanctuaryCareEngine.isAwake(resident.species.activityPeriod, timePeriod)
                 val layout = sanctuaryResidentLayout(
@@ -103,115 +243,553 @@ fun LivingSanctuaryScreen(
                     width = maxWidth,
                     height = maxHeight,
                     careBarHeight = careBarHeight,
+                    topBarHeight = 96.dp + safeTopInset,
+                    careBarBottomPadding = careBarBottomPadding,
                 )
-                ResidentAnimal(resident, reduceMotion, awake, fedBadge == resident.species.badgeId, Modifier
-                    .offset(layout.left, layout.top)
-                    .size(layout.size)
-                    .clickable {
-                        val treat = chosenTreat
-                        if (treat != null) {
-                            val result = SanctuaryCareEngine.feed(resident.species, treat)
-                            miloMessage = if (filipino) result.messageFilipino else result.messageEnglish
-                            if (result.accepted) { fedBadge = resident.species.badgeId; audio.feedingMunch() } else audio.discovery()
-                            chosenTreat = null
-                        } else { selected = resident.species; audio.discovery() }
-                        haptic.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.TextHandleMove)
-                    })
-            }
-            MiloResident(reduceMotion, Modifier.align(Alignment.BottomStart).padding(start = 38.dp, bottom = 30.dp).size(150.dp),
-                onPet = { audio.purr(); haptic.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.TextHandleMove); miloMessage = if (filipino) "Prrrr! Salamat sa lambing!" else "Prrrr! Thank you for the pets!" },
-                onTap = { miloMessage = if (scene.residents.isEmpty()) "Keep learning and wildlife friends will visit!" else "We have ${scene.residents.size} wildlife friends visiting today!" })
-        }
-        CareBar(
-            chosenTreat,
-            filipino,
-            { chosenTreat = it },
-            Modifier
-                .align(Alignment.BottomCenter)
-                .padding(bottom = 74.dp)
-                .onSizeChanged { careBarHeight = density.run { it.height.toDp() } },
-        )
-        Row(Modifier.fillMaxWidth().windowInsetsPadding(WindowInsets.safeDrawing).padding(16.dp), horizontalArrangement = Arrangement.SpaceBetween) {
-            FilledIconButton(onClick = onBack, modifier = Modifier.size(56.dp).semantics { contentDescription = "Exit sanctuary" }) { Icon(Icons.Default.ArrowBack, null) }
-            FilledIconButton(
-                onClick = onOpenJournal,
-                modifier = Modifier.size(56.dp).semantics { contentDescription = "Open Ranger Journal camera" },
-            ) {
-                Icon(Icons.Default.PhotoCamera, null)
-            }
-            FilledTonalButton(onClick = { filipino = !filipino }, modifier = Modifier.heightIn(min = 52.dp)) {
-                Icon(Icons.Default.Language, null); Spacer(Modifier.width(8.dp)); Text(if (filipino) "Filipino" else "English", fontWeight = FontWeight.Bold)
-            }
-        }
-        if (decorations.isNotEmpty()) {
-            Column(
-                Modifier
-                    .align(Alignment.TopStart)
-                    .padding(top = 88.dp, start = 16.dp),
-                verticalArrangement = Arrangement.spacedBy(6.dp),
-            ) {
-                Text(
-                    if (filipino) "Mga palamuti ni Milo" else "Milo's decorations",
-                    color = Color(0xFF23433A),
-                    fontWeight = FontWeight.ExtraBold,
-                    fontSize = 14.sp,
-                )
-                decorations.forEach { item ->
-                    Surface(
-                        shape = RoundedCornerShape(99.dp),
-                        color = Color.White.copy(alpha = 0.9f),
-                        shadowElevation = 1.dp,
-                        modifier = Modifier
-                            .clickable {
-                                miloMessage = if (filipino) {
-                                    "${item.name}. Palamuti para sa tahanan ni Milo."
+                ResidentAnimal(
+                    r = resident,
+                    reduced = reduceMotion,
+                    awake = awake,
+                    happy = fedBadge == resident.species.badgeId,
+                    modifier = Modifier
+                        .offset(layout.left, layout.top)
+                        .size(layout.size)
+                        .clickable {
+                            val treat = chosenTreat
+                            if (treat != null) {
+                                val result = SanctuaryCareEngine.feed(resident.species, treat)
+                                miloMessage = if (filipino) result.messageFilipino else result.messageEnglish
+                                if (result.accepted) {
+                                    fedBadge = resident.species.badgeId
+                                    audio.feedingMunch()
                                 } else {
-                                    "${item.name}. ${item.description}"
+                                    audio.discovery()
                                 }
-                                haptic.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.TextHandleMove)
+                                chosenTreat = null
+                            } else {
+                                selected = resident.species
+                                audio.discovery()
                             }
-                            .semantics(mergeDescendants = true) {
-                                contentDescription = if (filipino) {
-                                    "Palamuti ni Milo: ${item.name}"
-                                } else {
-                                    "Milo's decoration: ${item.name}"
-                                }
-                            },
-                    ) {
-                        Row(
-                            Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(6.dp),
-                        ) {
-                            Icon(Icons.Default.Pets, null, tint = Color(0xFF2E7D6E), modifier = Modifier.size(16.dp))
-                            Text(item.name, fontWeight = FontWeight.Bold, fontSize = 14.sp, color = Color(0xFF23433A))
+                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                        },
+                )
+            }
+
+            // Milo (bottom-start) + speech bubble beside his head
+            val miloSize = if (compactHeight) 112.dp else 170.dp
+            val miloBottom = if (compactHeight) careBarHeight + careBarBottomPadding + 4.dp else 150.dp + safeBottomInset
+            val bubbleRaise = if (compactHeight) 44.dp else 96.dp
+            Row(
+                modifier = Modifier
+                    .align(Alignment.BottomStart)
+                    .padding(start = 28.dp, bottom = miloBottom),
+                verticalAlignment = Alignment.Bottom,
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                MiloResident(
+                    reduced = reduceMotion,
+                    modifier = Modifier.size(miloSize),
+                    onPet = {
+                        audio.purr()
+                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                        miloMessage = petMessage
+                    },
+                    onTap = {
+                        miloMessage = defaultMiloMessage
+                    },
+                )
+                MiloSpeechBubble(
+                    message = miloMessage ?: defaultMiloMessage,
+                    modifier = Modifier.padding(bottom = bubbleRaise),
+                )
+            }
+
+            // Top bar overlay
+            SanctuaryTopBar(
+                residentCount = scene.residents.size,
+                earnedPieces = earnedPieces,
+                totalPieces = totalPieces,
+                filipino = filipino,
+                compactWidth = compactWidth,
+                onBack = onBack,
+                onSelectLanguage = { isFilipino -> filipino = isFilipino },
+                onTreatShopClick = onTreatShopClick,
+                onOpenJournal = onOpenJournal,
+                modifier = Modifier
+                    .align(Alignment.TopCenter)
+                    .fillMaxWidth()
+                    .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal))
+                    .padding(top = 20.dp, start = 24.dp, end = 24.dp),
+            )
+
+            // Decorations strip under the top bar (right-aligned)
+            if (decorations.isNotEmpty()) {
+                DecorationsStrip(
+                    decorations = decorations,
+                    filipino = filipino,
+                    onDecorationClick = { item ->
+                        miloMessage = if (filipino) {
+                            "${item.name}. Palamuti para sa tahanan ni Milo."
+                        } else {
+                            "${item.name}. ${item.description}"
                         }
+                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                    },
+                    modifier = Modifier
+                        .align(Alignment.TopEnd)
+                        .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal))
+                        .padding(top = 92.dp, end = 24.dp),
+                )
+            }
+
+            // Bottom-centre treat care bar
+            CareBar(
+                selected = chosenTreat,
+                filipino = filipino,
+                reduceMotion = reduceMotion,
+                compactWidth = maxWidth < 600.dp,
+                onSelect = { treat ->
+                    if (chosenTreat == treat) {
+                        chosenTreat = null
+                        miloMessage = null
+                    } else {
+                        chosenTreat = treat
+                        val label = if (filipino) treat.labelFilipino else treat.labelEnglish
+                        miloMessage = String.format(treatReadyTemplate, label)
                     }
+                },
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .padding(bottom = careBarBottomPadding, start = 16.dp, end = 16.dp)
+                    .onSizeChanged { careBarHeight = density.run { it.height.toDp() } },
+            )
+        }
+    }
+
+    selected?.let { animal ->
+        ResidentDetailDialog(
+            animal = animal,
+            filipino = filipino,
+            onDismiss = { selected = null },
+            onListen = {
+                val text = if (filipino) animal.factFilipino else animal.factEnglish
+                val locale = if (filipino) Locale.Builder().setLanguage("fil").setRegion("PH").build() else Locale.US
+                val voice = tts
+                val unavailable = if (filipino) {
+                    "Walang boses na naka-install para sa Filipino. Basahin natin nang sabay!"
+                } else {
+                    "No voice is installed for this language. Let's read it together!"
+                }
+                val languageResult = voice?.setLanguage(locale)
+                val spoke = voice != null && ttsReady &&
+                    hasInstalledVoice(voice, locale, isOnline(context)) &&
+                    languageResult != TextToSpeech.LANG_MISSING_DATA &&
+                    languageResult != TextToSpeech.LANG_NOT_SUPPORTED &&
+                    voice.speak(text, TextToSpeech.QUEUE_FLUSH, null, animal.badgeId) != TextToSpeech.ERROR
+                if (!spoke) miloMessage = unavailable
+            },
+        )
+    }
+}
+
+@Composable
+private fun SanctuaryTopBar(
+    residentCount: Int,
+    earnedPieces: Int?,
+    totalPieces: Int,
+    filipino: Boolean,
+    compactWidth: Boolean,
+    onBack: () -> Unit,
+    onSelectLanguage: (Boolean) -> Unit,
+    onTreatShopClick: () -> Unit,
+    onOpenJournal: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val exitDescription = stringResource(R.string.sanctuary_exit_description)
+    val journalDescription = stringResource(R.string.sanctuary_journal_description)
+    val languageGroupDescription = stringResource(R.string.sanctuary_language_group)
+    val title = stringResource(if (filipino) R.string.sanctuary_title_filipino else R.string.sanctuary_title)
+    val friendsText = if (filipino) {
+        stringResource(R.string.sanctuary_friends_visiting_filipino, residentCount)
+    } else {
+        pluralStringResource(R.plurals.sanctuary_friends_visiting, residentCount, residentCount)
+    }
+    val subtitle = if (earnedPieces != null) {
+        val piecesText = stringResource(
+            if (filipino) R.string.sanctuary_pieces_built_filipino else R.string.sanctuary_pieces_built,
+            earnedPieces,
+            totalPieces,
+        )
+        stringResource(R.string.sanctuary_subtitle_joined, friendsText, piecesText)
+    } else {
+        friendsText
+    }
+    val treatShopLabel = stringResource(R.string.sanctuary_treat_shop)
+    val rangerJournalLabel = stringResource(R.string.sanctuary_ranger_journal)
+
+    Row(
+        modifier = modifier,
+        horizontalArrangement = Arrangement.spacedBy(14.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        // 1. Back button
+        Box(
+            modifier = Modifier
+                .size(56.dp)
+                .bottomLip(18.dp, 3.dp, SanctuaryOverlayLip)
+                .clip(RoundedCornerShape(18.dp))
+                .background(SanctuaryOverlayCream)
+                .clickable(role = Role.Button, onClick = onBack)
+                .semantics { contentDescription = exitDescription },
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(
+                imageVector = Icons.Rounded.ChevronLeft,
+                contentDescription = null,
+                tint = Ink,
+                modifier = Modifier.size(28.dp),
+            )
+        }
+
+        // 2. Title pill
+        Column(
+            modifier = Modifier
+                .bottomLip(20.dp, 3.dp, SanctuaryOverlayLip)
+                .clip(RoundedCornerShape(20.dp))
+                .background(SanctuaryOverlayCream)
+                .padding(horizontal = 18.dp, vertical = 8.dp),
+        ) {
+            Text(
+                text = title,
+                style = MaterialTheme.typography.displayLarge.copy(
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 26.sp,
+                    lineHeight = 32.sp,
+                ),
+                color = Ink,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.semantics { heading() },
+            )
+            Text(
+                text = subtitle,
+                style = PlayType.LabelS,
+                color = PlayroomColors.Muted,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+
+        Spacer(Modifier.weight(1f))
+
+        // 4. Language segmented control
+        Row(
+            modifier = Modifier
+                .bottomLip(18.dp, 3.dp, SanctuaryOverlayLip)
+                .clip(RoundedCornerShape(18.dp))
+                .background(SanctuaryOverlayCream)
+                .padding(4.dp)
+                .selectableGroup()
+                .semantics { contentDescription = languageGroupDescription },
+            horizontalArrangement = Arrangement.spacedBy(4.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            LanguageSegmentButton(
+                label = stringResource(R.string.sanctuary_language_english),
+                isSelected = !filipino,
+                onClick = { onSelectLanguage(false) },
+            )
+            LanguageSegmentButton(
+                label = stringResource(R.string.sanctuary_language_filipino),
+                isSelected = filipino,
+                onClick = { onSelectLanguage(true) },
+            )
+        }
+
+        // 5. Treat Shop button
+        SanctuaryTopBarActionButton(
+            icon = Icons.Rounded.ShoppingBag,
+            label = treatShopLabel,
+            showLabel = !compactWidth,
+            contentDescription = if (compactWidth) treatShopLabel else null,
+            onClick = onTreatShopClick,
+        )
+
+        // 6. Ranger Journal button
+        SanctuaryTopBarActionButton(
+            icon = Icons.Rounded.PhotoCamera,
+            label = rangerJournalLabel,
+            showLabel = !compactWidth,
+            contentDescription = journalDescription,
+            onClick = onOpenJournal,
+        )
+    }
+}
+
+@Composable
+private fun LanguageSegmentButton(
+    label: String,
+    isSelected: Boolean,
+    onClick: () -> Unit,
+) {
+    Box(
+        modifier = Modifier
+            .heightIn(min = 48.dp)
+            .clip(RoundedCornerShape(14.dp))
+            .background(if (isSelected) VillageTeal else Color.Transparent)
+            .selectable(
+                selected = isSelected,
+                role = Role.Tab,
+                onClick = onClick,
+            )
+            .padding(horizontal = 16.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(
+            text = label,
+            style = PlayType.Label.copy(fontSize = 15.sp),
+            color = if (isSelected) White else Ink,
+            maxLines = 1,
+        )
+    }
+}
+
+@Composable
+private fun SanctuaryTopBarActionButton(
+    icon: ImageVector,
+    label: String,
+    showLabel: Boolean,
+    contentDescription: String?,
+    onClick: () -> Unit,
+) {
+    Row(
+        modifier = Modifier
+            .sizeIn(minWidth = 56.dp, minHeight = 56.dp)
+            .bottomLip(18.dp, 3.dp, SanctuaryOverlayLip)
+            .clip(RoundedCornerShape(18.dp))
+            .background(SanctuaryOverlayCream)
+            .clickable(role = Role.Button, onClick = onClick)
+            .then(
+                if (contentDescription != null) {
+                    Modifier.semantics { this.contentDescription = contentDescription }
+                } else {
+                    Modifier
+                },
+            )
+            .padding(horizontal = if (showLabel) 18.dp else 16.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(
+            imageVector = icon,
+            contentDescription = null,
+            tint = Ink,
+            modifier = Modifier.size(24.dp),
+        )
+        if (showLabel) {
+            Text(
+                text = label,
+                style = PlayType.Label.copy(fontSize = 15.sp),
+                color = Ink,
+                maxLines = 1,
+            )
+        }
+    }
+}
+
+@Composable
+private fun DecorationsStrip(
+    decorations: List<TreatShopItem>,
+    filipino: Boolean,
+    onDecorationClick: (TreatShopItem) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val heading = stringResource(
+        if (filipino) R.string.sanctuary_decorations_heading_filipino
+        else R.string.sanctuary_decorations_heading,
+    )
+    Row(
+        modifier = modifier
+            .bottomLip(18.dp, 3.dp, SanctuaryOverlayLip)
+            .clip(RoundedCornerShape(18.dp))
+            .background(SanctuaryOverlayCream)
+            .horizontalScroll(rememberScrollState())
+            .padding(horizontal = 12.dp, vertical = 8.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(
+            text = heading,
+            style = PlayType.LabelS,
+            color = PlayroomColors.Muted,
+        )
+        decorations.forEach { item ->
+            val description = stringResource(
+                if (filipino) R.string.sanctuary_decoration_description_filipino
+                else R.string.sanctuary_decoration_description,
+                item.name,
+            )
+            Box(
+                modifier = Modifier
+                    .size(48.dp)
+                    .clip(RoundedCornerShape(12.dp))
+                    .background(PlayroomColors.NavSelected)
+                    .clickable(role = Role.Button) { onDecorationClick(item) }
+                    .semantics(mergeDescendants = true) {
+                        contentDescription = description
+                    },
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(
+                    imageVector = Icons.Rounded.Pets,
+                    contentDescription = null,
+                    tint = VillageTeal,
+                    modifier = Modifier.size(24.dp),
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun MiloSpeechBubble(
+    message: String,
+    modifier: Modifier = Modifier,
+) {
+    val shape = RoundedCornerShape(22.dp)
+    Box(
+        modifier = modifier
+            .widthIn(max = 300.dp)
+            .drawBehind {
+                // Left-pointing speech bubble tail
+                val tailWidth = 14.dp.toPx()
+                val tailHeight = 24.dp.toPx()
+                val tailLeft = -12.dp.toPx()
+                val tailBottom = size.height - 18.dp.toPx()
+                val tailTop = (tailBottom - tailHeight).coerceAtLeast(8.dp.toPx())
+                val tailMidY = (tailTop + tailBottom) / 2f
+                val path = Path().apply {
+                    moveTo(tailLeft, tailMidY)
+                    lineTo(tailLeft + tailWidth, tailTop)
+                    lineTo(tailLeft + tailWidth, tailBottom)
+                    close()
+                }
+                drawPath(path = path, color = White)
+            }
+            .shadow(
+                elevation = 8.dp,
+                shape = shape,
+                ambientColor = Ink.copy(alpha = 0.20f),
+                spotColor = Ink.copy(alpha = 0.20f),
+            )
+            .clip(shape)
+            .background(White)
+            .padding(horizontal = 16.dp, vertical = 14.dp)
+            .semantics { liveRegion = LiveRegionMode.Polite },
+    ) {
+        Text(
+            text = message,
+            style = PlayType.Label,
+            color = Ink,
+        )
+    }
+}
+
+@Composable
+private fun ResidentDetailDialog(
+    animal: WildlifeHabitatAffinity,
+    filipino: Boolean,
+    onDismiss: () -> Unit,
+    onListen: () -> Unit,
+) {
+    val context = LocalContext.current
+    val drawable = remember(animal.badgeId) { residentDrawable(context, animal.badgeId) }
+    val name = if (filipino) animal.nameFilipino else animal.nameEnglish
+    val habitat = if (filipino) animal.habitatFilipino else animal.habitatEnglish
+    val fact = if (filipino) animal.factFilipino else animal.factEnglish
+    val listenText = stringResource(if (filipino) R.string.sanctuary_listen_filipino else R.string.sanctuary_listen)
+    val closeText = stringResource(if (filipino) R.string.sanctuary_close_filipino else R.string.sanctuary_close)
+
+    Dialog(onDismissRequest = onDismiss) {
+        HeroCard(
+            modifier = Modifier.widthIn(max = 520.dp),
+            contentPadding = PaddingValues(24.dp),
+        ) {
+            Column(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(160.dp)
+                        .clip(RoundedCornerShape(24.dp))
+                        .background(PlayroomColors.StickerWonStart)
+                        .padding(16.dp),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Image(
+                        painter = painterResource(drawable),
+                        contentDescription = name,
+                        contentScale = ContentScale.Fit,
+                        modifier = Modifier.fillMaxSize(),
+                    )
+                }
+                Text(
+                    text = name,
+                    style = MaterialTheme.typography.displayLarge.copy(
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 26.sp,
+                        lineHeight = 32.sp,
+                    ),
+                    color = Ink,
+                    modifier = Modifier.semantics { heading() },
+                )
+                Text(
+                    text = habitat,
+                    style = PlayType.Label,
+                    color = VillageTeal,
+                )
+                Text(
+                    text = fact,
+                    style = PlayType.BodyL,
+                    color = Ink,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                Text(
+                    text = animal.signatureBehavior,
+                    style = PlayType.BodyS,
+                    color = PlayroomColors.Muted,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                Spacer(Modifier.height(4.dp))
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    PlayPrimaryButton(
+                        text = listenText,
+                        onClick = onListen,
+                        leading = {
+                            Icon(
+                                imageVector = Icons.Rounded.VolumeUp,
+                                contentDescription = null,
+                                tint = White,
+                                modifier = Modifier
+                                    .padding(end = 8.dp)
+                                    .size(22.dp),
+                            )
+                        },
+                        modifier = Modifier.weight(1f),
+                    )
+                    PlaySecondaryButton(
+                        text = closeText,
+                        onClick = onDismiss,
+                        modifier = Modifier.weight(1f),
+                    )
                 }
             }
         }
-        miloMessage?.let { Surface(Modifier.align(Alignment.Center).padding(22.dp).widthIn(max = 420.dp), RoundedCornerShape(20.dp), color = Color.White.copy(.94f)) { Text(it, Modifier.padding(16.dp), fontSize = 17.sp, fontWeight = FontWeight.Bold) } }
-    }
-    selected?.let { animal ->
-        AlertDialog(onDismissRequest = { selected = null }, confirmButton = { Button(onClick = {
-            val text = if (filipino) animal.factFilipino else animal.factEnglish
-            val locale = if (filipino) Locale.Builder().setLanguage("fil").setRegion("PH").build() else Locale.US
-            val voice = tts
-            val unavailable = if (filipino) {
-                "Walang boses na naka-install para sa Filipino. Basahin natin nang sabay!"
-            } else {
-                "No voice is installed for this language. Let's read it together!"
-            }
-            val languageResult = voice?.setLanguage(locale)
-            val spoke = voice != null && ttsReady &&
-                hasInstalledVoice(voice, locale, isOnline(context)) &&
-                languageResult != TextToSpeech.LANG_MISSING_DATA &&
-                languageResult != TextToSpeech.LANG_NOT_SUPPORTED &&
-                voice.speak(text, TextToSpeech.QUEUE_FLUSH, null, animal.badgeId) != TextToSpeech.ERROR
-            if (!spoke) miloMessage = unavailable
-        }) { Text(if (filipino) "Pakinggan" else "Listen") } }, dismissButton = { TextButton(onClick = { selected = null }) { Text(if (filipino) "Isara" else "Close") } },
-            title = { Text(if (filipino) animal.nameFilipino else animal.nameEnglish) },
-            text = { Column(verticalArrangement = Arrangement.spacedBy(8.dp)) { Text(if (filipino) animal.habitatFilipino else animal.habitatEnglish, fontWeight = FontWeight.Bold); Text(if (filipino) animal.factFilipino else animal.factEnglish); Text(animal.signatureBehavior, style = MaterialTheme.typography.labelLarge) } })
     }
 }
 
@@ -265,14 +843,135 @@ private fun atmosphereColor(period: SanctuaryTimePeriod) = when (period) {
     SanctuaryTimePeriod.NIGHT -> Color(0xFF17204F).copy(alpha = .40f)
 }
 
-@Composable private fun CareBar(selected: SanctuaryTreat?, filipino: Boolean, onSelect: (SanctuaryTreat) -> Unit, modifier: Modifier) {
-    Surface(modifier.fillMaxWidth().padding(horizontal = 16.dp).testTag("sanctuary-care-bar"), RoundedCornerShape(22.dp), color = Color.White.copy(alpha = .92f)) {
-        Column(Modifier.padding(10.dp)) {
-            Text(if (filipino) "Pumili ng pagkain, saka i-tap ang hayop" else "Choose a treat, then tap an animal", fontWeight = FontWeight.Bold)
-            Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                SanctuaryTreat.entries.forEach { treat -> FilterChip(selected == treat, { onSelect(treat) }, { Text(if (filipino) treat.labelFilipino else treat.labelEnglish) }) }
+private fun treatDotColor(treat: SanctuaryTreat): Color = when (treat) {
+    SanctuaryTreat.WILD_FIGS -> SanctuaryWildFigsDot
+    SanctuaryTreat.SWEET_NECTAR -> SunshineGold
+    SanctuaryTreat.RIVER_MINNOW -> SkyBlue
+    SanctuaryTreat.FRESH_LEAVES -> LeafGreen
+}
+
+@Composable
+private fun CareBar(
+    selected: SanctuaryTreat?,
+    filipino: Boolean,
+    reduceMotion: Boolean,
+    compactWidth: Boolean,
+    onSelect: (SanctuaryTreat) -> Unit,
+    modifier: Modifier,
+) {
+    val prompt = stringResource(
+        if (filipino) R.string.sanctuary_care_prompt_filipino else R.string.sanctuary_care_prompt,
+    )
+    val shape = RoundedCornerShape(24.dp)
+
+    Column(
+        modifier = modifier
+            .widthIn(max = 692.dp)
+            .fillMaxWidth()
+            .testTag("sanctuary-care-bar")
+            .shadow(
+                elevation = 10.dp,
+                shape = shape,
+                ambientColor = Ink.copy(alpha = 0.22f),
+                spotColor = Ink.copy(alpha = 0.22f),
+            )
+            .clip(shape)
+            .background(White.copy(alpha = 0.94f))
+            .padding(horizontal = 16.dp, vertical = 14.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        Text(
+            text = prompt,
+            style = PlayType.Label,
+            color = Ink,
+        )
+        if (compactWidth) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                SanctuaryTreat.entries.forEach { treat ->
+                    TreatButton(
+                        treat = treat,
+                        isSelected = selected == treat,
+                        filipino = filipino,
+                        reduceMotion = reduceMotion,
+                        onClick = { onSelect(treat) },
+                        modifier = Modifier.widthIn(min = 148.dp),
+                    )
+                }
+            }
+        } else {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                SanctuaryTreat.entries.forEach { treat ->
+                    TreatButton(
+                        treat = treat,
+                        isSelected = selected == treat,
+                        filipino = filipino,
+                        reduceMotion = reduceMotion,
+                        onClick = { onSelect(treat) },
+                        modifier = Modifier.weight(1f),
+                    )
+                }
             }
         }
+    }
+}
+
+@Composable
+private fun TreatButton(
+    treat: SanctuaryTreat,
+    isSelected: Boolean,
+    filipino: Boolean,
+    reduceMotion: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val shape = RoundedCornerShape(16.dp)
+    val background by animateColorAsState(
+        targetValue = if (isSelected) VillageTeal else Cream,
+        animationSpec = if (reduceMotion) snap() else tween(160),
+        label = "treatBg",
+    )
+    val borderColor by animateColorAsState(
+        targetValue = if (isSelected) PlayroomColors.TealPressed else SanctuaryTreatUnselectedBorder,
+        animationSpec = if (reduceMotion) snap() else tween(160),
+        label = "treatBorder",
+    )
+    val textColor = if (isSelected) White else Ink
+    val label = if (filipino) treat.labelFilipino else treat.labelEnglish
+
+    Row(
+        modifier = modifier
+            .heightIn(min = 56.dp)
+            .clip(shape)
+            .background(background)
+            .border(2.dp, borderColor, shape)
+            .clickable(role = Role.Checkbox, onClick = onClick)
+            .semantics { selected = isSelected }
+            .padding(horizontal = 10.dp, vertical = 8.dp),
+        horizontalArrangement = Arrangement.Center,
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Box(
+            modifier = Modifier
+                .size(26.dp)
+                .clip(CircleShape)
+                .background(treatDotColor(treat)),
+        )
+        Spacer(Modifier.width(8.dp))
+        Text(
+            text = label,
+            style = PlayType.Label.copy(fontSize = 15.sp),
+            color = textColor,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
     }
 }
 
@@ -281,26 +980,131 @@ private fun atmosphereColor(period: SanctuaryTimePeriod) = when (period) {
  * (H3). Resolution is by name because the drawables live in another module.
  */
 @android.annotation.SuppressLint("DiscouragedApi")
-internal fun residentDrawable(context: android.content.Context, badgeId: String): Int {
+internal fun residentDrawable(context: Context, badgeId: String): Int {
     val name = "animal_$badgeId"
     val id = context.resources.getIdentifier(name, "drawable", context.packageName)
     return if (id != 0) id else R.drawable.animal_philippine_crocodile
 }
 
-@Composable private fun ResidentAnimal(r: SanctuaryResident, reduced: Boolean, awake: Boolean, happy: Boolean, modifier: Modifier) {
+@Composable
+private fun ResidentAnimal(
+    r: SanctuaryResident,
+    reduced: Boolean,
+    awake: Boolean,
+    happy: Boolean,
+    modifier: Modifier,
+) {
     val transition = rememberInfiniteTransition(label = "animalIdle")
-    val motion by transition.animateFloat(0f, if (reduced || !awake) 0f else if (happy) 9f else 4f, infiniteRepeatable(tween(if (happy) 260 else 1400), RepeatMode.Reverse), label = "idle")
-    val context = androidx.compose.ui.platform.LocalContext.current
+    val motion by transition.animateFloat(
+        initialValue = 0f,
+        targetValue = if (reduced || !awake) 0f else if (happy) 9f else 4f,
+        animationSpec = infiniteRepeatable(tween(if (happy) 260 else 1400), RepeatMode.Reverse),
+        label = "idle",
+    )
+    val context = LocalContext.current
     val drawable = remember(r.species.badgeId) { residentDrawable(context, r.species.badgeId) }
-    Box(modifier.graphicsLayer { translationY = motion; alpha = if (awake) 1f else .68f }.testTag("resident_${r.species.badgeId}")) {
-        Image(painterResource(drawable), r.species.nameEnglish, Modifier.fillMaxSize(), contentScale = ContentScale.Fit)
-        if (happy) Text("♥", Modifier.align(Alignment.TopCenter), color = Color(0xFFE84A67), fontSize = 28.sp)
+    val painter = painterResource(drawable)
+
+    Box(
+        modifier = modifier
+            .graphicsLayer {
+                translationY = motion
+                alpha = if (awake) 1f else .68f
+            }
+            .testTag("resident_${r.species.badgeId}"),
+    ) {
+        // Soft ground shadow (70% x 12% ellipse)
+        Canvas(
+            modifier = Modifier
+                .align(Alignment.BottomCenter)
+                .padding(bottom = 2.dp)
+                .fillMaxWidth(0.70f)
+                .fillMaxHeight(0.12f),
+        ) {
+            drawOval(
+                brush = Brush.radialGradient(
+                    colors = listOf(SanctuaryGroundShadowColor, Color.Transparent),
+                    center = Offset(size.width / 2f, size.height / 2f),
+                    radius = (size.width / 2f).coerceAtLeast(1f),
+                ),
+            )
+        }
+
+        // Die-cut white sticker outline (DESIGN.md §2.4)
+        val outlineOffsets = listOf(
+            Offset(3f, 0f),
+            Offset(-3f, 0f),
+            Offset(0f, 3f),
+            Offset(0f, -3f),
+        )
+        outlineOffsets.forEach { delta ->
+            Image(
+                painter = painter,
+                contentDescription = null,
+                contentScale = ContentScale.Fit,
+                colorFilter = ColorFilter.tint(White),
+                modifier = Modifier
+                    .fillMaxSize()
+                    .offset(x = delta.x.dp, y = delta.y.dp),
+            )
+        }
+
+        Image(
+            painter = painter,
+            contentDescription = r.species.nameEnglish,
+            modifier = Modifier.fillMaxSize(),
+            contentScale = ContentScale.Fit,
+        )
+
+        if (happy) {
+            Text(
+                text = "♥",
+                modifier = Modifier
+                    .align(Alignment.TopCenter)
+                    .offset(y = (-6).dp),
+                color = SanctuaryHeartColor,
+                fontSize = 30.sp,
+                fontWeight = FontWeight.Bold,
+            )
+        }
     }
 }
 
-@Composable private fun MiloResident(reduced: Boolean, modifier: Modifier, onPet: () -> Unit, onTap: () -> Unit) {
+@Composable
+private fun MiloResident(
+    reduced: Boolean,
+    modifier: Modifier,
+    onPet: () -> Unit,
+    onTap: () -> Unit,
+) {
     val transition = rememberInfiniteTransition(label = "miloIdle")
-    val breath by transition.animateFloat(1f, if (reduced) 1f else 1.035f, infiniteRepeatable(tween(1200), RepeatMode.Reverse), label = "breathing")
+    val breath by transition.animateFloat(
+        initialValue = 1f,
+        targetValue = if (reduced) 1f else 1.035f,
+        animationSpec = infiniteRepeatable(tween(1200), RepeatMode.Reverse),
+        label = "breathing",
+    )
     var drag by remember { mutableFloatStateOf(0f) }
-    Image(painterResource(R.drawable.character_milo), "Milo. Tap to talk or gently swipe over his head to pet him.", modifier.graphicsLayer { scaleX = breath; scaleY = breath }.clickable(onClick = onTap).pointerInput(Unit) { detectDragGestures(onDragEnd = { if (drag > 28f) onPet(); drag = 0f }) { _, amount -> drag += kotlin.math.abs(amount.x) + kotlin.math.abs(amount.y) } }, contentScale = ContentScale.Fit)
+    val description = stringResource(R.string.sanctuary_milo_description)
+    Image(
+        painter = painterResource(R.drawable.mw_mascot_guide),
+        contentDescription = description,
+        modifier = modifier
+            .graphicsLayer {
+                scaleX = breath
+                scaleY = breath
+            }
+            .clickable(onClick = onTap)
+            .pointerInput(Unit) {
+                detectDragGestures(
+                    onDragEnd = {
+                        if (drag > 28f) onPet()
+                        drag = 0f
+                    },
+                ) { _, amount ->
+                    drag += kotlin.math.abs(amount.x) + kotlin.math.abs(amount.y)
+                }
+            },
+        contentScale = ContentScale.Fit,
+    )
 }
