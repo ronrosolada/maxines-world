@@ -449,11 +449,34 @@ fun MaxinesNavGraph(navController: NavHostController) {
             ),
         ) { backStackEntry ->
             val childId = backStackEntry.arguments?.getString("childId") ?: return@composable
+            val subjectArg = backStackEntry.arguments?.getString("subject")
+            val homeEntry = remember(backStackEntry) {
+                runCatching { navController.getBackStackEntry(Routes.CHILD_HOME) }.getOrNull()
+            }
+            val homeState = homeEntry?.let { entry ->
+                hiltViewModel<PlayroomHomeViewModel>(entry).state.collectAsStateWithLifecycle().value
+            }
+            val starBalance = (homeState as? PlayroomHomeUiState.Content)?.starBalance
+            val subjectArtRes = remember(subjectArg) {
+                when (subjectArg?.trim()?.lowercase()) {
+                    "mathematics", "math" -> com.maxinesworld.featurechildhome.R.drawable.mw_subject_math_number_fun
+                    "english" -> com.maxinesworld.featurechildhome.R.drawable.mw_subject_english_story_time
+                    "science" -> com.maxinesworld.featurechildhome.R.drawable.mw_subject_science_discovery
+                    "filipino" -> com.maxinesworld.featurechildhome.R.drawable.mw_subject_filipino_kwentuhan
+                    "araling-panlipunan", "araling_panlipunan", "makabansa", "heritage-harbor" ->
+                        com.maxinesworld.featurechildhome.R.drawable.mw_subject_ap_heritage
+                    "gmrc" -> com.maxinesworld.featurechildhome.R.drawable.mw_subject_gmrc_kindness
+                    else -> null
+                }
+            }
             VideoLibraryScreen(
                 onBack = { navController.popBackStack() },
                 onOpenFieldGuide = { badgeId ->
                     navController.navigate(Routes.wildlifeFieldGuide(childId, badgeId))
                 },
+                subjectArtRes = subjectArtRes,
+                mascotRes = com.maxinesworld.featurechildhome.R.drawable.mw_mascot_guide,
+                starBalance = starBalance,
             )
         }
 
