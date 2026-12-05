@@ -826,7 +826,7 @@ private fun PlayQuizOptionButton(
     val fill by animateColorAsState(targetFill, colorSpec, label = "optionFill")
     val border by animateColorAsState(targetBorder, colorSpec, label = "optionBorder")
     val optionScale by animateFloatAsState(
-        targetValue = if (isPressed && !isSubmitted) 0.97f else 1f,
+        targetValue = if (isPressed && !isSubmitted && !animationsDisabled) 0.97f else 1f,
         animationSpec = if (animationsDisabled) {
             snap()
         } else {

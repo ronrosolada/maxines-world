@@ -99,7 +99,7 @@ fun PlayPrimaryButton(
     val pressed by interactionSource.collectIsPressedAsState()
     val animationsDisabled = LocalAnimationsDisabled.current
     val pressedOffset by animateDpAsState(
-        targetValue = if (pressed && enabled) 4.dp else 0.dp,
+        targetValue = if (pressed && enabled && !animationsDisabled) 4.dp else 0.dp,
         animationSpec = if (animationsDisabled) snap() else tween(120),
         label = "primaryPressedOffset",
     )
@@ -175,7 +175,7 @@ fun PlaySecondaryButton(
     val pressed by interactionSource.collectIsPressedAsState()
     val animationsDisabled = LocalAnimationsDisabled.current
     val scale by animateFloatAsState(
-        targetValue = if (pressed && enabled) 0.98f else 1f,
+        targetValue = if (pressed && enabled && !animationsDisabled) 0.98f else 1f,
         animationSpec = if (animationsDisabled) snap() else tween(90),
         label = "secondaryScale",
     )
