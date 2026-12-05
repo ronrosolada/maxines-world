@@ -6,8 +6,11 @@ import android.net.Uri
 import android.view.LayoutInflater
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.indication
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -868,7 +871,7 @@ private fun QuickBitsTopicsCard(
                 ambientColor = WarmCardShadow,
                 spotColor = WarmCardShadow,
             ),
-        contentPadding = PaddingValues(14.dp),
+        contentPadding = PaddingValues(start = 14.dp, top = 14.dp, end = 14.dp, bottom = 11.dp),
         verticalArrangement = Arrangement.spacedBy(6.dp),
     ) {
         Text(
@@ -876,7 +879,7 @@ private fun QuickBitsTopicsCard(
             style = PlayType.CardTitleS,
             color = Ink,
             modifier = Modifier
-                .padding(start = 4.dp, end = 4.dp, bottom = 4.dp)
+                .padding(start = 4.dp, end = 4.dp, bottom = 1.dp)
                 .semantics { heading() },
         )
 
@@ -884,7 +887,6 @@ private fun QuickBitsTopicsCard(
             modifier = Modifier
                 .fillMaxWidth()
                 .selectableGroup(),
-            verticalArrangement = Arrangement.spacedBy(6.dp),
         ) {
             categories.forEach { cat ->
                 val isSelected = selectedCategory.equals(cat, ignoreCase = true)
@@ -895,40 +897,52 @@ private fun QuickBitsTopicsCard(
                         allItems.count { it.item.category.equals(cat, ignoreCase = true) }
                     }
                 }
-                Row(
+                val interactionSource = remember { MutableInteractionSource() }
+                Box(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .heightIn(min = 50.dp)
-                        .clip(RoundedCornerShape(16.dp))
-                        .background(if (isSelected) VillageTeal else White)
+                        .heightIn(min = 56.dp)
                         .selectable(
                             selected = isSelected,
+                            interactionSource = interactionSource,
+                            indication = null,
                             role = Role.Tab,
                             onClick = { onSelectCategory(cat) },
                         )
-                        .padding(horizontal = 14.dp),
-                    horizontalArrangement = Arrangement.spacedBy(12.dp),
-                    verticalAlignment = Alignment.CenterVertically,
+                        .padding(vertical = 3.dp),
+                    contentAlignment = Alignment.Center,
                 ) {
-                    Box(
+                    Row(
                         modifier = Modifier
-                            .size(14.dp)
-                            .clip(CircleShape)
-                            .background(if (isSelected) White else topicDotColor(cat)),
-                    )
-                    Text(
-                        text = categoryDisplayName(cat),
-                        style = PlayType.Label,
-                        color = if (isSelected) White else Ink,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.weight(1f),
-                    )
-                    Text(
-                        text = count.toString(),
-                        style = PlayType.LabelXS.copy(fontSize = 13.sp, lineHeight = 18.sp),
-                        color = (if (isSelected) White else Ink).copy(alpha = 0.80f),
-                    )
+                            .fillMaxWidth()
+                            .heightIn(min = 50.dp)
+                            .clip(RoundedCornerShape(16.dp))
+                            .background(if (isSelected) VillageTeal else White)
+                            .indication(interactionSource, LocalIndication.current)
+                            .padding(horizontal = 14.dp),
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(14.dp)
+                                .clip(CircleShape)
+                                .background(if (isSelected) White else topicDotColor(cat)),
+                        )
+                        Text(
+                            text = categoryDisplayName(cat),
+                            style = PlayType.Label,
+                            color = if (isSelected) White else Ink,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f),
+                        )
+                        Text(
+                            text = count.toString(),
+                            style = PlayType.LabelXS.copy(fontSize = 13.sp, lineHeight = 18.sp),
+                            color = (if (isSelected) White else Ink).copy(alpha = 0.80f),
+                        )
+                    }
                 }
             }
         }
