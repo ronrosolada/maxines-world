@@ -230,14 +230,14 @@ internal fun WideTodayQuestCard(
                         }
                         Box(
                             modifier = Modifier
-                                .size(36.dp)
+                                .size(34.dp)
                                 .graphicsLayer(scaleX = pawScale, scaleY = pawScale)
                                 .clip(CircleShape)
                                 .background(fill)
                                 .border(2.dp, ring, CircleShape),
                             contentAlignment = Alignment.Center,
                         ) {
-                            PawGlyph(color = glyphTint, size = 19.dp)
+                            PawGlyph(color = glyphTint, size = 20.dp)
                         }
                     }
                     Spacer(Modifier.width(4.dp))
@@ -316,14 +316,14 @@ internal fun WideTodayQuestCard(
 
             Box(
                 modifier = Modifier
-                    .width(164.dp)
-                    .height(176.dp),
+                    .width(200.dp)
+                    .height(216.dp),
                 contentAlignment = Alignment.BottomCenter,
             ) {
                 Box(
                     modifier = Modifier
                         .padding(bottom = 10.dp)
-                        .size(148.dp)
+                        .size(180.dp)
                         .clip(CircleShape)
                         .background(Color(0xFFFFE5A1)),
                 )
@@ -331,7 +331,7 @@ internal fun WideTodayQuestCard(
                     painter = painterResource(R.drawable.mw_mascot_guide),
                     contentDescription = null,
                     contentScale = ContentScale.Fit,
-                    modifier = Modifier.size(164.dp),
+                    modifier = Modifier.size(200.dp),
                 )
             }
         }
@@ -744,11 +744,12 @@ private fun HoldToConfirmButton(
 ) {
     val progress = remember { Animatable(0f) }
     val scope = rememberCoroutineScope()
+    val shape = RoundedCornerShape(18.dp)
     Box(
         modifier = modifier
-            .height(56.dp)
-            .clip(RoundedCornerShape(18.dp))
-            .background(PlaySunshine)
+            .height(65.dp)
+            .clip(shape)
+            .background(PlayroomColors.TealPressed)
             .semantics(mergeDescendants = true) {
                 role = Role.Button
                 contentDescription = text
@@ -770,13 +771,22 @@ private fun HoldToConfirmButton(
             },
         contentAlignment = Alignment.Center,
     ) {
+        Box(
+            modifier = Modifier
+                .matchParentSize()
+                .padding(bottom = 5.dp)
+                .clip(shape)
+                .background(VillageTeal),
+        )
         Text(
             text = text,
             style = PlayType.ButtonS,
-            color = Molasses,
+            color = White,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.padding(horizontal = 20.dp),
+            modifier = Modifier
+                .padding(bottom = 5.dp)
+                .padding(horizontal = 20.dp),
         )
         if (progress.value > 0f) {
             LinearProgressIndicator(
@@ -785,8 +795,8 @@ private fun HoldToConfirmButton(
                     .align(Alignment.BottomCenter)
                     .fillMaxWidth()
                     .height(6.dp),
-                color = PlayTeal,
-                trackColor = PlaySunshine,
+                color = SunshineGold,
+                trackColor = PlayroomColors.TealPressed,
             )
         }
     }

@@ -169,10 +169,6 @@ internal fun WidePlayroomHeader(
                 }
             }
         }
-        if (keepsakes.isNotEmpty()) {
-            Spacer(Modifier.height(10.dp))
-            KeepsakesStrip(keepsakes)
-        }
         if (offline) {
             Spacer(Modifier.height(12.dp))
             PlayOfflineChip(text = stringResource(R.string.state_offline_chip))
@@ -624,11 +620,14 @@ private fun MetricPill(
 @Composable
 internal fun PawGlyph(color: Color, size: Dp = 26.dp) {
     Canvas(Modifier.size(size)) {
-        val c = color
-        drawCircle(c, radius = size.toPx() * .30f, center = Offset(this.size.width / 2f, this.size.height * .72f))
-        drawCircle(c, radius = size.toPx() * .16f, center = Offset(this.size.width * .32f, this.size.height * .40f))
-        drawCircle(c, radius = size.toPx() * .16f, center = Offset(this.size.width * .68f, this.size.height * .40f))
-        drawCircle(c, radius = size.toPx() * .13f, center = Offset(this.size.width * .18f, this.size.height * .58f))
-        drawCircle(c, radius = size.toPx() * .13f, center = Offset(this.size.width * .82f, this.size.height * .58f))
+        val w = this.size.width
+        val h = this.size.height
+        val toeRadius = this.size.minDimension * 0.115f
+        val padRadius = this.size.minDimension * 0.26f
+        drawCircle(color, radius = padRadius, center = Offset(w * 0.50f, h * 0.73f))
+        drawCircle(color, radius = toeRadius, center = Offset(w * 0.22f, h * 0.38f))
+        drawCircle(color, radius = toeRadius, center = Offset(w * 0.42f, h * 0.38f))
+        drawCircle(color, radius = toeRadius, center = Offset(w * 0.62f, h * 0.38f))
+        drawCircle(color, radius = toeRadius, center = Offset(w * 0.82f, h * 0.38f))
     }
 }

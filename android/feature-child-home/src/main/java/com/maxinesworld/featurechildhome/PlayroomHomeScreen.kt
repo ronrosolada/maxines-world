@@ -352,7 +352,9 @@ private fun WideContentLayout(
 
     // Hero row: Quest card (1.5f) + side column (1f)
     Row(
-        modifier = Modifier.fillMaxWidth(),
+        modifier = Modifier
+            .fillMaxWidth()
+            .height(IntrinsicSize.Min),
         horizontalArrangement = Arrangement.spacedBy(20.dp),
         verticalAlignment = Alignment.Top,
     ) {
@@ -360,11 +362,15 @@ private fun WideContentLayout(
             quest = content.quest,
             onQuestAction = questAction,
             onQuestTargetClick = onQuestTargetClick,
-            modifier = Modifier.weight(1.5f),
+            modifier = Modifier
+                .weight(1.5f)
+                .fillMaxHeight(),
         )
 
         Column(
-            modifier = Modifier.weight(1f),
+            modifier = Modifier
+                .weight(1f)
+                .fillMaxHeight(),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             WideAssessmentArenaRow(onClick = onAssessmentsClick)

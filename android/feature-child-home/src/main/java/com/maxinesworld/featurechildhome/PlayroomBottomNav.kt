@@ -89,10 +89,13 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.material.icons.outlined.CollectionsBookmark
+import androidx.compose.material.icons.outlined.Home
+import androidx.compose.material.icons.outlined.Lock
+import androidx.compose.material.icons.outlined.Spa
 import androidx.compose.material.icons.rounded.CollectionsBookmark
 import androidx.compose.material.icons.rounded.Home
 import androidx.compose.material.icons.rounded.Lock
-import androidx.compose.material.icons.rounded.Spa
 import com.maxinesworld.coredesignsystem.components.bottomLip
 import com.maxinesworld.coredesignsystem.theme.LocalAnimationsDisabled
 import com.maxinesworld.coredesignsystem.theme.*
@@ -147,7 +150,7 @@ internal fun PlayroomNavRail(
         ) {
             NavRailItem(
                 label = stringResource(R.string.nav_home),
-                icon = Icons.Rounded.Home,
+                icon = Icons.Outlined.Home,
                 isSelected = true,
                 onClick = onHomeClick,
                 accessibilityLabel = stringResource(R.string.nav_home),
@@ -155,7 +158,7 @@ internal fun PlayroomNavRail(
             )
             NavRailItem(
                 label = stringResource(R.string.nav_collection),
-                icon = Icons.Rounded.CollectionsBookmark,
+                icon = Icons.Outlined.CollectionsBookmark,
                 isSelected = false,
                 onClick = onCollectionClick,
                 accessibilityLabel = stringResource(R.string.nav_collection),
@@ -163,7 +166,7 @@ internal fun PlayroomNavRail(
             )
             NavRailItem(
                 label = stringResource(R.string.nav_sanctuary),
-                icon = Icons.Rounded.Spa,
+                icon = Icons.Outlined.Spa,
                 isSelected = false,
                 onClick = onVisitSanctuary,
                 accessibilityLabel = stringResource(R.string.nav_sanctuary_description),
@@ -175,7 +178,7 @@ internal fun PlayroomNavRail(
 
         NavRailItem(
             label = stringResource(R.string.nav_parents),
-            icon = Icons.Rounded.Lock,
+            icon = Icons.Outlined.Lock,
             isSelected = false,
             onClick = onParentsClick,
             accessibilityLabel = stringResource(R.string.nav_parents_description),
