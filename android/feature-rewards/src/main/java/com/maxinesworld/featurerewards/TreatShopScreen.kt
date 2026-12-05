@@ -1,6 +1,8 @@
 package com.maxinesworld.featurerewards
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -9,46 +11,41 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
-import androidx.compose.material3.TopAppBar
-import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Park
-import androidx.compose.material.icons.filled.Pets
 import androidx.compose.material.icons.filled.SetMeal
 import androidx.compose.material.icons.filled.ShoppingBasket
 import androidx.compose.material.icons.filled.Weekend
+import com.maxinesworld.coredesignsystem.components.CreamCard
+import com.maxinesworld.coredesignsystem.components.IconTile
+import com.maxinesworld.coredesignsystem.components.PlayPrimaryButton
+import com.maxinesworld.coredesignsystem.components.PlaySecondaryButton
+import com.maxinesworld.coredesignsystem.components.PlayTopBar
+import com.maxinesworld.coredesignsystem.components.StatusChip
+import com.maxinesworld.coredesignsystem.components.StatusChipKind
+import com.maxinesworld.coredesignsystem.components.WhiteCard
+import com.maxinesworld.coredesignsystem.theme.Coral
+import com.maxinesworld.coredesignsystem.theme.Ink
+import com.maxinesworld.coredesignsystem.theme.PlayType
+import com.maxinesworld.coredesignsystem.theme.PlayroomColors
 import com.maxinesworld.coredesignsystem.theme.VillageTeal
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -57,9 +54,6 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import javax.inject.Inject
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-
-private val TreatShopCream = Color(0xFFFFF7E8)
-private val TreatShopInk = Color(0xFF183B4A)
 
 data class TreatShopUiState(
     val coins: Int = 0,
@@ -98,7 +92,6 @@ class TreatShopViewModel @Inject constructor(
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun TreatShopScreen(
     childId: String,
@@ -114,54 +107,62 @@ fun TreatShopScreen(
     )
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun TreatShopContent(
     state: TreatShopUiState,
     onBack: () -> Unit,
     onPurchase: (TreatShopItem) -> Unit,
 ) {
-    Scaffold(
-        containerColor = TreatShopCream,
-        topBar = {
-            TopAppBar(
-                title = { Text("Milo's Sanctuary Workshop") },
-                navigationIcon = {
-                    IconButton(onClick = onBack) {
-                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back", tint = TreatShopInk)
-                    }
-                },
-                colors = TopAppBarDefaults.topAppBarColors(containerColor = TreatShopCream),
-            )
-        },
-    ) { padding ->
+    val playroomBackdrop = Brush.verticalGradient(
+        0f to PlayroomColors.GoldTop,
+        0.40f to PlayroomColors.GoldMid,
+        1f to Coral,
+    )
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(playroomBackdrop),
+    ) {
         Column(
-            modifier = Modifier.fillMaxSize().padding(padding).padding(horizontal = 24.dp),
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(start = 32.dp, end = 32.dp, top = 24.dp, bottom = 16.dp),
         ) {
-            Text(
-                "Use tokens from your lessons to add a decoration to Milo's sanctuary.",
-                style = MaterialTheme.typography.bodyLarge,
-                color = TreatShopInk,
+            PlayTopBar(
+                title = "Milo's Sanctuary Workshop",
+                eyebrow = "Treat Shop",
+                onBack = onBack,
+                backContentDescription = "Back",
             )
-            Spacer(Modifier.height(16.dp))
-            Text(
-                "${state.coins} sanctuary tokens",
-                fontWeight = FontWeight.ExtraBold,
-                fontSize = 22.sp,
-                color = VillageTeal,
-                modifier = Modifier.semantics {
-                    contentDescription = "${state.coins} sanctuary tokens available"
-                },
-            )
-            state.message?.let { message ->
+            Spacer(Modifier.height(20.dp))
+            CreamCard(
+                modifier = Modifier.fillMaxWidth(),
+                contentPadding = PaddingValues(18.dp),
+            ) {
                 Text(
-                    message,
-                    color = VillageTeal,
-                    fontWeight = FontWeight.Bold,
-                    modifier = Modifier
-                        .padding(top = 8.dp)
-                        .semantics { liveRegion = LiveRegionMode.Polite },
+                    "Use tokens from your lessons to add a decoration to Milo's sanctuary.",
+                    style = PlayType.Body,
+                    color = Ink,
                 )
+                Spacer(Modifier.height(10.dp))
+                Text(
+                    "${state.coins} sanctuary tokens",
+                    style = PlayType.CardTitle,
+                    color = VillageTeal,
+                    modifier = Modifier.semantics {
+                        contentDescription = "${state.coins} sanctuary tokens available"
+                    },
+                )
+                state.message?.let { message ->
+                    Text(
+                        message,
+                        style = PlayType.Label,
+                        color = VillageTeal,
+                        modifier = Modifier
+                            .padding(top = 8.dp)
+                            .semantics { liveRegion = LiveRegionMode.Polite },
+                    )
+                }
             }
             LazyColumn(
                 modifier = Modifier.fillMaxSize(),
@@ -190,33 +191,44 @@ private fun TreatShopItemCard(
     affordable: Boolean,
     onPurchase: () -> Unit,
 ) {
-    Card(
+    WhiteCard(
         modifier = Modifier.fillMaxWidth(),
-        shape = androidx.compose.foundation.shape.RoundedCornerShape(16.dp),
-        colors = CardDefaults.cardColors(containerColor = androidx.compose.ui.graphics.Color.White),
+        contentPadding = PaddingValues(18.dp),
     ) {
         Row(
-            modifier = Modifier.fillMaxWidth().padding(16.dp),
+            modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Icon(
-                imageVector = treatIcon(item.iconKey),
-                contentDescription = item.name,
+            IconTile(
+                background = PlayroomColors.TealTile,
                 tint = VillageTeal,
-                modifier = Modifier.size(56.dp),
+                icon = treatIcon(item.iconKey),
+                contentDescription = item.name,
+                size = 56.dp,
             )
-            Column(Modifier.weight(1f).padding(horizontal = 12.dp)) {
-                Text(item.name, fontWeight = FontWeight.ExtraBold, color = TreatShopInk)
-                Text(item.description, style = MaterialTheme.typography.bodyMedium, color = TreatShopInk)
-                Text(item.perk, fontSize = 12.sp, fontWeight = FontWeight.Bold, color = VillageTeal)
-                Text("${item.cost} tokens", color = TreatShopInk, fontWeight = FontWeight.Bold, fontSize = 13.sp)
+            Column(Modifier.weight(1f).padding(horizontal = 16.dp)) {
+                Text(item.name, style = PlayType.CardTitleS, color = Ink)
+                Text(item.description, style = PlayType.BodyS, color = PlayroomColors.Muted)
+                Spacer(Modifier.height(6.dp))
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    StatusChip(text = item.perk, kind = StatusChipKind.Success, compact = true)
+                    Text("${item.cost} tokens", style = PlayType.LabelS, color = Ink)
+                }
             }
-            Button(
-                onClick = onPurchase,
-                enabled = !owned && affordable,
-                colors = ButtonDefaults.buttonColors(containerColor = VillageTeal),
-            ) {
-                Text(if (owned) "Owned" else if (affordable) "Get it" else "Need more")
+            if (!owned && affordable) {
+                PlayPrimaryButton(
+                    text = "Get it",
+                    onClick = onPurchase,
+                )
+            } else {
+                PlaySecondaryButton(
+                    text = if (owned) "Owned" else "Need more",
+                    onClick = onPurchase,
+                    enabled = false,
+                )
             }
         }
     }

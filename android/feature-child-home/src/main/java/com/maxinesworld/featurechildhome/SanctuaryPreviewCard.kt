@@ -144,7 +144,7 @@ internal fun SanctuaryPreview(
                 Text(
                     stringResource(R.string.home_sanctuary_title),
                     color = PlayInk,
-                    fontWeight = FontWeight.ExtraBold,
+                    fontWeight = FontWeight.Bold,
                     fontSize = 17.sp,
                     modifier = Modifier.weight(1f),
                 )
@@ -155,7 +155,7 @@ internal fun SanctuaryPreview(
                         sanctuary.totalPieces,
                     ),
                     color = PlayTeal,
-                    fontWeight = FontWeight.ExtraBold,
+                    fontWeight = FontWeight.Bold,
                     fontSize = 15.sp,
                 )
             }
@@ -199,7 +199,7 @@ internal fun SanctuaryPreview(
                         Text(
                             stringResource(R.string.home_sanctuary_board_title),
                             color = PlayInk,
-                            fontWeight = FontWeight.ExtraBold,
+                            fontWeight = FontWeight.Bold,
                             fontSize = 15.sp,
                         )
                         Text(
@@ -275,7 +275,7 @@ internal fun SanctuaryPreview(
                             Text(
                                 stringResource(R.string.home_sanctuary_next_reward),
                                 color = PlayTeal,
-                                fontWeight = FontWeight.ExtraBold,
+                                fontWeight = FontWeight.Bold,
                                 fontSize = 15.sp,
                             )
                             Text(
@@ -322,7 +322,7 @@ internal fun SanctuaryPreview(
             ) {
                 Text(
                     stringResource(R.string.home_sanctuary_workshop),
-                    fontWeight = FontWeight.ExtraBold,
+                    fontWeight = FontWeight.Bold,
                     fontSize = 15.sp,
                 )
             }
@@ -462,7 +462,7 @@ private fun SanctuaryPieceInspectionDialog(
                     Text(
                         piece.name,
                         style = MaterialTheme.typography.titleLarge,
-                        fontWeight = FontWeight.ExtraBold,
+                        fontWeight = FontWeight.Bold,
                         color = PlayInk,
                     )
                     Text(
@@ -584,7 +584,7 @@ internal fun WildlifeStickersPreview(
                 Text(
                     stringResource(R.string.home_sticker_book),
                     color = PlayInk,
-                    fontWeight = FontWeight.ExtraBold,
+                    fontWeight = FontWeight.Bold,
                     fontSize = 16.sp, lineHeight = 22.sp,
                     maxLines = 1,
                     modifier = Modifier.weight(1f),
@@ -661,7 +661,7 @@ private fun StickerSlot(sticker: StickerUi) {
         if (sticker.won) {
             Icon(Icons.Default.Pets, contentDescription = null, tint = PlayTeal, modifier = Modifier.size(24.dp))
         } else {
-            Text("?", color = PlayroomColors.StickerLockedText, fontWeight = FontWeight.Black, fontSize = 16.sp)
+            Text("?", color = PlayroomColors.StickerLockedText, fontWeight = FontWeight.Bold, fontSize = 16.sp)
         }
     }
 }

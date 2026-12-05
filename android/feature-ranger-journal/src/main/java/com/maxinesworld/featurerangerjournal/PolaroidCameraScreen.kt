@@ -15,8 +15,10 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
@@ -26,12 +28,9 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.PhotoCamera
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
-import androidx.compose.material3.FilledIconButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -52,17 +51,20 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
+import com.maxinesworld.coredesignsystem.components.PlayPrimaryButton
+import com.maxinesworld.coredesignsystem.components.PlaySecondaryButton
+import com.maxinesworld.coredesignsystem.components.bottomLip
+import com.maxinesworld.coredesignsystem.theme.Coral
+import com.maxinesworld.coredesignsystem.theme.Cream
+import com.maxinesworld.coredesignsystem.theme.Ink
+import com.maxinesworld.coredesignsystem.theme.PlayType
+import com.maxinesworld.coredesignsystem.theme.White
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
-
-private val CameraInk = Color(0xFF183B4A)
-private val CameraWhite = Color(0xFFFFFFFF)
-private val CameraCoral = Color(0xFFF47C6B)
 
 /** Soft mechanical shutter click via SoundPool. */
 class ShutterSoundPlayer(context: Context) : AutoCloseable {
@@ -122,7 +124,7 @@ fun PolaroidCameraScreen(
 
     val selectedScene = JournalScenes.byId(selectedSceneId) ?: JournalScenes.tarsier
 
-    Box(modifier.fillMaxSize().background(Color(0xFF1A2A3A))) {
+    Box(modifier.fillMaxSize().background(Ink)) {
         // Viewfinder: full-bleed scene art
         Canvas(Modifier.fillMaxSize().semantics { contentDescription = cameraHint }) {
             drawScene(selectedScene)
@@ -137,7 +139,7 @@ fun PolaroidCameraScreen(
                     Modifier
                         .align(corner)
                         .size(34.dp)
-                        .border(3.dp, CameraWhite.copy(alpha = 0.8f), RoundedCornerShape(8.dp))
+                        .border(3.dp, White.copy(alpha = 0.8f), RoundedCornerShape(8.dp))
                 )
             }
         }
@@ -145,7 +147,8 @@ fun PolaroidCameraScreen(
             Modifier
                 .fillMaxWidth()
                 .align(Alignment.BottomCenter)
-                .background(Color.Black.copy(alpha = 0.35f))
+                .background(Ink.copy(alpha = 0.72f))
+                .navigationBarsPadding()
                 .padding(vertical = 12.dp),
         ) {
             Column(horizontalAlignment = Alignment.CenterHorizontally) {
@@ -174,46 +177,53 @@ fun PolaroidCameraScreen(
                 Spacer(Modifier.height(4.dp))
                 Text(
                     cameraHint,
-                    color = CameraWhite,
-                    fontSize = 15.sp,
-                    fontWeight = FontWeight.SemiBold,
+                    style = PlayType.LabelS,
+                    color = White,
                     textAlign = TextAlign.Center,
                     modifier = Modifier.padding(horizontal = 24.dp),
                 )
             }
         }
 
-        FilledIconButton(
-            onClick = onBack,
+        Box(
             modifier = Modifier
                 .align(Alignment.TopStart)
+                .statusBarsPadding()
                 .padding(16.dp)
-                .size(52.dp)
+                .size(56.dp)
+                .bottomLip(18.dp, 3.dp, Color(0x215C2E00))
+                .clip(RoundedCornerShape(18.dp))
+                .background(Cream)
+                .clickable(role = Role.Button, onClick = onBack)
                 .semantics { contentDescription = backLabel },
+            contentAlignment = Alignment.Center,
         ) {
-            Icon(Icons.AutoMirrored.Filled.ArrowBack, backLabel)
+            Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = null, tint = Ink, modifier = Modifier.size(26.dp))
         }
 
         if (flash) {
-            Box(Modifier.fillMaxSize().background(CameraWhite.copy(alpha = 0.92f)))
+            Box(Modifier.fillMaxSize().background(White.copy(alpha = 0.92f)))
         }
     }
 
     if (showNoteDialog) {
         AlertDialog(
             onDismissRequest = { showNoteDialog = false },
-            title = { Text(stringResource(R.string.ranger_caption_hint)) },
+            shape = RoundedCornerShape(28.dp),
+            containerColor = White,
+            title = { Text(stringResource(R.string.ranger_caption_hint), style = PlayType.CardTitle, color = Ink) },
             text = {
                 OutlinedTextField(
                     value = noteText,
                     onValueChange = { noteText = it.take(120) },
-                    placeholder = { Text(captionHint) },
+                    placeholder = { Text(captionHint, style = PlayType.Body) },
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth(),
                 )
             },
             confirmButton = {
-                Button(
+                PlayPrimaryButton(
+                    text = savePhotoLabel,
                     modifier = Modifier.testTag("journal-save"),
                     enabled = !saving,
                     onClick = {
@@ -228,10 +238,11 @@ fun PolaroidCameraScreen(
                             }
                         }
                     },
-                ) { Text(savePhotoLabel) }
+                )
             },
             dismissButton = {
-                TextButton(
+                PlaySecondaryButton(
+                    text = skipNoteLabel,
                     enabled = !saving,
                     onClick = {
                         saving = true
@@ -245,7 +256,7 @@ fun PolaroidCameraScreen(
                             }
                         }
                     },
-                ) { Text(skipNoteLabel) }
+                )
             },
         )
     }
@@ -254,37 +265,31 @@ fun PolaroidCameraScreen(
 @Composable
 private fun SceneChip(scene: JournalScene, selected: Boolean, onClick: () -> Unit) {
     val label = sceneDisplayName(scene.id)
-    androidx.compose.material3.Card(
-        onClick = onClick,
-        shape = RoundedCornerShape(16.dp),
-        colors = androidx.compose.material3.CardDefaults.cardColors(
-            containerColor = if (selected) CameraWhite else Color.Black.copy(alpha = 0.35f)
-        ),
+    Row(
         modifier = Modifier
-            .height(40.dp)
+            .height(56.dp)
+            .clip(RoundedCornerShape(16.dp))
+            .background(if (selected) White else Ink.copy(alpha = 0.72f))
+            .clickable(role = Role.Button, onClick = onClick)
             .semantics {
                 contentDescription = label
-                role = Role.Button
-            },
+                this.selected = selected
+            }
+            .padding(horizontal = 16.dp),
+        verticalAlignment = Alignment.CenterVertically,
     ) {
-        Row(
-            Modifier.padding(horizontal = 14.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Box(
-                Modifier
-                    .size(18.dp)
-                    .clip(CircleShape)
-                    .background(Color(scene.accent))
-            )
-            Spacer(Modifier.width(8.dp))
-            Text(
-                label,
-                color = if (selected) CameraInk else CameraWhite,
-                fontSize = 14.sp,
-                fontWeight = FontWeight.Bold,
-            )
-        }
+        Box(
+            Modifier
+                .size(18.dp)
+                .clip(CircleShape)
+                .background(Color(scene.accent))
+        )
+        Spacer(Modifier.width(8.dp))
+        Text(
+            label,
+            style = PlayType.LabelS,
+            color = if (selected) Ink else White,
+        )
     }
 }
 
@@ -294,7 +299,7 @@ private fun ShutterButton(onClick: () -> Unit, label: String) {
         modifier = Modifier
             .size(78.dp)
             .clip(CircleShape)
-            .background(CameraWhite.copy(alpha = 0.25f))
+            .background(White.copy(alpha = 0.25f))
             .clickable(role = Role.Button, onClickLabel = label, onClick = onClick)
             .semantics { contentDescription = label }
             .testTag("journal-shutter"),
@@ -304,10 +309,10 @@ private fun ShutterButton(onClick: () -> Unit, label: String) {
             Modifier
                 .size(62.dp)
                 .clip(CircleShape)
-                .background(CameraCoral),
+                .background(Coral),
             contentAlignment = Alignment.Center,
         ) {
-            Icon(Icons.Filled.PhotoCamera, contentDescription = null, tint = CameraWhite, modifier = Modifier.size(30.dp))
+            Icon(Icons.Filled.PhotoCamera, contentDescription = null, tint = White, modifier = Modifier.size(30.dp))
         }
     }
 }

@@ -30,6 +30,7 @@ import com.maxinesworld.coremodel.CollectibleBadge
 import com.maxinesworld.coremodel.LocalDateChangeSource
 import com.maxinesworld.coremodel.currentLearningStreak
 import com.maxinesworld.coremodel.localLearningDates
+import com.maxinesworld.coredesignsystem.components.*
 import com.maxinesworld.coredesignsystem.theme.*
 import com.maxinesworld.featurerewards.BadgeLoader
 import com.maxinesworld.corenetwork.AppUpdateManager
@@ -547,26 +548,29 @@ fun ParentDashboardScreen(childId: String, onBack: () -> Unit, viewModel: Parent
     LaunchedEffect(Unit) { dbQuarantinedAt = DatabaseCorruptionGuard.quarantinedAt(context) }
     LaunchedEffect(childId) { viewModel.load(childId) }
 
-    Column(Modifier.fillMaxSize()) {
-        TopAppBar(
-            title = { Text("Parent Dashboard", fontWeight = FontWeight.Bold) },
-            navigationIcon = {
-                IconButton(onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back") }
-            },
-            colors = TopAppBarDefaults.topAppBarColors(containerColor = VillageTeal, titleContentColor = White, navigationIconContentColor = White)
-        )
+    Column(Modifier.fillMaxSize().background(Cream)) {
+        Box(Modifier.padding(start = 32.dp, end = 32.dp, top = 24.dp, bottom = 12.dp)) {
+            PlayTopBar(
+                title = "Parent Dashboard",
+                eyebrow = "Caregiver",
+                onBack = onBack,
+                backContentDescription = "Back",
+            )
+        }
 
         if (state.isLoading) {
-            Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                CircularProgressIndicator(color = VillageTeal)
+            Box(Modifier.fillMaxSize().padding(32.dp), contentAlignment = Alignment.Center) {
+                PlayLoadingPanel()
             }
         } else if (state.loadError != null) {
             // Never fall through to the stat cards: default zeros would read as real progress.
-            Box(Modifier.fillMaxSize().padding(24.dp), contentAlignment = Alignment.Center) {
-                Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                    Text(state.loadError.orEmpty(), style = MaterialTheme.typography.bodyLarge, color = Color(0xFF5C0000))
-                    Spacer(Modifier.height(16.dp))
-                    Button(onClick = viewModel::retry) { Text("Retry") }
+            Box(Modifier.fillMaxSize().padding(32.dp), contentAlignment = Alignment.Center) {
+                HeroCard(contentPadding = PaddingValues(28.dp)) {
+                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                        Text(state.loadError.orEmpty(), style = PlayType.Body, color = ReviewText)
+                        Spacer(Modifier.height(16.dp))
+                        PlayPrimaryButton(text = "Retry", onClick = viewModel::retry)
+                    }
                 }
             }
         } else {
@@ -575,21 +579,27 @@ fun ParentDashboardScreen(childId: String, onBack: () -> Unit, viewModel: Parent
                     .fillMaxSize()
                     .background(Cream)
                     .verticalScroll(rememberScrollState())
-                    .padding(horizontal = 24.dp, vertical = 24.dp),
-                verticalArrangement = Arrangement.spacedBy(24.dp)
+                    .padding(horizontal = 32.dp, vertical = 16.dp),
+                verticalArrangement = Arrangement.spacedBy(20.dp)
             ) {
                 dbQuarantinedAt?.let { stamp ->
-                    Card(colors = CardDefaults.cardColors(containerColor = Color(0xFFFFE0E0))) {
+                    Surface(
+                        shape = RoundedCornerShape(20.dp),
+                        color = PlayroomColors.ReviewTint,
+                        border = androidx.compose.foundation.BorderStroke(2.dp, Review),
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
                         Row(Modifier.padding(16.dp), verticalAlignment = Alignment.Top) {
-                            Icon(Icons.Filled.Warning, contentDescription = null, tint = Color(0xFF8B1A1A))
+                            Icon(Icons.Filled.Warning, contentDescription = null, tint = ReviewText)
                             Spacer(Modifier.width(12.dp))
                             Column {
-                                Text("Database copy kept for support", fontWeight = FontWeight.Bold, color = Color(0xFF5C0000))
+                                Text("Database copy kept for support", style = PlayType.Label, color = ReviewText)
                                 Text(
                                     "We found a damaged database and kept a copy (" +
                                         "${DatabaseCorruptionGuard.DB_NAME}.corrupt-$stamp) instead of deleting it. " +
                                         "The app started with a fresh database. Contact support to restore.",
-                                    color = Color(0xFF5C0000),
+                                    style = PlayType.BodyS,
+                                    color = Ink,
                                 )
                             }
                         }
@@ -597,15 +607,21 @@ fun ParentDashboardScreen(childId: String, onBack: () -> Unit, viewModel: Parent
                 }
 
                 if (state.clockMovedBack) {
-                    Card(colors = CardDefaults.cardColors(containerColor = Color(0xFFFFF3CD))) {
+                    Surface(
+                        shape = RoundedCornerShape(20.dp),
+                        color = PlayroomColors.GoldChip,
+                        border = androidx.compose.foundation.BorderStroke(2.dp, SunshineGold),
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
                         Row(Modifier.padding(16.dp), verticalAlignment = Alignment.Top) {
-                            Icon(Icons.Filled.Warning, contentDescription = null, tint = Color(0xFF8A6D3B))
+                            Icon(Icons.Filled.Warning, contentDescription = null, tint = PlayroomColors.KeepsakeHeading)
                             Spacer(Modifier.width(12.dp))
                             Column {
-                                Text("Tablet clock moved backwards", fontWeight = FontWeight.Bold, color = Color(0xFF5C4300))
+                                Text("Tablet clock moved backwards", style = PlayType.Label, color = PlayroomColors.KeepsakeHeading)
                                 Text(
                                     "Daily quests and new reward breaks are paused until the date and time are correct. Nothing was deleted.",
-                                    color = Color(0xFF5C4300),
+                                    style = PlayType.BodyS,
+                                    color = Ink,
                                 )
                             }
                         }
@@ -615,14 +631,14 @@ fun ParentDashboardScreen(childId: String, onBack: () -> Unit, viewModel: Parent
                 ProgressRecoveryCard()
 
                 // Child info card
-                Card(colors = CardDefaults.cardColors(containerColor = VillageTeal.copy(alpha = 0.08f))) {
-                    Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
+                WhiteCard(modifier = Modifier.fillMaxWidth(), contentPadding = PaddingValues(20.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
                         Column(Modifier.weight(1f)) {
-                            Text(state.childName, fontWeight = FontWeight.Bold, fontSize = 22.sp, color = Ink)
-                            Text("Grade ${state.grade}", fontSize = 16.sp, color = Ink.copy(alpha = 0.6f))
+                            Text(state.childName, style = PlayType.CardTitle, color = Ink)
+                            Text("Grade ${state.grade}", style = PlayType.Body, color = PlayroomColors.Muted)
                         }
                         Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-                            StatBadge("Star", state.totalStars, SunshineGold)
+                            StatBadge("Star", state.totalStars, HeritageGold)
                             StatBadge("Coin", state.totalCoins, VillageTeal)
                         }
                     }
@@ -633,30 +649,24 @@ fun ParentDashboardScreen(childId: String, onBack: () -> Unit, viewModel: Parent
                 CaregiverPhrasesDeck()
 
                 // App Update Card for LAN & Guest VLAN
-                Card(
-                    colors = CardDefaults.cardColors(containerColor = Color.White),
-                    shape = RoundedCornerShape(18.dp),
-                ) {
-                    Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                WhiteCard(modifier = Modifier.fillMaxWidth(), contentPadding = PaddingValues(20.dp)) {
+                    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                         Row(
                             modifier = Modifier.fillMaxWidth(),
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(12.dp)
                         ) {
-                            Box(
-                                modifier = Modifier
-                                    .size(44.dp)
-                                    .clip(RoundedCornerShape(12.dp))
-                                    .background(VillageTeal.copy(alpha = 0.12f)),
-                                contentAlignment = Alignment.Center
-                            ) {
-                                Icon(Icons.Default.SystemUpdate, contentDescription = null, tint = VillageTeal)
-                            }
+                            IconTile(
+                                background = PlayroomColors.TealTile,
+                                tint = VillageTeal,
+                                icon = Icons.Default.SystemUpdate,
+                                contentDescription = null,
+                                size = 48.dp,
+                            )
                             Column(Modifier.weight(1f)) {
                                 Text(
                                     "App Updates (Local DreamNAS)",
-                                    fontWeight = FontWeight.Bold,
-                                    fontSize = 16.sp,
+                                    style = PlayType.CardTitleS,
                                     color = Ink
                                 )
                                 val packageInfo = remember(context) {
@@ -671,263 +681,208 @@ fun ParentDashboardScreen(childId: String, onBack: () -> Unit, viewModel: Parent
                                 val installedVersion = packageInfo?.versionName ?: "Unknown"
                                 Text(
                                     "Installed: v$installedVersion (code ${installedVersionCode ?: "?"}) · Direct update over Wi-Fi",
-                                    fontSize = 13.sp,
-                                    color = Ink.copy(alpha = 0.6f)
+                                    style = PlayType.BodyS,
+                                    color = PlayroomColors.Muted
                                 )
                             }
                         }
 
                         if (state.isUpdatingApp) {
-                            Spacer(Modifier.height(4.dp))
-                            LinearProgressIndicator(
-                                progress = { state.updateProgress },
-                                modifier = Modifier.fillMaxWidth().height(8.dp).clip(RoundedCornerShape(4.dp)),
-                                color = VillageTeal,
-                                trackColor = VillageTeal.copy(alpha = 0.2f),
+                            PlayProgressBar(
+                                progress = state.updateProgress,
+                                accent = VillageTeal,
+                                height = 8.dp,
                             )
                         }
 
                         if (state.updateStatusMessage != null) {
                             Text(
                                 state.updateStatusMessage!!,
-                                fontSize = 12.sp,
-                                fontWeight = FontWeight.Medium,
+                                style = PlayType.LabelS,
                                 color = VillageTeal
                             )
                         }
 
-                        Button(
+                        PlayPrimaryButton(
+                            text = if (state.isUpdatingApp) "Downloading Update..." else "Check & Install Latest Update",
                             onClick = { viewModel.downloadAndInstallUpdate() },
                             enabled = !state.isUpdatingApp,
-                            colors = ButtonDefaults.buttonColors(containerColor = VillageTeal),
-                            shape = RoundedCornerShape(12.dp),
-                            modifier = Modifier.fillMaxWidth()
-                        ) {
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(8.dp)
-                            ) {
-                                if (state.isUpdatingApp) {
-                                    CircularProgressIndicator(
-                                        modifier = Modifier.size(16.dp),
-                                        color = Color.White,
-                                        strokeWidth = 2.dp
-                                    )
-                                }
-                                Text(
-                                    if (state.isUpdatingApp) "Downloading Update..." else "Check & Install Latest Update",
-                                    fontWeight = FontWeight.Bold,
-                                    color = Color.White
-                                )
-                            }
-                        }
+                            modifier = Modifier.fillMaxWidth(),
+                        )
                     }
                 }
 
                 // Manual Sticker Awarding Card
-                Card(
-                    colors = CardDefaults.cardColors(containerColor = Color.White),
-                    shape = RoundedCornerShape(18.dp),
-                ) {
-                    Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                WhiteCard(modifier = Modifier.fillMaxWidth(), contentPadding = PaddingValues(20.dp)) {
+                    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                         Row(
                             modifier = Modifier.fillMaxWidth(),
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(12.dp)
                         ) {
-                            Box(
-                                modifier = Modifier
-                                    .size(44.dp)
-                                    .clip(RoundedCornerShape(12.dp))
-                                    .background(SunshineGold.copy(alpha = 0.15f)),
-                                contentAlignment = Alignment.Center
-                            ) {
-                                Icon(Icons.Default.Stars, contentDescription = null, tint = SunshineGold)
-                            }
+                            IconTile(
+                                background = PlayroomColors.GoldChip,
+                                tint = HeritageGold,
+                                icon = Icons.Default.Stars,
+                                contentDescription = null,
+                                size = 48.dp,
+                            )
                             Column(Modifier.weight(1f)) {
                                 Text(
                                     "Manual Sticker Rewards",
-                                    fontWeight = FontWeight.Bold,
-                                    fontSize = 16.sp,
+                                    style = PlayType.CardTitleS,
                                     color = Ink
                                 )
                                 Text(
                                     "Unlocked: ${earnedBadgeIds.size} of ${availableBadges.size} Wildlife Stickers",
-                                    fontSize = 13.sp,
-                                    color = Ink.copy(alpha = 0.6f)
+                                    style = PlayType.BodyS,
+                                    color = PlayroomColors.Muted
                                 )
                             }
                         }
 
-                        Button(
+                        PlayPrimaryButton(
+                            text = "Award Animal Sticker to Maxine",
                             onClick = { showAwardStickerDialog = true },
-                            colors = ButtonDefaults.buttonColors(containerColor = SunshineGold),
-                            shape = RoundedCornerShape(12.dp),
-                            modifier = Modifier.fillMaxWidth()
-                        ) {
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(8.dp)
-                            ) {
-                                Icon(Icons.Default.CardGiftcard, contentDescription = null, tint = Ink)
-                                Text(
-                                    "Award Animal Sticker to Maxine",
-                                    fontWeight = FontWeight.Bold,
-                                    color = Ink
-                                )
-                            }
-                        }
+                            gold = true,
+                            modifier = Modifier.fillMaxWidth(),
+                            leading = {
+                                Icon(Icons.Default.CardGiftcard, contentDescription = null, tint = Molasses, modifier = Modifier.size(20.dp))
+                                Spacer(Modifier.width(8.dp))
+                            },
+                        )
                     }
                 }
 
                 // Mastery summary
-                Card {
-                    Row(Modifier.padding(16.dp).fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
-                        MasteryChip("Mastered", state.masterySummary.mastered, SuccessGreen)
-                        MasteryChip("Needs Review", state.masterySummary.needsReview, Coral)
+                WhiteCard(modifier = Modifier.fillMaxWidth(), contentPadding = PaddingValues(20.dp)) {
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
+                        MasteryChip("Mastered", state.masterySummary.mastered, SuccessGreenText)
+                        MasteryChip("Needs Review", state.masterySummary.needsReview, ReviewText)
                     }
                 }
 
                 // Subject progress
-                Text("Subject Progress", fontWeight = FontWeight.Bold, fontSize = 18.sp, color = Ink)
+                Text("Subject Progress", style = PlayType.CardTitle, color = Ink)
                 state.subjectProgress.forEach { sp ->
-                    Card(colors = CardDefaults.cardColors(containerColor = Color.White)) {
-                        Column(Modifier.padding(16.dp)) {
-                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                                Text(sp.label, fontWeight = FontWeight.Medium, fontSize = 16.sp, color = Ink)
-                                val lessonWord = if (sp.lessonsCompleted == 1) "lesson" else "lessons"
-                                Text("${sp.lessonsCompleted} $lessonWord · ${(sp.accuracy * 100).toInt()}% accuracy", fontSize = 14.sp, color = Ink.copy(alpha = 0.6f))
-                            }
-                            Spacer(Modifier.height(8.dp))
-                            LinearProgressIndicator(
-                                progress = { sp.accuracy.coerceIn(0f, 1f) },
-                                modifier = Modifier.fillMaxWidth().height(8.dp).clip(RoundedCornerShape(4.dp)),
-                                color = VillageTeal, trackColor = VillageTeal.copy(alpha = 0.15f)
-                            )
+                    WhiteCard(modifier = Modifier.fillMaxWidth(), contentPadding = PaddingValues(18.dp)) {
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                            Text(sp.label, style = PlayType.Label, color = Ink)
+                            val lessonWord = if (sp.lessonsCompleted == 1) "lesson" else "lessons"
+                            Text("${sp.lessonsCompleted} $lessonWord · ${(sp.accuracy * 100).toInt()}% accuracy", style = PlayType.BodyS, color = PlayroomColors.Muted)
                         }
+                        Spacer(Modifier.height(8.dp))
+                        PlayProgressBar(
+                            progress = sp.accuracy.coerceIn(0f, 1f),
+                            accent = VillageTeal,
+                            height = 8.dp,
+                        )
                     }
                 }
 
                 // Recent activity
                 if (state.recentActivity.isNotEmpty()) {
-                    Text("Recent Activity", fontWeight = FontWeight.Bold, fontSize = 18.sp, color = Ink)
-                    Card(colors = CardDefaults.cardColors(containerColor = Color.White)) {
-                        Column(Modifier.padding(16.dp)) {
-                            state.recentActivity.forEach { activity ->
-                                Row(Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
-                                    Icon(Icons.Default.CheckCircle, "Done", tint = SuccessGreen, modifier = Modifier.size(18.dp))
-                                    Spacer(Modifier.width(8.dp))
-                                    Text(activity, fontSize = 14.sp, color = Ink.copy(alpha = 0.8f))
-                                }
+                    Text("Recent Activity", style = PlayType.CardTitle, color = Ink)
+                    WhiteCard(modifier = Modifier.fillMaxWidth(), contentPadding = PaddingValues(18.dp)) {
+                        state.recentActivity.forEachIndexed { idx, activity ->
+                            Row(Modifier.fillMaxWidth().padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                                Icon(Icons.Default.CheckCircle, "Done", tint = SuccessGreen, modifier = Modifier.size(18.dp))
+                                Spacer(Modifier.width(8.dp))
+                                Text(activity, style = PlayType.BodyS, color = Ink)
+                            }
+                            if (idx < state.recentActivity.lastIndex) {
+                                HorizontalDivider(color = PlayroomColors.Divider, thickness = 1.dp)
                             }
                         }
                     }
                 } else {
-                    Card(colors = CardDefaults.cardColors(containerColor = Color.White)) {
-                        Text("No learning activity yet — completed lessons will appear here.", modifier = Modifier.padding(16.dp), fontSize = 15.sp, color = Ink.copy(alpha = 0.5f))
+                    WhiteCard(modifier = Modifier.fillMaxWidth(), contentPadding = PaddingValues(18.dp)) {
+                        Text("No learning activity yet — completed lessons will appear here.", style = PlayType.Body, color = PlayroomColors.Muted)
                     }
                 }
 
-                Spacer(Modifier.height(16.dp))
-
                 // Day streak — consecutive local days with learning activity
                 if (state.streakDays > 0) {
-                    Card(colors = CardDefaults.cardColors(containerColor = SunshineGold.copy(alpha = 0.08f))) {
-                        Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
-                            Icon(Icons.Default.LocalFireDepartment, "Streak", tint = Coral, modifier = Modifier.size(32.dp))
+                    WhiteCard(modifier = Modifier.fillMaxWidth(), contentPadding = PaddingValues(18.dp)) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            IconTile(
+                                background = PlayroomColors.ReviewTint,
+                                tint = Coral,
+                                icon = Icons.Default.LocalFireDepartment,
+                                contentDescription = "Streak",
+                                size = 48.dp,
+                            )
                             Spacer(Modifier.width(12.dp))
                             Column {
-                                Text("${state.streakDays} day streak!", fontWeight = FontWeight.Bold, fontSize = 18.sp, color = Coral)
-                                Text("Keep learning every day to grow your Playroom", fontSize = 14.sp, color = Ink.copy(alpha = 0.6f))
+                                Text("${state.streakDays} day streak!", style = PlayType.CardTitleS, color = Ink)
+                                Text("Keep learning every day to grow your Playroom", style = PlayType.BodyS, color = PlayroomColors.Muted)
                             }
                         }
                     }
                 }
 
                 // Accredited Video Learning Stats Card
-                Card(
-                    colors = CardDefaults.cardColors(containerColor = Color.White),
-                    shape = RoundedCornerShape(18.dp),
-                ) {
-                    Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(12.dp)
-                        ) {
-                            Box(
-                                modifier = Modifier
-                                    .size(44.dp)
-                                    .clip(RoundedCornerShape(12.dp))
-                                    .background(VillageTeal.copy(alpha = 0.15f)),
-                                contentAlignment = Alignment.Center
-                            ) {
-                                Icon(Icons.Default.PlayCircle, contentDescription = null, tint = VillageTeal)
-                            }
-                            Column(Modifier.weight(1f)) {
-                                Text(
-                                    "Accredited Video Learning",
-                                    fontWeight = FontWeight.Bold,
-                                    fontSize = 16.sp,
-                                    color = Ink
-                                )
-                                val watchMinutes = state.accreditedWatchSeconds / 60
-                                Text(
-                                    "$watchMinutes mins accredited · ${state.passedVideoCount} video checks passed",
-                                    fontSize = 13.sp,
-                                    color = Ink.copy(alpha = 0.6f)
-                                )
-                            }
+                WhiteCard(modifier = Modifier.fillMaxWidth(), contentPadding = PaddingValues(18.dp)) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        IconTile(
+                            background = PlayroomColors.TealTile,
+                            tint = VillageTeal,
+                            icon = Icons.Default.PlayCircle,
+                            contentDescription = null,
+                            size = 48.dp,
+                        )
+                        Column(Modifier.weight(1f)) {
+                            Text(
+                                "Accredited Video Learning",
+                                style = PlayType.CardTitleS,
+                                color = Ink
+                            )
+                            val watchMinutes = state.accreditedWatchSeconds / 60
+                            Text(
+                                "$watchMinutes mins accredited · ${state.passedVideoCount} video checks passed",
+                                style = PlayType.BodyS,
+                                color = PlayroomColors.Muted
+                            )
                         }
                     }
                 }
 
                 // Smart Media Storage Management
-                Text("Offline Video Storage", fontWeight = FontWeight.Bold, fontSize = 18.sp, color = Ink)
-                Card(colors = CardDefaults.cardColors(containerColor = Color.White)) {
-                    Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text("Offline Video Storage", style = PlayType.CardTitle, color = Ink)
+                WhiteCard(modifier = Modifier.fillMaxWidth(), contentPadding = PaddingValues(18.dp)) {
+                    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                         Row(
                             Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.SpaceBetween,
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
-                            Column {
+                            Column(Modifier.weight(1f)) {
                                 Text(
                                     "Cached Video Lessons",
-                                    fontWeight = FontWeight.Bold,
-                                    fontSize = 15.sp,
+                                    style = PlayType.CardTitleS,
                                     color = Ink,
                                 )
                                 Text(
                                     "%.1f MB on device".format(state.storageUsedMb),
-                                    fontSize = 14.sp,
-                                    color = Ink.copy(alpha = 0.6f),
+                                    style = PlayType.BodyS,
+                                    color = PlayroomColors.Muted,
                                 )
                             }
-                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                Button(
+                            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                                PlaySecondaryButton(
+                                    text = if (state.isPreloadingMedia) "Loading..." else "Pre-cache Next 3",
                                     onClick = { viewModel.prefetchMedia(3) },
                                     enabled = !state.isPreloadingMedia,
-                                    colors = ButtonDefaults.buttonColors(containerColor = VillageTeal),
-                                    shape = RoundedCornerShape(10.dp),
-                                ) {
-                                    if (state.isPreloadingMedia) {
-                                        CircularProgressIndicator(
-                                            modifier = Modifier.size(14.dp),
-                                            color = Color.White,
-                                            strokeWidth = 2.dp
-                                        )
-                                    } else {
-                                        Text("Pre-cache Next 3", fontSize = 13.sp, color = Color.White)
-                                    }
-                                }
+                                )
                                 if (state.storageUsedMb > 0f) {
-                                    OutlinedButton(
+                                    PlaySecondaryButton(
+                                        text = "Free Space",
                                         onClick = { viewModel.clearMediaCache() },
-                                        shape = RoundedCornerShape(10.dp),
-                                    ) {
-                                        Text("Free Space", fontSize = 13.sp)
-                                    }
+                                    )
                                 }
                             }
                         }
@@ -936,33 +891,30 @@ fun ParentDashboardScreen(childId: String, onBack: () -> Unit, viewModel: Parent
                         if (statusMsg != null) {
                             Text(
                                 statusMsg,
-                                fontSize = 12.sp,
-                                fontWeight = FontWeight.Medium,
+                                style = PlayType.LabelS,
                                 color = VillageTeal
                             )
                         }
                     }
                 }
 
-                Spacer(Modifier.height(16.dp))
-
-                Card(colors = CardDefaults.cardColors(containerColor = SunshineGold.copy(alpha = 0.10f))) {
+                WhiteCard(modifier = Modifier.fillMaxWidth(), contentPadding = PaddingValues(18.dp)) {
                     Row(
-                        Modifier.fillMaxWidth().padding(16.dp),
+                        Modifier.fillMaxWidth(),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         Column(Modifier.weight(1f)) {
-                            Text("God mode", fontWeight = FontWeight.Bold, fontSize = 18.sp, color = Ink)
+                            Text("God mode", style = PlayType.CardTitleS, color = Ink)
                             Text(
                                 "Preview unlocks Playground, every sticker, and all sanctuary rewards for 30 minutes. Existing progress is not changed.",
-                                fontSize = 14.sp,
-                                color = Ink.copy(alpha = 0.65f),
+                                style = PlayType.BodyS,
+                                color = PlayroomColors.Muted,
                             )
                         }
                         Switch(
                             checked = state.godModeEnabled,
                             onCheckedChange = { enabled -> viewModel.setGodModeEnabled(childId, enabled) },
-                            modifier = Modifier.semantics {
+                            modifier = Modifier.sizeIn(minWidth = 56.dp, minHeight = 56.dp).semantics {
                                 contentDescription = if (state.godModeEnabled) "God mode enabled" else "God mode disabled"
                             },
                         )
@@ -1005,8 +957,10 @@ private fun AwardStickerDialog(
 ) {
     AlertDialog(
         onDismissRequest = onDismiss,
+        shape = RoundedCornerShape(28.dp),
+        containerColor = White,
         title = {
-            Text("Award Sticker to Child", fontWeight = FontWeight.Bold, color = Ink)
+            Text("Award Sticker to Child", style = PlayType.CardTitle, color = Ink)
         },
         text = {
             Column(
@@ -1016,8 +970,8 @@ private fun AwardStickerDialog(
             ) {
                 Text(
                     "Select a wildlife sticker to unlock immediately:",
-                    fontSize = 13.sp,
-                    color = Ink.copy(alpha = 0.7f),
+                    style = PlayType.BodyS,
+                    color = PlayroomColors.Muted,
                     modifier = Modifier.padding(bottom = 12.dp)
                 )
 
@@ -1035,77 +989,47 @@ private fun AwardStickerDialog(
                         val isEarned = badge.id in earnedBadgeIds
 
                         Surface(
-                            shape = RoundedCornerShape(12.dp),
-                            color = if (isEarned) VillageTeal.copy(alpha = 0.08f) else Color.White,
-                            border = androidx.compose.foundation.BorderStroke(
-                                1.dp,
-                                if (isEarned) VillageTeal.copy(alpha = 0.3f) else Ink.copy(alpha = 0.1f)
-                            ),
+                            shape = RoundedCornerShape(14.dp),
+                            color = if (isEarned) PlayroomColors.SuccessTint else Cream,
                             modifier = Modifier.fillMaxWidth()
                         ) {
                             Row(
                                 modifier = Modifier
                                     .fillMaxWidth()
+                                    .heightIn(min = 56.dp)
                                     .padding(12.dp),
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.spacedBy(12.dp)
                             ) {
-                                Box(
-                                    modifier = Modifier
-                                        .size(40.dp)
-                                        .clip(RoundedCornerShape(8.dp))
-                                        .background(if (isEarned) VillageTeal.copy(alpha = 0.15f) else SunshineGold.copy(alpha = 0.15f)),
-                                    contentAlignment = Alignment.Center
-                                ) {
-                                    Icon(
-                                        Icons.Default.Pets,
-                                        contentDescription = null,
-                                        tint = if (isEarned) VillageTeal else SunshineGold,
-                                        modifier = Modifier.size(24.dp)
-                                    )
-                                }
+                                IconTile(
+                                    background = if (isEarned) PlayroomColors.TealTile else PlayroomColors.GoldChip,
+                                    tint = if (isEarned) VillageTeal else HeritageGold,
+                                    icon = Icons.Default.Pets,
+                                    contentDescription = null,
+                                    size = 40.dp,
+                                )
 
                                 Column(modifier = Modifier.weight(1f)) {
                                     Text(
                                         badge.name,
-                                        fontWeight = FontWeight.Bold,
-                                        fontSize = 15.sp,
+                                        style = PlayType.Label,
                                         color = Ink
                                     )
                                     Text(
                                         "${badge.biome.replace('_', ' ').replaceFirstChar(Char::titlecase)} · ${badge.title}",
-                                        fontSize = 12.sp,
-                                        color = Ink.copy(alpha = 0.6f)
+                                        style = PlayType.BodyS,
+                                        color = PlayroomColors.Muted
                                     )
                                 }
 
                                 if (isEarned) {
-                                    Surface(
-                                        shape = RoundedCornerShape(8.dp),
-                                        color = VillageTeal.copy(alpha = 0.12f)
-                                    ) {
-                                        Text(
-                                            "Unlocked",
-                                            fontSize = 11.sp,
-                                            fontWeight = FontWeight.Bold,
-                                            color = VillageTeal,
-                                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
-                                        )
-                                    }
+                                    StatusChip(text = "Unlocked", kind = StatusChipKind.Success, compact = true)
                                 } else {
-                                    Button(
+                                    PlayPrimaryButton(
+                                        text = "Award",
                                         onClick = { onAward(badge) },
-                                        colors = ButtonDefaults.buttonColors(containerColor = SunshineGold),
-                                        shape = RoundedCornerShape(8.dp),
-                                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp)
-                                    ) {
-                                        Text(
-                                            "Award",
-                                            fontWeight = FontWeight.Bold,
-                                            fontSize = 12.sp,
-                                            color = Ink
-                                        )
-                                    }
+                                        gold = true,
+                                    )
                                 }
                             }
                         }
@@ -1114,9 +1038,7 @@ private fun AwardStickerDialog(
             }
         },
         confirmButton = {
-            TextButton(onClick = onDismiss) {
-                Text("Done", fontWeight = FontWeight.Bold, color = VillageTeal)
-            }
+            PlaySecondaryButton(text = "Done", onClick = onDismiss)
         }
     )
 }
@@ -1128,14 +1050,17 @@ private fun FilipinoLanguageLevelCard(selected: String, onSelected: (String) -> 
         "INTERMEDIATE" to "May Kaunti / Some Basics",
         "ADVANCED" to "Handa sa Baitang 3 / Grade Ready",
     )
-    Card(colors = CardDefaults.cardColors(containerColor = Color.White), shape = RoundedCornerShape(18.dp)) {
-        Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text("Filipino Language Level", fontWeight = FontWeight.Bold, fontSize = 18.sp, color = Ink)
-            Text("Choose the level that best describes your child today.", fontSize = 13.sp, color = Ink.copy(alpha = 0.65f))
+    WhiteCard(modifier = Modifier.fillMaxWidth(), contentPadding = PaddingValues(18.dp)) {
+        Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text("Filipino Language Level", style = PlayType.CardTitleS, color = Ink)
+            Text("Choose the level that best describes your child today.", style = PlayType.BodyS, color = PlayroomColors.Muted)
             choices.forEach { (value, label) ->
-                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Row(
+                    Modifier.fillMaxWidth().heightIn(min = 56.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
                     RadioButton(selected = selected == value, onClick = { onSelected(value) })
-                    Text(label, modifier = Modifier.weight(1f), color = Ink, fontSize = 15.sp)
+                    Text(label, modifier = Modifier.weight(1f), style = PlayType.Body, color = Ink)
                 }
             }
         }
@@ -1146,19 +1071,19 @@ private fun FilipinoLanguageLevelCard(selected: String, onSelected: (String) -> 
 private fun FilipinoFoundationsProgressCard(groups: List<FoundationsProgress>) {
     val completed = groups.sumOf { it.completed }
     val total = groups.sumOf { it.total }.coerceAtLeast(1)
-    Card(colors = CardDefaults.cardColors(containerColor = Color.White), shape = RoundedCornerShape(18.dp)) {
-        Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            Text("Filipino Foundations Progress", fontWeight = FontWeight.Bold, fontSize = 18.sp, color = Ink)
-            Text("$completed of 24 Pre-A1 micro-lessons complete", fontSize = 14.sp, color = Ink.copy(alpha = 0.65f))
-            LinearProgressIndicator(
-                progress = { completed.toFloat() / total },
-                modifier = Modifier.fillMaxWidth().height(8.dp).clip(RoundedCornerShape(4.dp)),
-                color = VillageTeal, trackColor = VillageTeal.copy(alpha = 0.15f),
+    WhiteCard(modifier = Modifier.fillMaxWidth(), contentPadding = PaddingValues(18.dp)) {
+        Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Text("Filipino Foundations Progress", style = PlayType.CardTitleS, color = Ink)
+            Text("$completed of 24 Pre-A1 micro-lessons complete", style = PlayType.BodyS, color = PlayroomColors.Muted)
+            PlayProgressBar(
+                progress = completed.toFloat() / total,
+                accent = VillageTeal,
+                height = 8.dp,
             )
             groups.forEach { group ->
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                    Text(group.label, fontSize = 14.sp, color = Ink)
-                    Text("${group.completed}/${group.total}", fontSize = 14.sp, fontWeight = FontWeight.Bold, color = VillageTeal)
+                    Text(group.label, style = PlayType.BodyS, color = Ink)
+                    Text("${group.completed}/${group.total}", style = PlayType.LabelS, color = VillageTeal)
                 }
             }
         }
@@ -1168,15 +1093,15 @@ private fun FilipinoFoundationsProgressCard(groups: List<FoundationsProgress>) {
 @Composable
 private fun StatBadge(label: String, value: Int, color: Color) {
     Column(horizontalAlignment = Alignment.CenterHorizontally) {
-        Text("$value", fontWeight = FontWeight.Bold, fontSize = 20.sp, color = color)
-        Text(label, fontSize = 12.sp, color = color.copy(alpha = 0.7f))
+        Text("$value", style = PlayType.CardTitleS, color = color)
+        Text(label, style = PlayType.LabelXS, color = PlayroomColors.Muted)
     }
 }
 
 @Composable
 private fun MasteryChip(label: String, count: Int, color: Color) {
     Column(horizontalAlignment = Alignment.CenterHorizontally) {
-        Text("$count", fontWeight = FontWeight.Bold, fontSize = 24.sp, color = color)
-        Text(label, fontSize = 13.sp, color = Ink.copy(alpha = 0.6f))
+        Text("$count", style = PlayType.CardTitle, color = color)
+        Text(label, style = PlayType.BodyS, color = PlayroomColors.Muted)
     }
 }

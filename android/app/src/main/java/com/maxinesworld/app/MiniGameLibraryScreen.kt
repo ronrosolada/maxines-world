@@ -4,6 +4,7 @@ import androidx.activity.compose.BackHandler
 import androidx.annotation.DrawableRes
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -23,21 +24,11 @@ import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.SportsEsports
 import androidx.compose.material.icons.filled.Timer
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
-import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -57,18 +48,28 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.disabled
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.maxinesworld.coredesignsystem.components.CreamCard
+import com.maxinesworld.coredesignsystem.components.HeroCard
+import com.maxinesworld.coredesignsystem.components.PlayLoadingPanel
+import com.maxinesworld.coredesignsystem.components.PlayPrimaryButton
+import com.maxinesworld.coredesignsystem.components.PlaySecondaryButton
+import com.maxinesworld.coredesignsystem.components.PlayTopBar
+import com.maxinesworld.coredesignsystem.components.StatusChip
+import com.maxinesworld.coredesignsystem.components.StatusChipKind
+import com.maxinesworld.coredesignsystem.components.WhiteCard
+import com.maxinesworld.coredesignsystem.components.bottomLip
 import com.maxinesworld.coredesignsystem.theme.Coral
 import com.maxinesworld.coredesignsystem.theme.Cream
 import com.maxinesworld.coredesignsystem.theme.Ink
 import com.maxinesworld.coredesignsystem.theme.LeafGreen
+import com.maxinesworld.coredesignsystem.theme.PlayType
+import com.maxinesworld.coredesignsystem.theme.PlayroomColors
+import com.maxinesworld.coredesignsystem.theme.ReviewText
 import com.maxinesworld.coredesignsystem.theme.SkyBlue
-import com.maxinesworld.coredesignsystem.theme.StoryPurple
 import com.maxinesworld.coredesignsystem.theme.SunshineGold
 import com.maxinesworld.coredesignsystem.theme.VillageTeal
 import com.maxinesworld.coredesignsystem.theme.White
@@ -118,7 +119,6 @@ private val BuiltInMiniGames = listOf(
     ),
 )
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun MiniGameLibraryScreen(
     childId: String,
@@ -179,66 +179,75 @@ fun MiniGameLibraryScreen(
             val breakExpired = current.remainingMillis <= 0L
             val minutes = current.remainingMillis / 60_000L
             val seconds = (current.remainingMillis % 60_000L) / 1_000L
-            Scaffold(
-                topBar = {
-                    TopAppBar(
-                        title = { Text("Mini Games") },
-                        navigationIcon = {
-                            IconButton(onClick = { if (consumeOnBack) finishBreak() else onBack() }) {
-                                Icon(
-                                    Icons.AutoMirrored.Filled.ArrowBack,
-                                    contentDescription = if (consumeOnBack) "Return to Playroom" else "Back to reward break",
-                                )
-                            }
-                        },
-                        actions = {
+            val backdrop = Brush.verticalGradient(
+                0f to PlayroomColors.GoldTop,
+                0.40f to PlayroomColors.GoldMid,
+                1f to Coral,
+            )
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(backdrop),
+            ) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(start = 32.dp, end = 32.dp, top = 24.dp, bottom = 16.dp),
+                ) {
+                    PlayTopBar(
+                        title = "Mini Games",
+                        eyebrow = "Reward Break",
+                        onBack = { if (consumeOnBack) finishBreak() else onBack() },
+                        backContentDescription = if (consumeOnBack) "Return to Playroom" else "Back to reward break",
+                        right = {
                             Row(
-                                modifier = Modifier.padding(end = 12.dp),
+                                modifier = Modifier
+                                    .bottomLip(999.dp, 3.dp, Color(0x215C2E00))
+                                    .clip(CircleShape)
+                                    .background(Cream)
+                                    .padding(horizontal = 16.dp, vertical = 10.dp),
                                 verticalAlignment = Alignment.CenterVertically,
                             ) {
-                                Icon(Icons.Default.Timer, contentDescription = "Time remaining", tint = VillageTeal)
+                                Icon(Icons.Default.Timer, contentDescription = "Time remaining", tint = if (breakExpired) ReviewText else VillageTeal)
                                 Text(
                                     "$minutes:${seconds.toString().padStart(2, '0')}",
-                                    modifier = Modifier.padding(start = 4.dp),
-                                    color = if (breakExpired) Coral else VillageTeal,
-                                    fontWeight = FontWeight.Bold,
+                                    modifier = Modifier.padding(start = 6.dp),
+                                    style = PlayType.Label,
+                                    color = if (breakExpired) ReviewText else Ink,
                                 )
                             }
                         },
                     )
-                },
-            ) { paddingValues ->
-                LazyVerticalGrid(
-                    columns = GridCells.Adaptive(minSize = 190.dp),
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .background(Cream)
-                        .padding(paddingValues),
-                    contentPadding = PaddingValues(horizontal = 24.dp, vertical = 16.dp),
-                    horizontalArrangement = Arrangement.spacedBy(16.dp),
-                    verticalArrangement = Arrangement.spacedBy(16.dp),
-                ) {
-                    item(span = { GridItemSpan(maxLineSpan) }) {
-                        LibraryHeader(
-                            durationMillis = current.durationMillis,
-                            breakExpired = breakExpired,
-                        )
-                    }
-                    item(span = { GridItemSpan(maxLineSpan) }) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.End,
-                        ) {
-                            TextButton(
-                                onClick = ::finishBreak,
-                                enabled = !returning,
+                    Spacer(Modifier.height(16.dp))
+                    LazyVerticalGrid(
+                        columns = GridCells.Adaptive(minSize = 190.dp),
+                        modifier = Modifier.weight(1f).fillMaxWidth(),
+                        contentPadding = PaddingValues(vertical = 8.dp),
+                        horizontalArrangement = Arrangement.spacedBy(16.dp),
+                        verticalArrangement = Arrangement.spacedBy(16.dp),
+                    ) {
+                        item(span = { GridItemSpan(maxLineSpan) }) {
+                            LibraryHeader(
+                                durationMillis = current.durationMillis,
+                                breakExpired = breakExpired,
+                            )
+                        }
+                        item(span = { GridItemSpan(maxLineSpan) }) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.End,
                             ) {
-                                Icon(Icons.Default.Home, contentDescription = "Playroom")
-                                Spacer(Modifier.width(6.dp))
-                                Text("Return to Playroom")
+                                PlaySecondaryButton(
+                                    text = "Return to Playroom",
+                                    onClick = ::finishBreak,
+                                    enabled = !returning,
+                                    leading = {
+                                        Icon(Icons.Default.Home, contentDescription = "Playroom", tint = VillageTeal, modifier = Modifier.size(20.dp))
+                                        Spacer(Modifier.width(6.dp))
+                                    },
+                                )
                             }
                         }
-                    }
                     item(span = { GridItemSpan(maxLineSpan) }) {
                         MenuSectionHeader(
                             title = "Maxine's World games",
@@ -315,6 +324,7 @@ fun MiniGameLibraryScreen(
                     item(span = { GridItemSpan(maxLineSpan) }) {
                         AttributionCard()
                     }
+                    }
                 }
             }
         }
@@ -324,38 +334,42 @@ fun MiniGameLibraryScreen(
 @Composable
 private fun LibraryHeader(durationMillis: Long, breakExpired: Boolean) {
     val durationMinutes = ((durationMillis + 59_999L) / 60_000L).coerceAtLeast(1L)
-    Column(
-        modifier = Modifier.fillMaxWidth().padding(bottom = 4.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
+    CreamCard(
+        modifier = Modifier.fillMaxWidth(),
+        contentPadding = PaddingValues(18.dp),
     ) {
-        Icon(Icons.Default.SportsEsports, contentDescription = null, tint = VillageTeal, modifier = Modifier.size(44.dp))
-        Spacer(Modifier.height(8.dp))
-        Text(
-            "Choose a game for your $durationMinutes-minute reward break.",
-            style = MaterialTheme.typography.titleMedium,
-            fontWeight = FontWeight.Bold,
-            color = VillageTeal,
-            textAlign = TextAlign.Center,
-        )
-        Spacer(Modifier.height(4.dp))
-        Text(
-            if (breakExpired) {
-                "This reward break has finished."
-            } else {
-                "All games work offline and are fun-only. They do not award stickers or tokens."
-            },
-            style = MaterialTheme.typography.bodyMedium,
-            color = if (breakExpired) Coral else Ink.copy(alpha = 0.7f),
-            textAlign = TextAlign.Center,
-        )
+        Column(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
+            Icon(Icons.Default.SportsEsports, contentDescription = null, tint = VillageTeal, modifier = Modifier.size(40.dp))
+            Spacer(Modifier.height(8.dp))
+            Text(
+                "Choose a game for your $durationMinutes-minute reward break.",
+                style = PlayType.CardTitleS,
+                color = Ink,
+                textAlign = TextAlign.Center,
+            )
+            Spacer(Modifier.height(4.dp))
+            Text(
+                if (breakExpired) {
+                    "This reward break has finished."
+                } else {
+                    "All games work offline and are fun-only. They do not award stickers or tokens."
+                },
+                style = PlayType.BodyS,
+                color = if (breakExpired) ReviewText else PlayroomColors.Muted,
+                textAlign = TextAlign.Center,
+            )
+        }
     }
 }
 
 @Composable
 private fun MenuSectionHeader(title: String, subtitle: String) {
     Column(Modifier.fillMaxWidth().padding(top = 8.dp, bottom = 2.dp)) {
-        Text(title, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.ExtraBold, color = Ink)
-        Text(subtitle, style = MaterialTheme.typography.bodyMedium, color = Ink)
+        Text(title, style = PlayType.CardTitle, color = Ink)
+        Text(subtitle, style = PlayType.BodyS, color = Ink)
     }
 }
 
@@ -370,45 +384,41 @@ private fun MiniGameChoiceCard(
     onClick: () -> Unit,
     thumbnail: @Composable () -> Unit,
 ) {
-    Card(
+    WhiteCard(
         modifier = Modifier
             .fillMaxWidth()
-            .height(248.dp)
+            .height(256.dp)
+            .clickable(enabled = enabled, role = Role.Button, onClick = onClick)
             .semantics(mergeDescendants = true) {
                 contentDescription = "$title. $description"
                 role = Role.Button
                 if (!enabled) disabled()
             },
-        shape = RoundedCornerShape(20.dp),
-        colors = CardDefaults.cardColors(containerColor = accent.copy(alpha = 0.1f)),
-        elevation = CardDefaults.cardElevation(defaultElevation = 2.dp),
-        enabled = enabled,
-        onClick = onClick,
+        contentPadding = PaddingValues(0.dp),
     ) {
         Column(Modifier.fillMaxSize()) {
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(108.dp)
-                    .clip(RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp)),
+                    .clip(RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp)),
             ) {
                 thumbnail()
             }
             Column(Modifier.padding(14.dp)) {
                 Text(
                     title,
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.Bold,
+                    style = PlayType.CardTitleS,
                     color = titleColor,
                     maxLines = 2,
                 )
-                Spacer(Modifier.height(3.dp))
-                Text(category, style = MaterialTheme.typography.labelMedium, color = Ink)
                 Spacer(Modifier.height(4.dp))
+                StatusChip(text = category, kind = StatusChipKind.Neutral, compact = true)
+                Spacer(Modifier.height(6.dp))
                 Text(
                     description,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = Ink,
+                    style = PlayType.BodyS,
+                    color = PlayroomColors.Muted,
                     maxLines = 3,
                 )
             }
@@ -447,25 +457,21 @@ private fun ArtworkThumbnail(@DrawableRes imageRes: Int, accent: Color) {
 
 @Composable
 private fun AttributionCard() {
-    Card(
+    CreamCard(
         modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(16.dp),
-        colors = CardDefaults.cardColors(containerColor = StoryPurple.copy(alpha = 0.08f)),
+        contentPadding = PaddingValues(16.dp),
     ) {
-        Column(Modifier.padding(16.dp)) {
-            Text(
-                "Offline game collection",
-                style = MaterialTheme.typography.titleSmall,
-                fontWeight = FontWeight.Bold,
-                color = StoryPurple,
-            )
-            Spacer(Modifier.height(4.dp))
-            Text(
-                "${BuiltInMiniGames.size + MiniGameCatalog.games.size} games are bundled locally. No account, analytics, or network access is used.",
-                style = MaterialTheme.typography.bodySmall,
-                color = Ink.copy(alpha = 0.75f),
-            )
-        }
+        Text(
+            "Offline game collection",
+            style = PlayType.CardTitleS,
+            color = Ink,
+        )
+        Spacer(Modifier.height(4.dp))
+        Text(
+            "${BuiltInMiniGames.size + MiniGameCatalog.games.size} games are bundled locally. No account, analytics, or network access is used.",
+            style = PlayType.BodyS,
+            color = PlayroomColors.Muted,
+        )
     }
 }
 
@@ -485,8 +491,19 @@ private fun categoryTextColor(category: EmbeddedMiniGameCategory): Color = when 
 
 @Composable
 private fun MiniGameLibraryLoading() {
-    Box(Modifier.fillMaxSize().background(Cream), contentAlignment = Alignment.Center) {
-        CircularProgressIndicator(color = VillageTeal)
+    val backdrop = Brush.verticalGradient(
+        0f to PlayroomColors.GoldTop,
+        0.40f to PlayroomColors.GoldMid,
+        1f to Coral,
+    )
+    Box(
+        Modifier
+            .fillMaxSize()
+            .background(backdrop)
+            .padding(32.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        PlayLoadingPanel()
     }
 }
 
@@ -495,16 +512,31 @@ private fun MiniGameLibraryUnavailable(
     message: String,
     onReturnToVillage: () -> Unit,
 ) {
-    Column(
+    val backdrop = Brush.verticalGradient(
+        0f to PlayroomColors.GoldTop,
+        0.40f to PlayroomColors.GoldMid,
+        1f to Coral,
+    )
+    Box(
         modifier = Modifier
             .fillMaxSize()
-            .background(Cream)
+            .background(backdrop)
             .padding(32.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.Center,
+        contentAlignment = Alignment.Center,
     ) {
-        Text(message, textAlign = TextAlign.Center, color = Ink)
-        Spacer(Modifier.height(16.dp))
-        TextButton(onClick = onReturnToVillage) { Text("Back to Playroom") }
+        HeroCard(
+            modifier = Modifier.fillMaxWidth(),
+            contentPadding = PaddingValues(32.dp),
+        ) {
+            Column(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.Center,
+            ) {
+                Text(message, textAlign = TextAlign.Center, style = PlayType.CardTitleS, color = Ink)
+                Spacer(Modifier.height(20.dp))
+                PlayPrimaryButton(text = "Back to Playroom", onClick = onReturnToVillage)
+            }
+        }
     }
 }

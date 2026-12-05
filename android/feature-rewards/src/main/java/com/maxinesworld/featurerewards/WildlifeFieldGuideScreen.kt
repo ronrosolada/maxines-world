@@ -29,6 +29,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.*
 import com.maxinesworld.coremodel.BadgeBiome
 import com.maxinesworld.coremodel.CollectibleBadge
+import com.maxinesworld.coredesignsystem.components.*
 import com.maxinesworld.coredesignsystem.theme.*
 
 private sealed interface FieldGuideItem {
@@ -122,17 +123,35 @@ fun WildlifeFieldGuideScreen(
         }
     }
 
-    Scaffold(
-        topBar = {
-            TopAppBar(
-                title = { Text("Wildlife Field Guide", fontWeight = FontWeight.Bold) },
-                navigationIcon = { IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back") } },
-                actions = { Text("$totalCollected / ${allBadges.size}", Modifier.padding(end = 16.dp), fontWeight = FontWeight.Bold, color = VillageTeal) },
-                colors = TopAppBarDefaults.topAppBarColors(containerColor = Cream)
+    val playroomBackdrop = Brush.verticalGradient(
+        0f to PlayroomColors.GoldTop,
+        0.40f to PlayroomColors.GoldMid,
+        1f to Coral,
+    )
+
+    Box(
+        Modifier
+            .fillMaxSize()
+            .background(playroomBackdrop),
+    ) {
+        Column(
+            Modifier
+                .fillMaxSize()
+                .padding(start = 32.dp, end = 32.dp, top = 24.dp, bottom = 16.dp),
+        ) {
+            PlayTopBar(
+                title = "Wildlife Field Guide",
+                eyebrow = "Collection",
+                onBack = onBack,
+                backContentDescription = "Back",
+                right = {
+                    StatusChip(
+                        text = "$totalCollected / ${allBadges.size}",
+                        kind = StatusChipKind.Reward,
+                    )
+                },
             )
-        }
-    ) { padding ->
-        Column(Modifier.padding(padding).fillMaxSize().background(Cream)) {
+            Spacer(Modifier.height(20.dp))
             nextAnimal?.let { hint ->
                 NextAnimalProgressCard(badge = hint.badge, remainingSeconds = hint.remainingSeconds)
             }
@@ -147,26 +166,41 @@ fun WildlifeFieldGuideScreen(
                         val biomeBadges = allBadges.filter { it.biome == biome.name.lowercase() }
                         val biomeCollected = biomeBadges.count { it.isCollected }
                         val accent = Color(biome.colorHex)
-                        Card(Modifier.fillMaxWidth().padding(16.dp, 16.dp, 16.dp, 8.dp), shape = RoundedCornerShape(20.dp),
-                            colors = CardDefaults.cardColors(containerColor = accent.copy(alpha = 0.08f))) {
-                            Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
-                                Icon(Icons.Default.Park, biome.displayName, tint = accent, modifier = Modifier.size(28.dp))
+                        WhiteCard(
+                            modifier = Modifier.fillMaxWidth().padding(vertical = 12.dp),
+                            contentPadding = PaddingValues(16.dp),
+                        ) {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                IconTile(
+                                    background = accent.copy(alpha = 0.14f),
+                                    tint = accent,
+                                    icon = Icons.Default.Park,
+                                    contentDescription = biome.displayName,
+                                    size = 48.dp,
+                                )
                                 Spacer(Modifier.width(12.dp))
                                 Column(Modifier.weight(1f)) {
-                                    Text(biome.displayName, fontWeight = FontWeight.Bold, fontSize = 18.sp, color = accent)
-                                    Text(biome.description, fontSize = 13.sp, color = Ink.copy(alpha = 0.5f))
+                                    Text(biome.displayName, style = PlayType.CardTitleS, color = Ink)
+                                    Text(biome.description, style = PlayType.BodyS, color = PlayroomColors.Muted)
                                 }
-                                Text("$biomeCollected/${biomeBadges.size}", fontWeight = FontWeight.Bold, fontSize = 16.sp,
-                                    color = if (biomeCollected == biomeBadges.size) SunshineGold else accent)
+                                StatusChip(
+                                    text = "$biomeCollected/${biomeBadges.size}",
+                                    kind = if (biomeCollected == biomeBadges.size) StatusChipKind.Reward else StatusChipKind.Neutral,
+                                )
                             }
                         }
                     }
                     is FieldGuideItem.BadgeRow -> {
                         val accent = Color(item.biome.colorHex)
-                        Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp),
+                        Row(Modifier.fillMaxWidth().padding(vertical = 6.dp),
                             horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                             item.badges.forEach { badge ->
-                                PokemonStyleBadgeSlot(badge, accent, Modifier.weight(1f).aspectRatio(1f)) {
+                                PokemonStyleBadgeSlot(
+                                    badge = badge,
+                                    accent = accent,
+                                    isNextToEarn = badge.id == nextAnimal?.badge?.id,
+                                    modifier = Modifier.weight(1f).aspectRatio(1f),
+                                ) {
                                     selectedBadge = badge
                                 }
                             }
@@ -215,30 +249,34 @@ private fun NextAnimalProgressCard(badge: CollectibleBadge, remainingSeconds: In
     val minutes = ((remainingSeconds + 59) / 60).coerceAtLeast(1)
     val progress = 1f - remainingSeconds.toFloat() / VideoWatchRewardPolicy.SECONDS_PER_STICKER
     val spoken = "Next animal: ${badge.name}. $minutes more minutes of passed videos to meet this friend."
-    Card(
-        Modifier
+    CreamCard(
+        modifier = Modifier
             .fillMaxWidth()
-            .padding(horizontal = 16.dp, vertical = 8.dp)
+            .padding(bottom = 12.dp)
             .semantics(mergeDescendants = true) { contentDescription = spoken },
-        shape = RoundedCornerShape(16.dp),
-        colors = CardDefaults.cardColors(containerColor = SunshineGold.copy(alpha = 0.16f)),
+        contentPadding = PaddingValues(16.dp),
     ) {
-        Row(Modifier.padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
-            Icon(Icons.Default.Pets, null, tint = VillageTeal, modifier = Modifier.size(30.dp))
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            IconTile(
+                background = PlayroomColors.TealTile,
+                tint = VillageTeal,
+                icon = Icons.Default.Pets,
+                contentDescription = null,
+                size = 44.dp,
+            )
             Spacer(Modifier.width(12.dp))
             Column(Modifier.weight(1f)) {
-                Text("Next animal: ${badge.name}", fontWeight = FontWeight.ExtraBold, fontSize = 15.sp, color = Ink)
+                Text("Next animal: ${badge.name}", style = PlayType.CardTitleS, color = Ink)
                 Text(
                     "$minutes more ${if (minutes == 1) "minute" else "minutes"} of passed videos to meet this friend.",
-                    fontSize = 13.sp,
-                    color = Ink.copy(alpha = 0.7f),
+                    style = PlayType.BodyS,
+                    color = PlayroomColors.Muted,
                 )
-                Spacer(Modifier.height(6.dp))
-                LinearProgressIndicator(
-                    progress = { progress.coerceIn(0f, 1f) },
-                    modifier = Modifier.fillMaxWidth().height(8.dp).clip(RoundedCornerShape(4.dp)),
-                    color = VillageTeal,
-                    trackColor = VillageTeal.copy(alpha = 0.15f),
+                Spacer(Modifier.height(8.dp))
+                PlayProgressBar(
+                    progress = progress.coerceIn(0f, 1f),
+                    accent = VillageTeal,
+                    height = 8.dp,
                 )
             }
         }
@@ -247,18 +285,22 @@ private fun NextAnimalProgressCard(badge: CollectibleBadge, remainingSeconds: In
 
 @Composable
 private fun NextAnimalCompleteCard() {
-    Card(
-        Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
-        shape = RoundedCornerShape(16.dp),
-        colors = CardDefaults.cardColors(containerColor = SunshineGold.copy(alpha = 0.16f)),
+    CreamCard(
+        modifier = Modifier.fillMaxWidth().padding(bottom = 12.dp),
+        contentPadding = PaddingValues(16.dp),
     ) {
-        Row(Modifier.padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
-            Icon(Icons.Default.EmojiEvents, null, tint = SunshineGold, modifier = Modifier.size(30.dp))
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            IconTile(
+                background = PlayroomColors.GoldChip,
+                tint = HeritageGold,
+                icon = Icons.Default.EmojiEvents,
+                contentDescription = null,
+                size = 44.dp,
+            )
             Spacer(Modifier.width(12.dp))
             Text(
                 "Every animal friend is in your Field Guide. You are a true wildlife ranger!",
-                fontWeight = FontWeight.Bold,
-                fontSize = 14.sp,
+                style = PlayType.Label,
                 color = Ink,
             )
         }
@@ -271,16 +313,12 @@ private fun NextAnimalCompleteCard() {
 private fun PokemonStyleBadgeSlot(
     badge: CollectibleBadge,
     accent: Color,
+    isNextToEarn: Boolean = false,
     modifier: Modifier,
     onClick: () -> Unit
 ) {
     val stateLabel = if (badge.isCollected) "Collected" else "Locked — pass quizzes to meet this animal"
     val reduceMotion = LocalAnimationsDisabled.current
-    // P1 fix: locked shake removed (punitive). Now supportive static with explanatory stateDescription.
-    // Collected still has gentle one-shot popIn + optional single-cycle breathe gated; no infinite loops.
-    val scope = rememberCoroutineScope()
-    val snackbarHostState = remember { androidx.compose.material3.SnackbarHostState() }
-    // One-shot popIn for collected: animate once from 0.92 -> 1.0
     var popKey by remember(badge.id) { mutableStateOf(0) }
     LaunchedEffect(badge.id) { popKey = 1 }
     val popScale by animateFloatAsState(
@@ -288,22 +326,58 @@ private fun PokemonStyleBadgeSlot(
         animationSpec = if (reduceMotion) snap() else tween(durationMillis = 420, easing = EaseOutCubic),
         label = "fieldPop",
     )
-    // Collected card also gets a single gentle scale settle (no infinite breathe) to avoid always-on motion on grid
     val collectedSettled by animateFloatAsState(
         targetValue = 1f,
         animationSpec = if (reduceMotion || !badge.isCollected) snap() else tween(520, easing = FastOutSlowInEasing),
         label = "fieldSettle",
     )
     val collectedScale = if (badge.isCollected && !reduceMotion) {
-        // Compose from popScale with a tiny settle; avoids infinite rememberInfiniteTransition
         popScale * collectedSettled
     } else 1f
-    Card(
-        modifier
+    val shape = RoundedCornerShape(18.dp)
+    val dashColor = PlayroomColors.StickerLockedBorder
+
+    Box(
+        modifier = modifier
             .graphicsLayer(
                 scaleX = collectedScale,
                 scaleY = collectedScale,
                 transformOrigin = TransformOrigin(0.5f, 0.5f),
+            )
+            .then(
+                if (badge.isCollected) {
+                    Modifier
+                        .shadow(
+                            elevation = 6.dp,
+                            shape = shape,
+                            ambientColor = Color(0x245C2E00),
+                            spotColor = Color(0x245C2E00),
+                        )
+                        .clip(shape)
+                        .background(
+                            Brush.verticalGradient(
+                                listOf(PlayroomColors.StickerWonStart, PlayroomColors.StickerWonEnd),
+                            ),
+                        )
+                } else {
+                    Modifier
+                        .clip(shape)
+                        .background(PlayroomColors.StickerLockedStart)
+                        .drawBehind {
+                            if (isNextToEarn) {
+                                val strokePx = 1.5.dp.toPx()
+                                val r = 18.dp.toPx()
+                                drawRoundRect(
+                                    color = dashColor,
+                                    style = Stroke(
+                                        width = strokePx,
+                                        pathEffect = PathEffect.dashPathEffect(floatArrayOf(10f, 8f), 0f),
+                                    ),
+                                    cornerRadius = CornerRadius(r, r),
+                                )
+                            }
+                        }
+                },
             )
             .clickable(enabled = badge.isCollected, onClick = {
                 if (badge.isCollected) onClick()
@@ -313,58 +387,47 @@ private fun PokemonStyleBadgeSlot(
                     else "${badge.name}, $stateLabel. Locked."
                 if (badge.isCollected) role = Role.Button
             },
-        shape = RoundedCornerShape(14.dp),
-        colors = CardDefaults.cardColors(
-            containerColor = if (badge.isCollected) accent.copy(alpha = 0.12f)
-                else Color.Black.copy(alpha = 0.06f)
-        ),
-        elevation = CardDefaults.cardElevation(defaultElevation = if (badge.isCollected) 3.dp else 0.dp)
+        contentAlignment = Alignment.Center,
     ) {
-        Box(modifier, contentAlignment = Alignment.Center) {
-            if (badge.isCollected) {
-                //  Earned — full color, scalloped frame glow
-                Canvas(Modifier.fillMaxSize(0.75f)) {
-                    drawCircle(accent.copy(alpha = 0.2f), radius = size.minDimension / 2)
-                    drawCircle(accent.copy(alpha = 0.08f), radius = size.minDimension / 2.4f)
-                }
+        when {
+            badge.isCollected -> {
                 BadgeArtwork(
                     badge = badge,
-                    modifier = Modifier.size(56.dp),
+                    modifier = Modifier.size(64.dp),
                     fallbackTint = accent,
                 )
-                // Leaf checkmark
-                Icon(Icons.Default.Park, null, tint = accent,
-                    modifier = Modifier.align(Alignment.BottomEnd).padding(4.dp).size(14.dp))
-            } else {
-                // Locked — pure silhouette, no colors or decorative glyphs
-                Canvas(Modifier.fillMaxSize(0.7f)) {
-                    val r = size.minDimension / 2
-                    // Scalloped token outer ring
-                    val scallopCount = 8
-                    val path = Path()
-                    for (i in 0 until scallopCount) {
-                        val angle = (i.toFloat() / scallopCount) * 360f
-                        val rad = Math.toRadians(angle.toDouble())
-                        val outerRadius = r * 0.95f
-                        val innerRadius = r * 0.78f
-                        val cx = center.x + (outerRadius * Math.cos(rad)).toFloat()
-                        val cy = center.y + (outerRadius * Math.sin(rad)).toFloat()
-                        if (i == 0) path.moveTo(cx, cy) else path.lineTo(cx, cy)
-                        val midAngle = angle + (360f / scallopCount / 2f)
-                        val midRad = Math.toRadians(midAngle.toDouble())
-                        val mx = center.x + (innerRadius * Math.cos(midRad)).toFloat()
-                        val my = center.y + (innerRadius * Math.sin(midRad)).toFloat()
-                        path.lineTo(mx, my)
-                    }
-                    path.close()
-                    drawPath(path, Color.Black.copy(alpha = 0.18f))
-                    drawPath(path, Color.Black.copy(alpha = 0.3f), style = Stroke(width = 2f))
-                    // Question mark / mystery paw
-                    drawCircle(Color.Black.copy(alpha = 0.15f), radius = r * 0.25f, center = center)
-                }
-                // Small lock indicator
-                Icon(Icons.Default.Lock, null, tint = Color.Black.copy(alpha = 0.2f),
-                    modifier = Modifier.align(Alignment.BottomEnd).padding(6.dp).size(10.dp))
+                Icon(
+                    Icons.Default.Park,
+                    null,
+                    tint = SuccessGreen,
+                    modifier = Modifier.align(Alignment.BottomEnd).padding(6.dp).size(16.dp),
+                )
+            }
+            isNextToEarn -> {
+                BadgeArtwork(
+                    badge = badge,
+                    modifier = Modifier.size(56.dp).alpha(0.28f),
+                    fallbackTint = PlayroomColors.StickerLockedText,
+                )
+                Icon(
+                    Icons.Default.Lock,
+                    null,
+                    tint = PlayroomColors.StickerLockedText,
+                    modifier = Modifier.align(Alignment.BottomEnd).padding(6.dp).size(14.dp),
+                )
+            }
+            else -> {
+                Text(
+                    text = "?",
+                    style = PlayType.CardTitle,
+                    color = PlayroomColors.StickerLockedText,
+                )
+                Icon(
+                    Icons.Default.Lock,
+                    null,
+                    tint = PlayroomColors.StickerLockedText.copy(alpha = 0.6f),
+                    modifier = Modifier.align(Alignment.BottomEnd).padding(6.dp).size(14.dp),
+                )
             }
         }
     }
@@ -429,8 +492,13 @@ fun BadgeRevealScreen(
         ).value
     }
 
-    Scaffold(containerColor = Cream) { padding ->
-        Box(Modifier.padding(padding).fillMaxSize()) {
+    val playroomBackdrop = Brush.verticalGradient(
+        0f to PlayroomColors.GoldTop,
+        0.40f to PlayroomColors.GoldMid,
+        1f to Coral,
+    )
+
+    Box(Modifier.fillMaxSize().background(playroomBackdrop)) {
             // Confetti rain behind everything during the reveal
             if (!reduceMotion && step == 2) {
                 Canvas(Modifier.fillMaxSize()) {
@@ -510,59 +578,49 @@ fun BadgeRevealScreen(
                             )
                         }
                         Spacer(Modifier.height(16.dp))
-                        Text(badge.title, fontWeight = FontWeight.Bold, fontSize = 24.sp, color = accent, textAlign = TextAlign.Center)
-                        Text(badge.name, fontSize = 16.sp, color = Ink.copy(alpha = 0.6f))
+                        Text(badge.title, style = PlayType.CardTitle, color = Ink, textAlign = TextAlign.Center)
+                        Text(badge.name, style = PlayType.Body, color = PlayroomColors.Muted)
                         Spacer(Modifier.height(12.dp))
-                        Card(Modifier.fillMaxWidth(), shape = RoundedCornerShape(16.dp),
-                            colors = CardDefaults.cardColors(containerColor = SunshineGold.copy(alpha = 0.1f))) {
-                            Row(Modifier.padding(16.dp)) {
-                                Icon(Icons.Default.Lightbulb, "Fun Fact", tint = SunshineGold, modifier = Modifier.size(20.dp))
+                        CreamCard(Modifier.fillMaxWidth(), contentPadding = PaddingValues(16.dp)) {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Icon(Icons.Default.Lightbulb, "Fun Fact", tint = HeritageGold, modifier = Modifier.size(20.dp))
                                 Spacer(Modifier.width(12.dp))
-                                Text(badge.funFact, fontSize = 15.sp, lineHeight = 22.sp, color = Ink.copy(alpha = 0.85f))
+                                Text(badge.funFact, style = PlayType.Body, color = Ink)
                             }
                         }
                         Spacer(Modifier.height(24.dp))
                         Column(
                             modifier = Modifier.fillMaxWidth(),
-                            verticalArrangement = Arrangement.spacedBy(10.dp),
+                            verticalArrangement = Arrangement.spacedBy(12.dp),
                         ) {
-                            Button(
+                            PlayPrimaryButton(
+                                text = "Back to Playroom",
                                 onClick = onReturnToVillage,
-                                shape = RoundedCornerShape(16.dp),
-                                colors = ButtonDefaults.buttonColors(containerColor = Teal40),
-                                modifier = Modifier.fillMaxWidth().height(52.dp),
-                            ) {
-                                Text("Back to Playroom")
-                            }
+                                modifier = Modifier.fillMaxWidth(),
+                            )
                             if (onPlayGames != null) {
-                                Button(
+                                PlayPrimaryButton(
+                                    text = "Play Game",
                                     onClick = onPlayGames,
-                                    shape = RoundedCornerShape(16.dp),
-                                    colors = ButtonDefaults.buttonColors(
-                                        containerColor = SunshineGold,
-                                        contentColor = OnGold,
-                                    ),
-                                    modifier = Modifier.fillMaxWidth().height(52.dp),
-                                ) {
-                                    Icon(Icons.Default.SportsEsports, "Games", modifier = Modifier.size(20.dp))
-                                    Spacer(Modifier.width(6.dp))
-                                    Text("Play Game")
-                                }
+                                    gold = true,
+                                    modifier = Modifier.fillMaxWidth(),
+                                    leading = {
+                                        Icon(Icons.Default.SportsEsports, "Games", tint = Molasses, modifier = Modifier.size(20.dp))
+                                        Spacer(Modifier.width(6.dp))
+                                    },
+                                )
                             }
-                            OutlinedButton(
+                            PlaySecondaryButton(
+                                text = "View Field Guide",
                                 onClick = onViewFieldGuide,
-                                shape = RoundedCornerShape(16.dp),
-                                modifier = Modifier.fillMaxWidth().height(52.dp),
-                            ) {
-                                Text("View Field Guide")
-                            }
+                                modifier = Modifier.fillMaxWidth(),
+                            )
                         }
                     }
                 }
             }
         }
     }
-}
 
 internal fun badgeRevealAnimationEnabled(animatorDurationScale: Float): Boolean =
     animatorDurationScale > 0f
@@ -580,8 +638,7 @@ fun WildlifeExpeditionProgressRow(progress: ChallengeProgress) {
     Column(horizontalAlignment = Alignment.CenterHorizontally) {
         Text(
             "${progress.completedCount}/3 adventures · ${progress.subjectCount}/2 learning areas",
-            fontSize = 14.sp,
-            fontWeight = FontWeight.SemiBold,
+            style = PlayType.LabelS,
             color = VillageTeal,
         )
         Spacer(Modifier.height(8.dp))
@@ -589,11 +646,11 @@ fun WildlifeExpeditionProgressRow(progress: ChallengeProgress) {
             subjects.forEach { (name, done, icon) ->
                 Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
                     Box(Modifier.size(40.dp).clip(CircleShape)
-                        .background(if (done) SuccessGreen.copy(alpha = 0.15f) else Color.Black.copy(alpha = 0.05f)),
+                        .background(if (done) PlayroomColors.SuccessTint else PlayroomColors.StickerLockedStart),
                         contentAlignment = Alignment.Center) {
-                        Icon(icon, name, tint = if (done) SuccessGreen else Color.Black.copy(alpha = 0.2f), modifier = Modifier.size(18.dp))
+                        Icon(icon, name, tint = if (done) SuccessGreen else PlayroomColors.StickerLockedText, modifier = Modifier.size(18.dp))
                     }
-                    Text(name, fontSize = 10.sp, color = if (done) SuccessGreen else Ink.copy(alpha = 0.3f))
+                    Text(name, style = PlayType.LabelXS.copy(fontSize = 11.sp), color = if (done) SuccessGreenText else PlayroomColors.Muted)
                 }
             }
         }

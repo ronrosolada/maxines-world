@@ -3,27 +3,22 @@ package com.maxinesworld.featureparent
 import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CloudUpload
 import androidx.compose.material.icons.filled.SettingsBackupRestore
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Icon
-import androidx.compose.material3.LinearProgressIndicator
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -31,15 +26,20 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.maxinesworld.coredesignsystem.components.IconTile
+import com.maxinesworld.coredesignsystem.components.PlayPrimaryButton
+import com.maxinesworld.coredesignsystem.components.PlayProgressBar
+import com.maxinesworld.coredesignsystem.components.PlaySecondaryButton
+import com.maxinesworld.coredesignsystem.components.WhiteCard
 import com.maxinesworld.coredesignsystem.theme.Ink
+import com.maxinesworld.coredesignsystem.theme.PlayType
+import com.maxinesworld.coredesignsystem.theme.PlayroomColors
+import com.maxinesworld.coredesignsystem.theme.ReviewText
 import com.maxinesworld.coredesignsystem.theme.VillageTeal
+import com.maxinesworld.coredesignsystem.theme.White
 import java.time.LocalDate
 
 /**
@@ -60,57 +60,59 @@ internal fun ProgressRecoveryCard(viewModel: ProgressRecoveryViewModel = hiltVie
         contract = ActivityResultContracts.OpenDocument(),
     ) { uri -> if (uri != null) pendingImport = uri }
 
-    Card(
-        colors = CardDefaults.cardColors(containerColor = Color.White),
-        shape = RoundedCornerShape(18.dp),
+    WhiteCard(
+        modifier = Modifier.fillMaxWidth(),
+        contentPadding = PaddingValues(20.dp),
     ) {
-        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                Box(
-                    modifier = Modifier
-                        .size(44.dp)
-                        .clip(RoundedCornerShape(12.dp))
-                        .background(VillageTeal.copy(alpha = 0.12f)),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Icon(Icons.Filled.SettingsBackupRestore, contentDescription = null, tint = VillageTeal)
-                }
+                IconTile(
+                    background = PlayroomColors.TealTile,
+                    tint = VillageTeal,
+                    icon = Icons.Filled.SettingsBackupRestore,
+                    contentDescription = null,
+                    size = 48.dp,
+                )
                 Column {
-                    Text("Progress backup", fontWeight = FontWeight.Bold, fontSize = 16.sp, color = Ink)
+                    Text("Progress backup", style = PlayType.CardTitleS, color = Ink)
                     Text(
                         "Keep a copy of this tablet's progress, or move it to a replacement tablet.",
-                        fontSize = 13.sp,
-                        color = Ink.copy(alpha = 0.65f),
+                        style = PlayType.BodyS,
+                        color = PlayroomColors.Muted,
                     )
                 }
             }
 
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                Button(
+                PlayPrimaryButton(
+                    text = "Export",
                     onClick = { exportLauncher.launch(exportFileName()) },
                     enabled = !state.busy,
-                ) {
-                    Icon(Icons.Filled.CloudUpload, contentDescription = null, modifier = Modifier.size(18.dp))
-                    Text("Export", modifier = Modifier.padding(start = 6.dp))
-                }
-                OutlinedButton(
+                    leading = {
+                        Icon(Icons.Filled.CloudUpload, contentDescription = null, tint = White, modifier = Modifier.size(18.dp))
+                        Spacer(Modifier.width(6.dp))
+                    },
+                )
+                PlaySecondaryButton(
+                    text = "Restore",
                     onClick = { importLauncher.launch(arrayOf("application/json")) },
                     enabled = !state.busy,
-                ) {
-                    Icon(Icons.Filled.SettingsBackupRestore, contentDescription = null, modifier = Modifier.size(18.dp))
-                    Text("Restore", modifier = Modifier.padding(start = 6.dp))
-                }
+                    leading = {
+                        Icon(Icons.Filled.SettingsBackupRestore, contentDescription = null, tint = VillageTeal, modifier = Modifier.size(18.dp))
+                        Spacer(Modifier.width(6.dp))
+                    },
+                )
             }
 
             if (state.busy) {
-                LinearProgressIndicator(Modifier.fillMaxWidth(), color = VillageTeal)
+                PlayProgressBar(progress = 0.5f, accent = VillageTeal, height = 8.dp)
             }
 
             state.message?.let { message ->
                 Text(
                     message,
-                    fontSize = 13.sp,
-                    color = if (state.isError) Color(0xFF8B1A1A) else Ink.copy(alpha = 0.8f),
+                    style = PlayType.BodyS,
+                    color = if (state.isError) ReviewText else Ink,
                 )
             }
         }
@@ -132,15 +134,19 @@ internal fun ProgressRecoveryCard(viewModel: ProgressRecoveryViewModel = hiltVie
 internal fun RestoreConfirmDialog(onConfirm: () -> Unit, onDismiss: () -> Unit) {
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("Replace current progress?") },
+        shape = RoundedCornerShape(28.dp),
+        containerColor = White,
+        title = { Text("Replace current progress?", style = PlayType.CardTitle, color = Ink) },
         text = {
             Text(
                 "Restoring replaces all progress on this tablet with the contents of the file. " +
                     "The current data is kept as a backup copy on this device.",
+                style = PlayType.Body,
+                color = PlayroomColors.Muted,
             )
         },
-        confirmButton = { TextButton(onClick = onConfirm) { Text("Restore") } },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
+        confirmButton = { PlayPrimaryButton(text = "Restore", onClick = onConfirm) },
+        dismissButton = { PlaySecondaryButton(text = "Cancel", onClick = onDismiss) },
     )
 }
 
