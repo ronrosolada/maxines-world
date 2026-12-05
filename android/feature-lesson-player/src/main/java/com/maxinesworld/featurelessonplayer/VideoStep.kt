@@ -85,7 +85,18 @@ internal fun OfflineVideoPlayer(
     var currentSpeed by androidx.compose.runtime.saveable.rememberSaveable { mutableFloatStateOf(1.0f) }
     var savedPosition by androidx.compose.runtime.saveable.rememberSaveable(file.absolutePath) { androidx.compose.runtime.mutableLongStateOf(0L) }
     var playedMs by androidx.compose.runtime.saveable.rememberSaveable(file.absolutePath + ":played") { androidx.compose.runtime.mutableLongStateOf(0L) }
-    val runtime = remember(file.absolutePath, checkpoints) { VideoCheckpointRuntime(checkpoints) }
+    // Answered checkpoints survive process death together with the playhead; without this the
+    // resumed lesson replays questions the child already cleared (Phase 2, preserve learning).
+    var completedCheckpoints by androidx.compose.runtime.saveable.rememberSaveable(
+        file.absolutePath + ":checkpoints",
+        stateSaver = androidx.compose.runtime.saveable.listSaver<List<String>, String>(
+            save = { it },
+            restore = { it },
+        ),
+    ) { mutableStateOf<List<String>>(emptyList()) }
+    val runtime = remember(file.absolutePath, checkpoints) {
+        VideoCheckpointRuntime(checkpoints, completedCheckpoints.toSet())
+    }
     var activeCheckpoint by remember { mutableStateOf<VideoCheckpointItem?>(null) }
     var selectedOptionId by remember { mutableStateOf<String?>(null) }
     var submitted by remember { mutableStateOf(false) }
@@ -155,7 +166,7 @@ internal fun OfflineVideoPlayer(
                 },
                 update = { it.player = player },
             )
-            activeCheckpoint?.let { cp -> VideoCheckpointOverlay(cp, selectedOptionId, submitted, runtime.visibleHint, runtime.answerIsCorrect, { if(!submitted) selectedOptionId=it }, { submitted=selectedOptionId!=null; runtime.submit(selectedOptionId) }, { player.seekTo(replaySegmentPosition(player.currentPosition)) }, { if(runtime.acknowledge()){ activeCheckpoint=null; player.play() } }) }
+            activeCheckpoint?.let { cp -> VideoCheckpointOverlay(cp, selectedOptionId, submitted, runtime.visibleHint, runtime.answerIsCorrect, { if(!submitted) selectedOptionId=it }, { submitted=selectedOptionId!=null; runtime.submit(selectedOptionId) }, { player.seekTo(replaySegmentPosition(player.currentPosition)) }, { if(runtime.acknowledge()){ activeCheckpoint=null; completedCheckpoints = runtime.completedCheckpointIds.toList(); player.play() } }) }
         }
 
         // Playback speed control bar (1.0x, 1.25x, 1.5x, 2.0x)
@@ -207,8 +218,8 @@ internal fun OfflineVideoPlayer(
     }
 }
 
-internal class VideoCheckpointRuntime(checkpoints: List<VideoCheckpointItem>) {
- private val ordered=checkpoints.sortedBy{it.positionMs}; private val completed=mutableSetOf<String>(); var activeCheckpoint:VideoCheckpointItem?=null; private set; var selectedOptionId:String?=null; private set; var answerIsCorrect=false; private set; private var wrongAttempts=0
+internal class VideoCheckpointRuntime(checkpoints: List<VideoCheckpointItem>, alreadyCompleted: Set<String> = emptySet()) {
+ private val ordered=checkpoints.sortedBy{it.positionMs}; private val completed=mutableSetOf<String>().apply{addAll(alreadyCompleted)}; var activeCheckpoint:VideoCheckpointItem?=null; private set; var selectedOptionId:String?=null; private set; var answerIsCorrect=false; private set; private var wrongAttempts=0
  val completedCheckpointIds:Set<String> get()=completed.toSet(); val visibleHint:String? get()=activeCheckpoint?.feedbackLadder?.let{when(wrongAttempts.coerceAtMost(3)){1->it.hint1Clue;2->it.hint2WorkedExample;3->it.hint3PrereqSubquestion;else->null}}
  fun check(positionMs:Long):VideoCheckpointItem? { if(activeCheckpoint!=null)return null; return ordered.firstOrNull{it.checkpointId !in completed&&positionMs>=it.positionMs}?.also{activeCheckpoint=it;selectedOptionId=null;answerIsCorrect=false;wrongAttempts=0} }
  fun submit(optionId:String?):Boolean {val cp=activeCheckpoint?:return false;if(optionId==null)return false;selectedOptionId=optionId;answerIsCorrect=optionId==cp.correctOptionId;if(!answerIsCorrect)wrongAttempts++;return answerIsCorrect}

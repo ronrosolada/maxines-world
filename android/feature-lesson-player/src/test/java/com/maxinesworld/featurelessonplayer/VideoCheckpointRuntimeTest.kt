@@ -61,6 +61,29 @@ class VideoCheckpointRuntimeTest {
         assertEquals("prereq", runtime.visibleHint)
     }
 
+    @Test
+    fun `a rebuilt runtime skips checkpoints restored from saved state`() {
+        val runtime = VideoCheckpointRuntime(checkpoints, alreadyCompleted = setOf("cp-1"))
+
+        assertNull(runtime.check(1_000))
+        assertEquals("cp-2", runtime.check(2_000)?.checkpointId)
+        assertEquals(setOf("cp-1"), runtime.completedCheckpointIds)
+    }
+
+    @Test
+    fun `acknowledged checkpoints can be saved and restored together with the playhead`() {
+        val runtime = VideoCheckpointRuntime(checkpoints)
+        runtime.check(1_000)
+        runtime.submit("a")
+        assertTrue(runtime.acknowledge())
+        assertEquals(setOf("cp-1"), runtime.completedCheckpointIds)
+
+        // Process death: the same checkpoint ids seed a fresh runtime at the saved position.
+        val rebuilt = VideoCheckpointRuntime(checkpoints, runtime.completedCheckpointIds)
+        assertNull(rebuilt.check(1_000))
+        assertEquals("cp-2", rebuilt.check(2_000)?.checkpointId)
+    }
+
     private fun checkpoint(id: String, positionMs: Long) = VideoCheckpointItem(
         checkpointId = id,
         positionMs = positionMs,
