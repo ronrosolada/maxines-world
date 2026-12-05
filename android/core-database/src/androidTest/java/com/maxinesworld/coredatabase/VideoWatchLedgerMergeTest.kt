@@ -207,4 +207,20 @@ class VideoWatchLedgerMergeTest {
         assertEquals(240, row.accreditedSeconds)
         assertFalse(row.id == "server-row-3")
     }
+
+    @Test
+    fun raiseBestScoreNeverLowersTheRow() = runBlocking {
+        dao.insertIgnoring(
+            canonicalRow(quizPassed = true, bestQuizScore = 1.0f, lastWatchedAt = 5_000L)
+        )
+
+        // A weaker replay must not erase the better score or move time backwards.
+        dao.raiseBestScore(childId, mediaId, 0.4f, 4_000L)
+        dao.raiseBestScore(childId, mediaId, 0.4f, 6_000L)
+
+        val row = dao.getAllByChild(childId).single()
+        assertEquals(1.0f, row.bestQuizScore, 0.0001f)
+        assertEquals(6_000L, row.lastWatchedAtEpochMillis)
+        assertTrue(row.quizPassed)
+    }
 }

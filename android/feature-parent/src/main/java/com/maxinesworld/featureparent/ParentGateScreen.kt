@@ -46,6 +46,12 @@ data class ParentGateState(
     val lockedUntilEpochMillis: Long = 0L,
     /** Live whole seconds remaining in the current lockout. */
     val lockRemainingSeconds: Int = 0,
+    /**
+     * One-shot success signal. [System.nanoTime] on every verified PIN, reset to 0
+     * by [ParentGateViewModel.consumeSuccess] once the caller has acted on it, so
+     * a recomposition or a restored state cannot deliver the same success twice.
+     */
+    val successToken: Long = 0L,
 )
 
 @HiltViewModel
@@ -57,6 +63,13 @@ class ParentGateViewModel @Inject constructor(
     private val _state = MutableStateFlow(ParentGateState())
     val state: StateFlow<ParentGateState> = _state.asStateFlow()
     private var lockCountdownJob: Job? = null
+
+    /**
+     * Whether a verified PIN should also open the parent dashboard session.
+     * The journal export gate sets this to false: its PIN authorises one export,
+     * never the parent area.
+     */
+    var startsParentSession: Boolean = true
 
     init {
         viewModelScope.launch {
@@ -123,10 +136,11 @@ class ParentGateViewModel @Inject constructor(
                 val attempts = authManager.recordAttemptBeforeVerification()
                 if (authManager.verifyPin(input)) {
                     authManager.resetFailedAttempts()
-                    parentSession.begin()
+                    if (startsParentSession) parentSession.begin()
                     _state.update {
                         it.copy(
                             isAuthenticated = true,
+                            successToken = System.nanoTime(),
                             pinInput = "",
                             pinError = null,
                             lockedUntilEpochMillis = 0L,
@@ -160,6 +174,11 @@ class ParentGateViewModel @Inject constructor(
                 verificationInFlight = false
             }
         }
+    }
+
+    /** Called by the screen after acting on [ParentGateState.successToken]. */
+    fun consumeSuccess() {
+        _state.update { it.copy(successToken = 0L) }
     }
 
     private fun startLockCountdown(lockedUntilEpochMillis: Long) {
@@ -218,13 +237,23 @@ internal fun parentGateRemainingSeconds(lockedUntilEpochMillis: Long, nowEpochMi
 fun ParentGateScreen(
     onAuthenticated: () -> Unit,
     onBack: () -> Unit,
+    /** True for the parent-area gates; false when the PIN only authorises one action. */
+    startsParentSession: Boolean = true,
     viewModel: ParentGateViewModel = androidx.hilt.navigation.compose.hiltViewModel()
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     val locked = state.lockRemainingSeconds > 0
 
-    LaunchedEffect(state.isAuthenticated) {
-        if (state.isAuthenticated) onAuthenticated()
+    LaunchedEffect(startsParentSession) {
+        viewModel.startsParentSession = startsParentSession
+    }
+    LaunchedEffect(state.successToken) {
+        if (state.successToken != 0L) {
+            // Consume before invoking: a throwing or navigating callback must not
+            // leave the token armed for the next composition.
+            viewModel.consumeSuccess()
+            onAuthenticated()
+        }
     }
 
     Scaffold(
