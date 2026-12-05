@@ -488,10 +488,9 @@ private fun SanctuaryTopBar(
                 .bottomLip(18.dp, 3.dp, SanctuaryOverlayLip)
                 .clip(RoundedCornerShape(18.dp))
                 .background(SanctuaryOverlayCream)
-                .padding(4.dp)
+                .padding(horizontal = 2.dp)
                 .selectableGroup()
                 .semantics { contentDescription = languageGroupDescription },
-            horizontalArrangement = Arrangement.spacedBy(4.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             LanguageSegmentButton(
@@ -534,23 +533,30 @@ private fun LanguageSegmentButton(
 ) {
     Box(
         modifier = Modifier
-            .heightIn(min = 48.dp)
-            .clip(RoundedCornerShape(14.dp))
-            .background(if (isSelected) VillageTeal else Color.Transparent)
+            .sizeIn(minWidth = 56.dp, minHeight = 56.dp)
             .selectable(
                 selected = isSelected,
                 role = Role.Tab,
                 onClick = onClick,
             )
-            .padding(horizontal = 16.dp),
+            .padding(horizontal = 2.dp, vertical = 4.dp),
         contentAlignment = Alignment.Center,
     ) {
-        Text(
-            text = label,
-            style = PlayType.Label.copy(fontSize = 15.sp),
-            color = if (isSelected) White else Ink,
-            maxLines = 1,
-        )
+        Box(
+            modifier = Modifier
+                .heightIn(min = 48.dp)
+                .clip(RoundedCornerShape(14.dp))
+                .background(if (isSelected) VillageTeal else Color.Transparent)
+                .padding(horizontal = 16.dp),
+            contentAlignment = Alignment.Center,
+        ) {
+            Text(
+                text = label,
+                style = PlayType.Label.copy(fontSize = 15.sp),
+                color = if (isSelected) White else Ink,
+                maxLines = 1,
+            )
+        }
     }
 }
 
@@ -614,14 +620,14 @@ private fun DecorationsStrip(
             .clip(RoundedCornerShape(18.dp))
             .background(SanctuaryOverlayCream)
             .horizontalScroll(rememberScrollState())
-            .padding(horizontal = 12.dp, vertical = 8.dp),
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
+            .padding(start = 12.dp, top = 4.dp, end = 8.dp, bottom = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Text(
             text = heading,
             style = PlayType.LabelS,
             color = PlayroomColors.Muted,
+            modifier = Modifier.padding(end = 4.dp),
         )
         decorations.forEach { item ->
             val description = stringResource(
@@ -631,21 +637,27 @@ private fun DecorationsStrip(
             )
             Box(
                 modifier = Modifier
-                    .size(48.dp)
-                    .clip(RoundedCornerShape(12.dp))
-                    .background(PlayroomColors.NavSelected)
+                    .size(56.dp)
                     .clickable(role = Role.Button) { onDecorationClick(item) }
                     .semantics(mergeDescendants = true) {
                         contentDescription = description
                     },
                 contentAlignment = Alignment.Center,
             ) {
-                Icon(
-                    imageVector = Icons.Rounded.Pets,
-                    contentDescription = null,
-                    tint = VillageTeal,
-                    modifier = Modifier.size(24.dp),
-                )
+                Box(
+                    modifier = Modifier
+                        .size(48.dp)
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(PlayroomColors.NavSelected),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.Pets,
+                        contentDescription = null,
+                        tint = VillageTeal,
+                        modifier = Modifier.size(24.dp),
+                    )
+                }
             }
         }
     }
