@@ -48,6 +48,17 @@ object PlayroomColors {
     val StickerLockedBorder = Color(0xFFD9C48F)
     val StickerLockedText = Color(0xFF8A6A3A)
 
+    // R01 tokens from DESIGN.md §2.1
+    val NavSelected = Color(0xFFDFF0E4)
+    val TealTint = Color(0xFFE6F4F4)
+    val TealTile = Color(0xFFD3ECEA)
+    val GoldChip = Color(0xFFFCE7B0)
+    val Track = Color(0xFFEEE8DA)
+    val Divider = Color(0xFFF3EEE2)
+    val SuccessTint = Color(0xFFE3F3E8)
+    val ReviewTint = Color(0xFFFCEBE7)
+    val EnglishInk = Color(0xFF5A3D8F)
+
     val SubjectAccent = mapOf(
         "mathematics" to SubjectColors.Mathematics.primary,
         "english" to SubjectColors.English.primary,
