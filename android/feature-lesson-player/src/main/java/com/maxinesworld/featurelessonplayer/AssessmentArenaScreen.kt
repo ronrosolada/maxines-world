@@ -24,13 +24,12 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.layout.wrapContentSize
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
@@ -39,6 +38,7 @@ import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.EmojiEvents
 import androidx.compose.material.icons.rounded.EmojiEvents
 import androidx.compose.material.icons.rounded.School
 import androidx.compose.material3.Icon
@@ -455,6 +455,7 @@ private fun ArenaSummaryBanner(
         WhiteCard(
             modifier = Modifier
                 .fillMaxWidth()
+                .padding(bottom = if (showMascot) 8.dp else 0.dp)
                 .heightIn(min = minBannerHeight),
             contentPadding = PaddingValues(
                 start = 18.dp,
@@ -476,7 +477,7 @@ private fun ArenaSummaryBanner(
                     IconTile(
                         background = SunshineGold,
                         tint = PlayroomColors.KeepsakeHeading,
-                        icon = Icons.Rounded.EmojiEvents,
+                        icon = Icons.Outlined.EmojiEvents,
                         contentDescription = null,
                         size = 56.dp,
                     )
@@ -507,8 +508,8 @@ private fun ArenaSummaryBanner(
                     contentScale = ContentScale.Fit,
                     modifier = Modifier
                         .padding(end = 26.dp)
-                        .offset(y = 8.dp)
-                        .requiredSize(if (compactVertical) 136.dp else 150.dp),
+                        .wrapContentSize(align = Alignment.BottomEnd, unbounded = true)
+                        .size(150.dp),
                 )
             }
         }
@@ -600,7 +601,8 @@ private fun CurriculumPackCard(
         contentPadding = PaddingValues(if (compactVertical) 16.dp else 20.dp),
     ) {
         Column(
-            modifier = if (fillHeight) Modifier.fillMaxSize() else Modifier.fillMaxWidth(),
+            modifier = (if (fillHeight) Modifier.fillMaxSize() else Modifier.fillMaxWidth())
+                .padding(bottom = if (fillHeight) 12.dp else 0.dp),
             verticalArrangement = Arrangement.spacedBy(if (compactVertical) 8.dp else 12.dp),
         ) {
             Row(
