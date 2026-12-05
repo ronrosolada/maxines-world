@@ -48,10 +48,10 @@ import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.PhotoCamera
+import androidx.compose.material.icons.outlined.ShoppingBag
 import androidx.compose.material.icons.rounded.ChevronLeft
 import androidx.compose.material.icons.rounded.Pets
-import androidx.compose.material.icons.rounded.PhotoCamera
-import androidx.compose.material.icons.rounded.ShoppingBag
 import androidx.compose.material.icons.rounded.VolumeUp
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -508,7 +508,7 @@ private fun SanctuaryTopBar(
 
         // 5. Treat Shop button
         SanctuaryTopBarActionButton(
-            icon = Icons.Rounded.ShoppingBag,
+            icon = Icons.Outlined.ShoppingBag,
             label = treatShopLabel,
             showLabel = !compactWidth,
             contentDescription = if (compactWidth) treatShopLabel else null,
@@ -517,7 +517,7 @@ private fun SanctuaryTopBar(
 
         // 6. Ranger Journal button
         SanctuaryTopBarActionButton(
-            icon = Icons.Rounded.PhotoCamera,
+            icon = Icons.Outlined.PhotoCamera,
             label = rangerJournalLabel,
             showLabel = !compactWidth,
             contentDescription = journalDescription,
@@ -839,8 +839,8 @@ internal fun sanctuaryResidentLayout(
 
 private fun atmosphereColor(period: SanctuaryTimePeriod) = when (period) {
     SanctuaryTimePeriod.MORNING_DAY -> Color.White.copy(alpha = .03f)
-    SanctuaryTimePeriod.DUSK -> Color(0xFFFF9D45).copy(alpha = .18f)
-    SanctuaryTimePeriod.NIGHT -> Color(0xFF17204F).copy(alpha = .40f)
+    SanctuaryTimePeriod.DUSK -> Color(0xFFFF9D45).copy(alpha = .12f)
+    SanctuaryTimePeriod.NIGHT -> Color(0xFF17204F).copy(alpha = .26f)
 }
 
 private fun treatDotColor(treat: SanctuaryTreat): Color = when (treat) {
