@@ -1,43 +1,76 @@
 package com.maxinesworld.featurelessonplayer
 
-import android.net.Uri
+import android.graphics.Bitmap
 import android.graphics.BitmapFactory
+import android.net.Uri
 import android.view.LayoutInflater
-import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.core.LinearOutSlowInEasing
-import androidx.compose.animation.core.Spring
-import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.spring
-import androidx.compose.animation.core.tween
-import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.lazy.LazyRow
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.pager.PagerState
 import androidx.compose.foundation.pager.VerticalPager
 import androidx.compose.foundation.pager.rememberPagerState
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.filled.*
-import androidx.compose.material3.*
-import androidx.compose.runtime.*
+import androidx.compose.material.icons.rounded.CloudDone
+import androidx.compose.material.icons.rounded.PlayArrow
+import androidx.compose.material.icons.rounded.SkipNext
+import androidx.compose.material.icons.rounded.SkipPrevious
+import androidx.compose.material3.Icon
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.semantics.*
-import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
@@ -45,13 +78,47 @@ import androidx.media3.common.MediaItem
 import androidx.media3.common.Player
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.ui.PlayerView
-import com.maxinesworld.coredesignsystem.components.MaxinesPrimaryButton
-import com.maxinesworld.coredesignsystem.theme.*
-import kotlinx.coroutines.delay
+import com.maxinesworld.coredesignsystem.components.CreamCard
+import com.maxinesworld.coredesignsystem.components.HeroCard
+import com.maxinesworld.coredesignsystem.components.PlayErrorCard
+import com.maxinesworld.coredesignsystem.components.PlayLoadingPanel
+import com.maxinesworld.coredesignsystem.components.PlayPrimaryButton
+import com.maxinesworld.coredesignsystem.components.PlaySecondaryButton
+import com.maxinesworld.coredesignsystem.components.PlayTopBar
+import com.maxinesworld.coredesignsystem.components.StatusChip
+import com.maxinesworld.coredesignsystem.components.StatusChipKind
+import com.maxinesworld.coredesignsystem.components.bottomLip
+import com.maxinesworld.coredesignsystem.theme.Coral
+import com.maxinesworld.coredesignsystem.theme.Cream
+import com.maxinesworld.coredesignsystem.theme.Ink
+import com.maxinesworld.coredesignsystem.theme.LeafGreen
+import com.maxinesworld.coredesignsystem.theme.LocalAnimationsDisabled
+import com.maxinesworld.coredesignsystem.theme.MaxinesWorldTheme
+import com.maxinesworld.coredesignsystem.theme.Molasses
+import com.maxinesworld.coredesignsystem.theme.PlayType
+import com.maxinesworld.coredesignsystem.theme.PlayroomColors
+import com.maxinesworld.coredesignsystem.theme.SkyBlue
+import com.maxinesworld.coredesignsystem.theme.SuccessGreenText
+import com.maxinesworld.coredesignsystem.theme.SunshineGold
+import com.maxinesworld.coredesignsystem.theme.VillageTeal
+import com.maxinesworld.coredesignsystem.theme.White
+import com.maxinesworld.coremodel.QuickBitItem
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
-@OptIn(ExperimentalFoundationApi::class, ExperimentalMaterial3Api::class)
+// DESIGN.md §6.1 topic dot and fallback thumbnail gradient tokens.
+private val TopicSpaceDot = Color(0xFF4B4A9A)
+private val ThumbAnimalsStart = Color(0xFF7DBB4F)
+private val ThumbAnimalsEnd = Color(0xFF2F7A22)
+private val ThumbSpaceEnd = Color(0xFF17204F)
+private val ThumbScienceStart = Color(0xFF5AB3E6)
+private val ThumbScienceEnd = Color(0xFF1F6FA3)
+private val ThumbMathEnd = Color(0xFFC0700F)
+private val PillLipColor = Color(0x215C2E00)
+
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun QuickBitsScreen(
     state: QuickBitsUiState,
@@ -64,12 +131,15 @@ fun QuickBitsScreen(
     modifier: Modifier = Modifier,
 ) {
     val filteredItems = remember(state.items, state.selectedCategory) {
-        if (state.selectedCategory == "all") {
+        if (state.selectedCategory.equals("all", ignoreCase = true)) {
             state.items
         } else {
             state.items.filter { it.item.category.equals(state.selectedCategory, ignoreCase = true) }
         }
     }
+    val savedCount = remember(state.items) { state.items.count { it.isDownloaded } }
+    val animationsDisabled = LocalAnimationsDisabled.current
+    val coroutineScope = rememberCoroutineScope()
 
     val context = LocalContext.current
     val player = remember(context) {
@@ -80,214 +150,241 @@ fun QuickBitsScreen(
     }
     DisposableEffect(player) {
         onDispose {
+            onStopPlaying()
             player.stop()
             player.release()
         }
     }
 
-    Box(
+    BoxWithConstraints(
         modifier = modifier
             .fillMaxSize()
-            .background(Color.Black)
+            .background(
+                Brush.verticalGradient(
+                    0f to PlayroomColors.GoldTop,
+                    0.4f to PlayroomColors.GoldMid,
+                    1f to Coral,
+                ),
+            )
+            .windowInsetsPadding(WindowInsets.safeDrawing),
     ) {
-        if (filteredItems.isEmpty()) {
-            if (state.isLoading) {
-                Box(
-                    modifier = Modifier.fillMaxSize(),
-                    contentAlignment = Alignment.Center
-                ) {
-                    CircularProgressIndicator(color = SunshineGold)
-                }
-            } else {
-                Box(
-                    modifier = Modifier.fillMaxSize(),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Column(
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        modifier = Modifier.padding(24.dp)
-                    ) {
-                        Text(
-                            "No Quick Bits available in this category.",
-                            color = White,
-                            fontWeight = FontWeight.Bold,
-                            fontSize = 18.sp
-                        )
-                        Spacer(Modifier.height(16.dp))
-                        Button(
-                            onClick = { onSelectCategory("all") },
-                            colors = ButtonDefaults.buttonColors(containerColor = VillageTeal)
-                        ) {
-                            Text("Show All Bits", color = White)
-                        }
-                    }
-                }
-            }
-        } else {
-            val pagerState = rememberPagerState(pageCount = { filteredItems.size })
+        val fontScale = LocalDensity.current.fontScale
+        val isWide = maxWidth >= 1100.dp && fontScale < 1.3f
 
-            // Vertical TikTok-style Pager
-            VerticalPager(
-                state = pagerState,
-                modifier = Modifier.fillMaxSize(),
-                key = { page -> filteredItems.getOrNull(page)?.item?.id ?: page }
-            ) { page ->
-                val itemUi = filteredItems[page]
-                val isPageActive = pagerState.currentPage == page
-
-                QuickBitTikTokPage(
-                    itemUi = itemUi,
-                    isPageActive = isPageActive,
-                    player = player,
-                    onDownloadClick = { onDownloadSingle(itemUi) },
-                    modifier = Modifier.fillMaxSize()
-                )
-            }
-        }
-
-        // Top Navigation & Filter Bar Overlay
-        Box(
+        Column(
             modifier = Modifier
-                .fillMaxWidth()
-                .align(Alignment.TopCenter)
-                .background(
-                    Brush.verticalGradient(
-                        colors = listOf(
-                            Color.Black.copy(alpha = 0.85f),
-                            Color.Black.copy(alpha = 0.40f),
-                            Color.Transparent
-                        )
-                    )
-                )
-                .padding(top = 16.dp, bottom = 32.dp, start = 16.dp, end = 16.dp)
+                .fillMaxSize()
+                .padding(top = 16.dp, start = 32.dp, end = 32.dp, bottom = 16.dp),
+            verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
-            Column(modifier = Modifier.fillMaxWidth()) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    IconButton(
-                        onClick = onBack,
+            PlayTopBar(
+                title = stringResource(R.string.quickbits_title),
+                eyebrow = stringResource(R.string.quickbits_eyebrow, state.items.size),
+                onBack = onBack,
+                backContentDescription = stringResource(R.string.quickbits_back_cd),
+                right = {
+                    QuickBitsOfflinePill(
+                        savedCount = savedCount,
+                        totalCount = state.items.size,
+                    )
+                },
+            )
+
+            when {
+                state.isLoading && state.items.isEmpty() -> {
+                    PlayLoadingPanel(modifier = Modifier.weight(1f))
+                }
+
+                state.error != null && state.items.isEmpty() -> {
+                    Box(
                         modifier = Modifier
-                            .size(48.dp)
-                            .background(Color.Black.copy(alpha = 0.4f), CircleShape)
-                            .semantics {
-                                contentDescription = "Back to Home"
-                                role = Role.Button
-                            }
+                            .weight(1f)
+                            .fillMaxWidth(),
+                        contentAlignment = Alignment.Center,
                     ) {
-                        Icon(
-                            Icons.AutoMirrored.Filled.ArrowBack,
-                            contentDescription = null,
-                            tint = White
+                        PlayErrorCard(
+                            title = stringResource(R.string.quickbits_error_title),
+                            message = state.error,
+                            onRetry = onRefresh,
+                            onBack = onBack,
+                            modifier = Modifier.widthIn(max = 520.dp),
                         )
                     }
+                }
 
-                    Spacer(Modifier.width(12.dp))
-
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        modifier = Modifier.weight(1f)
+                state.items.isEmpty() -> {
+                    Box(
+                        modifier = Modifier
+                            .weight(1f)
+                            .fillMaxWidth(),
+                        contentAlignment = Alignment.Center,
                     ) {
-                        Text(
-                            "Quick Bits",
-                            fontWeight = FontWeight.ExtraBold,
-                            fontSize = 20.sp,
-                            color = White
-                        )
-                        Spacer(Modifier.width(8.dp))
-                        Surface(
-                            color = SunshineGold,
-                            shape = RoundedCornerShape(12.dp)
+                        HeroCard(
+                            modifier = Modifier.widthIn(max = 520.dp),
+                            contentPadding = PaddingValues(24.dp),
                         ) {
                             Text(
-                                "${state.items.size.coerceAtLeast(60)} Shorts",
-                                color = DeepNight,
-                                fontWeight = FontWeight.Bold,
-                                fontSize = 11.sp,
-                                modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+                                text = stringResource(R.string.quickbits_empty_topic),
+                                style = PlayType.CardTitle,
+                                color = Ink,
+                            )
+                            Spacer(Modifier.height(14.dp))
+                            PlaySecondaryButton(
+                                text = stringResource(R.string.quickbits_show_all),
+                                onClick = { onSelectCategory("all") },
                             )
                         }
                     }
-
                 }
 
-                Spacer(Modifier.height(10.dp))
+                else -> {
+                    val pagerState = rememberPagerState(pageCount = { filteredItems.size })
 
-                // Category Filter Pills
-                LazyRow(
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    items(state.categories) { cat ->
-                        val isSelected = state.selectedCategory.equals(cat, ignoreCase = true)
-                        val label = when (cat.lowercase()) {
-                            "all" -> "All Shorts"
-                            "animals" -> "Animals"
-                            "space" -> "Space"
-                            "science" -> "Science"
-                            "math" -> "Math"
-                            else -> cat.replaceFirstChar { it.uppercase() }
-                        }
-                        Surface(
-                            onClick = { onSelectCategory(cat) },
-                            shape = RoundedCornerShape(16.dp),
-                            color = if (isSelected) SunshineGold else Color.White.copy(alpha = 0.20f),
-                            contentColor = if (isSelected) DeepNight else White,
-                            modifier = Modifier.height(34.dp)
-                        ) {
-                            Box(
-                                contentAlignment = Alignment.Center,
-                                modifier = Modifier.padding(horizontal = 14.dp)
-                            ) {
-                                Text(
-                                    text = label,
-                                    fontSize = 13.sp,
-                                    fontWeight = if (isSelected) FontWeight.ExtraBold else FontWeight.Medium
-                                )
+                    LaunchedEffect(state.playingItem?.item?.id) {
+                        val targetId = state.playingItem?.item?.id ?: return@LaunchedEffect
+                        val idx = filteredItems.indexOfFirst { it.item.id == targetId }
+                        if (idx >= 0 && idx != pagerState.currentPage) {
+                            if (animationsDisabled) {
+                                pagerState.scrollToPage(idx)
+                            } else {
+                                pagerState.animateScrollToPage(idx)
                             }
                         }
                     }
-                }
-            }
-        }
 
-        // Swipe up/down hint indicator (fades out after initial view)
-        var showSwipeHint by remember { mutableStateOf(true) }
-        LaunchedEffect(Unit) {
-            delay(4000)
-            showSwipeHint = false
-        }
+                    val currentIndex = if (filteredItems.isEmpty()) {
+                        0
+                    } else {
+                        pagerState.currentPage.coerceIn(0, filteredItems.lastIndex)
+                    }
+                    val currentItem = filteredItems.getOrNull(currentIndex)
+                    val hasPrevious = filteredItems.isNotEmpty() && currentIndex > 0
+                    val hasNext = filteredItems.isNotEmpty() && currentIndex < filteredItems.lastIndex
 
-        AnimatedVisibility(
-            visible = showSwipeHint && filteredItems.isNotEmpty(),
-            enter = fadeIn(),
-            exit = fadeOut(),
-            modifier = Modifier
-                .align(Alignment.BottomCenter)
-                .padding(bottom = 24.dp)
-        ) {
-            Surface(
-                shape = RoundedCornerShape(20.dp),
-                color = Color.Black.copy(alpha = 0.65f),
-                contentColor = White
-            ) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)
-                ) {
-                    Icon(
-                        Icons.Default.SwipeVertical,
-                        contentDescription = null,
-                        tint = SunshineGold,
-                        modifier = Modifier.size(20.dp)
-                    )
-                    Spacer(Modifier.width(8.dp))
-                    Text(
-                        "Swipe up or down for next video",
-                        fontSize = 13.sp,
-                        fontWeight = FontWeight.Bold
-                    )
+                    val upNextItems = remember(filteredItems, currentIndex) {
+                        if (filteredItems.size <= 1) {
+                            emptyList()
+                        } else {
+                            buildList {
+                                var idx = currentIndex + 1
+                                while (idx < filteredItems.size && size < 3) {
+                                    add(filteredItems[idx])
+                                    idx++
+                                }
+                            }
+                        }
+                    }
+
+                    val navigateToPage: (Int) -> Unit = { targetPage ->
+                        if (targetPage in filteredItems.indices) {
+                            coroutineScope.launch {
+                                if (animationsDisabled) {
+                                    pagerState.scrollToPage(targetPage)
+                                } else {
+                                    pagerState.animateScrollToPage(targetPage)
+                                }
+                            }
+                        }
+                    }
+
+                    val onPreviousClick = {
+                        if (hasPrevious) navigateToPage(currentIndex - 1)
+                    }
+                    val onNextClick = {
+                        if (hasNext) navigateToPage(currentIndex + 1)
+                    }
+                    val onUpNextClick: (QuickBitItemUi) -> Unit = { itemUi ->
+                        onPlayVideo(itemUi)
+                        val idx = filteredItems.indexOfFirst { it.item.id == itemUi.item.id }
+                        if (idx >= 0) navigateToPage(idx)
+                    }
+
+                    if (isWide) {
+                        Row(
+                            modifier = Modifier
+                                .weight(1f)
+                                .fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(24.dp),
+                        ) {
+                            QuickBitsPlayerCard(
+                                filteredItems = filteredItems,
+                                currentItem = currentItem,
+                                pagerState = pagerState,
+                                player = player,
+                                hasPrevious = hasPrevious,
+                                hasNext = hasNext,
+                                onPrevious = onPreviousClick,
+                                onNext = onNextClick,
+                                onDownloadClick = { itemUi -> onDownloadSingle(itemUi) },
+                                onShowAll = { onSelectCategory("all") },
+                                fillHeight = true,
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .fillMaxHeight(),
+                            )
+
+                            Column(
+                                modifier = Modifier
+                                    .width(300.dp)
+                                    .fillMaxHeight(),
+                                verticalArrangement = Arrangement.spacedBy(12.dp),
+                            ) {
+                                QuickBitsTopicsCard(
+                                    categories = state.categories,
+                                    selectedCategory = state.selectedCategory,
+                                    allItems = state.items,
+                                    onSelectCategory = onSelectCategory,
+                                )
+                                QuickBitsUpNextCard(
+                                    upNextItems = upNextItems,
+                                    isTopicEmpty = filteredItems.isEmpty(),
+                                    onPlayItem = onUpNextClick,
+                                    onShowAll = { onSelectCategory("all") },
+                                    scrollable = true,
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .weight(1f),
+                                )
+                            }
+                        }
+                    } else {
+                        Column(
+                            modifier = Modifier
+                                .weight(1f)
+                                .fillMaxWidth()
+                                .verticalScroll(rememberScrollState()),
+                            verticalArrangement = Arrangement.spacedBy(16.dp),
+                        ) {
+                            QuickBitsPlayerCard(
+                                filteredItems = filteredItems,
+                                currentItem = currentItem,
+                                pagerState = pagerState,
+                                player = player,
+                                hasPrevious = hasPrevious,
+                                hasNext = hasNext,
+                                onPrevious = onPreviousClick,
+                                onNext = onNextClick,
+                                onDownloadClick = { itemUi -> onDownloadSingle(itemUi) },
+                                onShowAll = { onSelectCategory("all") },
+                                fillHeight = false,
+                                modifier = Modifier.fillMaxWidth(),
+                            )
+                            QuickBitsTopicsCard(
+                                categories = state.categories,
+                                selectedCategory = state.selectedCategory,
+                                allItems = state.items,
+                                onSelectCategory = onSelectCategory,
+                            )
+                            QuickBitsUpNextCard(
+                                upNextItems = upNextItems,
+                                isTopicEmpty = filteredItems.isEmpty(),
+                                onPlayItem = onUpNextClick,
+                                onShowAll = { onSelectCategory("all") },
+                                scrollable = false,
+                                modifier = Modifier.fillMaxWidth(),
+                            )
+                        }
+                    }
                 }
             }
         }
@@ -295,17 +392,214 @@ fun QuickBitsScreen(
 }
 
 @Composable
-private fun QuickBitTikTokPage(
+private fun QuickBitsOfflinePill(
+    savedCount: Int,
+    totalCount: Int,
+    modifier: Modifier = Modifier,
+) {
+    Row(
+        modifier = modifier
+            .bottomLip(999.dp, 3.dp, PillLipColor)
+            .clip(CircleShape)
+            .background(Cream)
+            .padding(horizontal = 16.dp, vertical = 10.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(
+            imageVector = Icons.Rounded.CloudDone,
+            contentDescription = null,
+            tint = SuccessGreenText,
+            modifier = Modifier.size(20.dp),
+        )
+        Text(
+            text = stringResource(R.string.quickbits_offline_pill, savedCount, totalCount),
+            style = PlayType.Label.copy(fontSize = 15.sp, lineHeight = 20.sp),
+            color = Ink,
+        )
+    }
+}
+
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+private fun QuickBitsPlayerCard(
+    filteredItems: List<QuickBitItemUi>,
+    currentItem: QuickBitItemUi?,
+    pagerState: PagerState,
+    player: ExoPlayer,
+    hasPrevious: Boolean,
+    hasNext: Boolean,
+    onPrevious: () -> Unit,
+    onNext: () -> Unit,
+    onDownloadClick: (QuickBitItemUi) -> Unit,
+    onShowAll: () -> Unit,
+    fillHeight: Boolean,
+    modifier: Modifier = Modifier,
+) {
+    var positionMs by remember(currentItem?.item?.id) { mutableLongStateOf(0L) }
+    var durationMs by remember(currentItem?.item?.id) {
+        mutableLongStateOf((currentItem?.item?.durationSeconds ?: 0) * 1000L)
+    }
+    var isPlaying by remember(currentItem?.item?.id) { mutableStateOf(false) }
+
+    LaunchedEffect(isPlaying, currentItem?.item?.id) {
+        while (isPlaying) {
+            positionMs = player.currentPosition.coerceAtLeast(0L)
+            val playerDuration = player.duration
+            if (playerDuration > 0L) {
+                durationMs = playerDuration
+            }
+            delay(500L)
+        }
+    }
+
+    val shape = RoundedCornerShape(28.dp)
+    Column(
+        modifier = modifier
+            .shadow(
+                elevation = 14.dp,
+                shape = shape,
+                ambientColor = Ink.copy(alpha = 0.30f),
+                spotColor = Ink.copy(alpha = 0.30f),
+            )
+            .clip(shape)
+            .background(Ink)
+            .padding(16.dp),
+        verticalArrangement = Arrangement.spacedBy(14.dp),
+    ) {
+        val videoBoxModifier = if (fillHeight) {
+            Modifier
+                .fillMaxWidth()
+                .weight(1f)
+        } else {
+            Modifier
+                .fillMaxWidth()
+                .aspectRatio(16f / 9f)
+        }
+
+        Box(
+            modifier = videoBoxModifier
+                .clip(RoundedCornerShape(18.dp))
+                .background(Ink),
+        ) {
+            if (filteredItems.isEmpty() || currentItem == null) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(24.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.Center,
+                ) {
+                    Text(
+                        text = stringResource(R.string.quickbits_empty_topic),
+                        style = PlayType.CardTitle,
+                        color = White,
+                    )
+                    Spacer(Modifier.height(14.dp))
+                    PlaySecondaryButton(
+                        text = stringResource(R.string.quickbits_show_all),
+                        onClick = onShowAll,
+                    )
+                }
+            } else {
+                VerticalPager(
+                    state = pagerState,
+                    modifier = Modifier.fillMaxSize(),
+                    key = { page -> filteredItems.getOrNull(page)?.item?.id ?: page },
+                ) { page ->
+                    val itemUi = filteredItems[page]
+                    val isPageActive = pagerState.currentPage == page
+                    QuickBitVideoPage(
+                        itemUi = itemUi,
+                        isPageActive = isPageActive,
+                        player = player,
+                        isPlaying = isPlaying,
+                        onPlayingChange = { playing -> isPlaying = playing },
+                        modifier = Modifier.fillMaxSize(),
+                    )
+                }
+
+                // Bottom scrubber bar
+                val totalSeconds = (durationMs / 1000L).toInt()
+                    .coerceAtLeast(currentItem.item.durationSeconds.coerceAtLeast(1))
+                val elapsedSeconds = (positionMs / 1000L).toInt().coerceIn(0, totalSeconds)
+                val fraction = if (durationMs > 0L) {
+                    (positionMs.toFloat() / durationMs.toFloat()).coerceIn(0f, 1f)
+                } else {
+                    0f
+                }
+
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.BottomCenter)
+                        .fillMaxWidth()
+                        .background(
+                            Brush.verticalGradient(
+                                colors = listOf(
+                                    Color.Transparent,
+                                    Ink.copy(alpha = 0.65f),
+                                ),
+                            ),
+                        )
+                        .padding(start = 16.dp, end = 16.dp, top = 20.dp, bottom = 14.dp),
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text(
+                            text = formatClockTime(elapsedSeconds),
+                            style = PlayType.LabelXS.copy(fontSize = 13.sp, lineHeight = 18.sp),
+                            color = White,
+                        )
+                        Box(
+                            modifier = Modifier
+                                .weight(1f)
+                                .height(6.dp)
+                                .clip(CircleShape)
+                                .background(White.copy(alpha = 0.35f)),
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxHeight()
+                                    .fillMaxWidth(fraction)
+                                    .clip(CircleShape)
+                                    .background(SunshineGold),
+                            )
+                        }
+                        Text(
+                            text = formatClockTime(totalSeconds),
+                            style = PlayType.LabelXS.copy(fontSize = 13.sp, lineHeight = 18.sp),
+                            color = White,
+                        )
+                    }
+                }
+            }
+        }
+
+        if (currentItem != null) {
+            QuickBitsInfoAndControlsRow(
+                itemUi = currentItem,
+                hasPrevious = hasPrevious,
+                hasNext = hasNext,
+                onPrevious = onPrevious,
+                onNext = onNext,
+                onDownloadClick = { onDownloadClick(currentItem) },
+            )
+        }
+    }
+}
+
+@Composable
+private fun QuickBitVideoPage(
     itemUi: QuickBitItemUi,
     isPageActive: Boolean,
     player: ExoPlayer,
-    onDownloadClick: () -> Unit,
+    isPlaying: Boolean,
+    onPlayingChange: (Boolean) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    var isPlaying by remember { mutableStateOf(false) }
-    var isMuted by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
-
-    // Set Media URI: Local offline file takes priority over LAN streaming URL
     LaunchedEffect(isPageActive, itemUi.item.id, itemUi.isDownloaded, itemUi.localFile) {
         if (!isPageActive) return@LaunchedEffect
         val uri = if (itemUi.isDownloaded && itemUi.localFile != null && itemUi.localFile.exists()) {
@@ -316,27 +610,35 @@ private fun QuickBitTikTokPage(
         player.setMediaItem(MediaItem.fromUri(uri))
         player.prepare()
         player.playWhenReady = true
-        isPlaying = true
+        onPlayingChange(true)
     }
 
-    if (!isPageActive) isPlaying = false
+    val thumbnail = rememberThumbnailBitmap(itemUi.item.thumbnailUrl)
 
     Box(
         modifier = modifier
-            .fillMaxSize()
-            .background(Color.Black)
+            .background(categoryFallbackBrush(itemUi.item.category))
             .clickable(enabled = isPageActive) {
                 if (player.isPlaying) {
                     player.pause()
-                    isPlaying = false
+                    onPlayingChange(false)
                 } else {
                     player.play()
-                    isPlaying = true
+                    onPlayingChange(true)
                 }
-            }
+            },
+        contentAlignment = Alignment.Center,
     ) {
+        if (thumbnail != null) {
+            Image(
+                bitmap = thumbnail.asImageBitmap(),
+                contentDescription = itemUi.item.title,
+                contentScale = ContentScale.Crop,
+                modifier = Modifier.fillMaxSize(),
+            )
+        }
+
         if (isPageActive) {
-            // Only the active page owns the shared decoder surface.
             AndroidView(
                 factory = { ctx ->
                     (LayoutInflater.from(ctx)
@@ -346,209 +648,497 @@ private fun QuickBitTikTokPage(
                         contentDescription = itemUi.item.title
                     }
                 },
-                update = { it.player = player },
+                update = {
+                    it.player = player
+                    it.contentDescription = itemUi.item.title
+                },
                 onRelease = { it.player = null },
-                modifier = Modifier.fillMaxSize()
+                modifier = Modifier.fillMaxSize(),
             )
-        } else {
-            // Pager neighbours remain lightweight and never allocate a decoder.
-            var thumbnail by remember(itemUi.item.thumbnailUrl) { mutableStateOf<android.graphics.Bitmap?>(null) }
-            LaunchedEffect(itemUi.item.thumbnailUrl) {
-                thumbnail = withContext(Dispatchers.IO) {
-                    itemUi.item.thumbnailUrl?.let { url ->
-                        runCatching { java.net.URL(url).openStream().use(BitmapFactory::decodeStream) }.getOrNull()
-                    }
-                }
-            }
-            Box(Modifier.fillMaxSize().background(DeepNight), contentAlignment = Alignment.Center) {
-                thumbnail?.let { bitmap ->
-                    Image(
-                        bitmap = bitmap.asImageBitmap(),
-                        contentDescription = itemUi.item.title,
-                        contentScale = androidx.compose.ui.layout.ContentScale.Crop,
-                        modifier = Modifier.fillMaxSize(),
-                    )
-                }
-                Icon(Icons.Default.PlayCircle, contentDescription = null, tint = White.copy(alpha = 0.65f), modifier = Modifier.size(72.dp))
-            }
         }
 
-        // Pause indicator overlay
-        if (!isPlaying && isPageActive) {
+        if (!isPageActive || !isPlaying) {
+            val playCd = if (isPageActive) {
+                stringResource(R.string.quickbits_paused_cd)
+            } else {
+                stringResource(R.string.quickbits_play_cd)
+            }
             Box(
                 modifier = Modifier
-                    .fillMaxSize()
-                    .background(Color.Black.copy(alpha = 0.3f)),
-                contentAlignment = Alignment.Center
+                    .size(96.dp)
+                    .shadow(
+                        elevation = 8.dp,
+                        shape = CircleShape,
+                        ambientColor = Color.Black.copy(alpha = 0.25f),
+                        spotColor = Color.Black.copy(alpha = 0.25f),
+                    )
+                    .clip(CircleShape)
+                    .background(White.copy(alpha = 0.95f)),
+                contentAlignment = Alignment.Center,
             ) {
-                Surface(
-                    shape = CircleShape,
-                    color = Color.Black.copy(alpha = 0.6f),
-                    modifier = Modifier.size(72.dp)
-                ) {
-                    Box(contentAlignment = Alignment.Center) {
-                        Icon(
-                            Icons.Default.PlayArrow,
-                            contentDescription = "Paused",
-                            tint = White,
-                            modifier = Modifier.size(48.dp)
-                        )
-                    }
-                }
+                Icon(
+                    imageVector = Icons.Rounded.PlayArrow,
+                    contentDescription = playCd,
+                    tint = VillageTeal,
+                    modifier = Modifier.size(44.dp),
+                )
             }
         }
+    }
+}
 
-        // Bottom Info Gradient Overlay with Emil Kowalski Stagger Animation
-        val overlayAlpha by animateFloatAsState(
-            targetValue = if (isPageActive) 1f else 0f,
-            animationSpec = tween(durationMillis = 350, easing = LinearOutSlowInEasing),
-            label = "OverlayAlpha"
-        )
-        val overlaySlide by animateFloatAsState(
-            targetValue = if (isPageActive) 0f else 30f,
-            animationSpec = spring(
-                dampingRatio = Spring.DampingRatioLowBouncy,
-                stiffness = Spring.StiffnessLow
-            ),
-            label = "OverlaySlide"
-        )
+@Composable
+private fun QuickBitsInfoAndControlsRow(
+    itemUi: QuickBitItemUi,
+    hasPrevious: Boolean,
+    hasNext: Boolean,
+    onPrevious: () -> Unit,
+    onNext: () -> Unit,
+    onDownloadClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val previousCd = stringResource(R.string.quickbits_previous_cd)
+    val downloadCd = stringResource(R.string.quickbits_download_cd)
 
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .align(Alignment.BottomCenter)
-                .graphicsLayer {
-                    alpha = overlayAlpha
-                    translationY = overlaySlide
-                }
-                .background(
-                    Brush.verticalGradient(
-                        colors = listOf(
-                            Color.Transparent,
-                            Color.Black.copy(alpha = 0.50f),
-                            Color.Black.copy(alpha = 0.90f)
-                        )
-                    )
-                )
-                .padding(start = 20.dp, end = 20.dp, bottom = 32.dp, top = 64.dp)
+    Row(
+        modifier = modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(16.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Column(
+            modifier = Modifier.weight(1f),
+            verticalArrangement = Arrangement.spacedBy(6.dp),
         ) {
+            Text(
+                text = itemUi.item.title,
+                style = PlayType.QuizQuestion.copy(lineHeight = 32.sp),
+                color = White,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
             Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.Bottom,
-                horizontalArrangement = Arrangement.SpaceBetween
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                verticalAlignment = Alignment.CenterVertically,
             ) {
-                // Left side: Title, Creator, Category, and Offline Badge
-                Column(
-                    modifier = Modifier.weight(1f),
-                    verticalArrangement = Arrangement.spacedBy(6.dp)
-                ) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        val (catColor, catLabel) = when (itemUi.item.category.lowercase()) {
-                            "animals" -> Coral to "Animals"
-                            "space" -> StoryPurple to "Space"
-                            "science" -> SkyBlue to "Science"
-                            "math" -> SuccessGreen to "Math"
-                            else -> SunshineGold to itemUi.item.category
-                        }
-                        Surface(
-                            shape = RoundedCornerShape(12.dp),
-                            color = catColor,
-                            modifier = Modifier.padding(end = 8.dp)
+                Text(
+                    text = stringResource(
+                        R.string.quickbits_meta_format,
+                        itemUi.item.channel,
+                        itemUi.item.durationSeconds / 60,
+                        itemUi.item.durationSeconds % 60,
+                    ),
+                    style = PlayType.LabelS,
+                    color = PlayroomColors.SanctuaryBoardSurface,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                StatusChip(
+                    text = categoryDisplayName(itemUi.item.category),
+                    kind = StatusChipKind.CategoryDark,
+                    compact = true,
+                )
+                when {
+                    itemUi.isDownloaded -> {
+                        StatusChip(
+                            text = stringResource(R.string.quickbits_offline_ready),
+                            kind = StatusChipKind.NeutralDark,
+                            compact = true,
+                        )
+                    }
+
+                    itemUi.isDownloading -> {
+                        StatusChip(
+                            text = stringResource(
+                                R.string.quickbits_downloading_pct,
+                                itemUi.downloadProgressPercent,
+                            ),
+                            kind = StatusChipKind.NeutralDark,
+                            compact = true,
+                        )
+                    }
+
+                    else -> {
+                        Box(
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(8.dp))
+                                .background(White.copy(alpha = 0.12f))
+                                .clickable(role = Role.Button, onClick = onDownloadClick)
+                                .semantics { contentDescription = downloadCd }
+                                .padding(horizontal = 10.dp, vertical = 4.dp),
+                            contentAlignment = Alignment.Center,
                         ) {
                             Text(
-                                catLabel,
+                                text = stringResource(R.string.quickbits_download),
+                                style = PlayType.LabelS,
                                 color = White,
-                                fontWeight = FontWeight.Bold,
-                                fontSize = 11.sp,
-                                modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
                             )
-                        }
-
-                        if (itemUi.isDownloaded) {
-                            Surface(
-                                shape = RoundedCornerShape(12.dp),
-                                color = SuccessGreen
-                            ) {
-                                Row(
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
-                                ) {
-                                    Icon(
-                                        Icons.Default.Check,
-                                        contentDescription = null,
-                                        tint = White,
-                                        modifier = Modifier.size(12.dp)
-                                    )
-                                    Spacer(Modifier.width(2.dp))
-                                    Text(
-                                        "Offline Ready",
-                                        color = White,
-                                        fontWeight = FontWeight.Bold,
-                                        fontSize = 11.sp
-                                    )
-                                }
-                            }
-                        }
-                    }
-
-                    Text(
-                        text = itemUi.item.title,
-                        color = White,
-                        fontWeight = FontWeight.ExtraBold,
-                        fontSize = 18.sp,
-                        maxLines = 2,
-                        overflow = TextOverflow.Ellipsis
-                    )
-
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text(
-                            text = "@${itemUi.item.channel}",
-                            color = White.copy(alpha = 0.85f),
-                            fontWeight = FontWeight.SemiBold,
-                            fontSize = 13.sp
-                        )
-                        Spacer(Modifier.width(12.dp))
-                        Text(
-                            text = "${itemUi.item.durationSeconds / 60}m ${itemUi.item.durationSeconds % 60}s",
-                            color = White.copy(alpha = 0.65f),
-                            fontSize = 12.sp
-                        )
-                    }
-                }
-
-                Spacer(Modifier.width(16.dp))
-
-                // Right side: Single Download Action Button
-                Column(
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.spacedBy(16.dp)
-                ) {
-                    if (!itemUi.isDownloaded) {
-                        IconButton(
-                            onClick = onDownloadClick,
-                            enabled = !itemUi.isDownloading,
-                            modifier = Modifier
-                                .size(48.dp)
-                                .background(Color.Black.copy(alpha = 0.5f), CircleShape)
-                        ) {
-                            if (itemUi.isDownloading) {
-                                CircularProgressIndicator(
-                                    modifier = Modifier.size(22.dp),
-                                    strokeWidth = 2.5.dp,
-                                    color = SunshineGold
-                                )
-                            } else {
-                                Icon(
-                                    Icons.Default.Download,
-                                    contentDescription = "Download this video",
-                                    tint = SunshineGold,
-                                    modifier = Modifier.size(24.dp)
-                                )
-                            }
                         }
                     }
                 }
             }
         }
+
+        Row(
+            horizontalArrangement = Arrangement.spacedBy(16.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(60.dp)
+                    .clip(RoundedCornerShape(18.dp))
+                    .background(White.copy(alpha = if (hasPrevious) 0.12f else 0.06f))
+                    .clickable(
+                        enabled = hasPrevious,
+                        role = Role.Button,
+                        onClick = onPrevious,
+                    )
+                    .semantics {
+                        contentDescription = previousCd
+                        role = Role.Button
+                    },
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(
+                    imageVector = Icons.Rounded.SkipPrevious,
+                    contentDescription = null,
+                    tint = White.copy(alpha = if (hasPrevious) 1f else 0.35f),
+                    modifier = Modifier.size(26.dp),
+                )
+            }
+
+            PlayPrimaryButton(
+                text = stringResource(R.string.quickbits_next),
+                onClick = onNext,
+                enabled = hasNext,
+                gold = true,
+                trailing = {
+                    Spacer(Modifier.width(6.dp))
+                    Icon(
+                        imageVector = Icons.Rounded.SkipNext,
+                        contentDescription = null,
+                        tint = if (hasNext) Molasses else PlayroomColors.Muted,
+                        modifier = Modifier.size(22.dp),
+                    )
+                },
+            )
+        }
+    }
+}
+
+@Composable
+private fun QuickBitsTopicsCard(
+    categories: List<String>,
+    selectedCategory: String,
+    allItems: List<QuickBitItemUi>,
+    onSelectCategory: (String) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    CreamCard(
+        modifier = modifier.fillMaxWidth(),
+        contentPadding = PaddingValues(14.dp),
+        verticalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+        Text(
+            text = stringResource(R.string.quickbits_topics),
+            style = PlayType.CardTitleS,
+            color = Ink,
+            modifier = Modifier
+                .padding(start = 4.dp, end = 4.dp, bottom = 4.dp)
+                .semantics { heading() },
+        )
+
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .selectableGroup(),
+            verticalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            categories.forEach { cat ->
+                val isSelected = selectedCategory.equals(cat, ignoreCase = true)
+                val count = remember(allItems, cat) {
+                    if (cat.equals("all", ignoreCase = true)) {
+                        allItems.size
+                    } else {
+                        allItems.count { it.item.category.equals(cat, ignoreCase = true) }
+                    }
+                }
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(min = 50.dp)
+                        .clip(RoundedCornerShape(16.dp))
+                        .background(if (isSelected) VillageTeal else White)
+                        .selectable(
+                            selected = isSelected,
+                            role = Role.Tab,
+                            onClick = { onSelectCategory(cat) },
+                        )
+                        .padding(horizontal = 14.dp),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(14.dp)
+                            .clip(CircleShape)
+                            .background(if (isSelected) White else topicDotColor(cat)),
+                    )
+                    Text(
+                        text = categoryDisplayName(cat),
+                        style = PlayType.Label,
+                        color = if (isSelected) White else Ink,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f),
+                    )
+                    Text(
+                        text = count.toString(),
+                        style = PlayType.LabelXS.copy(fontSize = 13.sp, lineHeight = 18.sp),
+                        color = (if (isSelected) White else Ink).copy(alpha = 0.80f),
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun QuickBitsUpNextCard(
+    upNextItems: List<QuickBitItemUi>,
+    isTopicEmpty: Boolean,
+    onPlayItem: (QuickBitItemUi) -> Unit,
+    onShowAll: () -> Unit,
+    scrollable: Boolean,
+    modifier: Modifier = Modifier,
+) {
+    CreamCard(
+        modifier = modifier,
+        contentPadding = PaddingValues(14.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        Text(
+            text = stringResource(R.string.quickbits_up_next),
+            style = PlayType.CardTitleS,
+            color = Ink,
+            modifier = Modifier
+                .padding(horizontal = 4.dp)
+                .semantics { heading() },
+        )
+
+        if (isTopicEmpty) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 4.dp, vertical = 8.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                Text(
+                    text = stringResource(R.string.quickbits_empty_topic),
+                    style = PlayType.BodyS,
+                    color = PlayroomColors.Muted,
+                )
+                PlaySecondaryButton(
+                    text = stringResource(R.string.quickbits_show_all),
+                    onClick = onShowAll,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            }
+        } else {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .then(if (scrollable) Modifier.verticalScroll(rememberScrollState()) else Modifier),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                upNextItems.forEach { itemUi ->
+                    UpNextVideoRow(
+                        itemUi = itemUi,
+                        onClick = { onPlayItem(itemUi) },
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun UpNextVideoRow(
+    itemUi: QuickBitItemUi,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val thumbnail = rememberThumbnailBitmap(itemUi.item.thumbnailUrl)
+
+    Row(
+        modifier = modifier
+            .fillMaxWidth()
+            .heightIn(min = 66.dp)
+            .clip(RoundedCornerShape(14.dp))
+            .background(White)
+            .clickable(role = Role.Button, onClick = onClick)
+            .padding(6.dp),
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Box(
+            modifier = Modifier
+                .size(width = 96.dp, height = 54.dp)
+                .clip(RoundedCornerShape(10.dp))
+                .background(categoryFallbackBrush(itemUi.item.category)),
+            contentAlignment = Alignment.Center,
+        ) {
+            if (thumbnail != null) {
+                Image(
+                    bitmap = thumbnail.asImageBitmap(),
+                    contentDescription = null,
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier.fillMaxSize(),
+                )
+            }
+            Icon(
+                imageVector = Icons.Rounded.PlayArrow,
+                contentDescription = null,
+                tint = White,
+                modifier = Modifier.size(20.dp),
+            )
+        }
+
+        Column(
+            modifier = Modifier.weight(1f),
+            verticalArrangement = Arrangement.spacedBy(2.dp),
+        ) {
+            Text(
+                text = itemUi.item.title,
+                style = PlayType.LabelS,
+                color = Ink,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+            )
+            Text(
+                text = stringResource(
+                    R.string.quickbits_meta_format,
+                    itemUi.item.channel,
+                    itemUi.item.durationSeconds / 60,
+                    itemUi.item.durationSeconds % 60,
+                ),
+                style = PlayType.BodyS.copy(fontSize = 13.sp, lineHeight = 18.sp),
+                color = PlayroomColors.Muted,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+    }
+}
+
+@Composable
+private fun rememberThumbnailBitmap(url: String?): Bitmap? {
+    var bitmap by remember(url) { mutableStateOf<Bitmap?>(null) }
+    LaunchedEffect(url) {
+        if (url.isNullOrBlank()) {
+            bitmap = null
+            return@LaunchedEffect
+        }
+        bitmap = withContext(Dispatchers.IO) {
+            runCatching { java.net.URL(url).openStream().use(BitmapFactory::decodeStream) }.getOrNull()
+        }
+    }
+    return bitmap
+}
+
+@Composable
+private fun categoryDisplayName(category: String): String = when (category.lowercase()) {
+    "all" -> stringResource(R.string.quickbits_all)
+    "animals" -> stringResource(R.string.quickbits_topic_animals)
+    "space" -> stringResource(R.string.quickbits_topic_space)
+    "science" -> stringResource(R.string.quickbits_topic_science)
+    "math" -> stringResource(R.string.quickbits_topic_math)
+    else -> category.replaceFirstChar { it.uppercase() }
+}
+
+private fun topicDotColor(category: String): Color = when (category.lowercase()) {
+    "all" -> VillageTeal
+    "animals" -> LeafGreen
+    "space" -> TopicSpaceDot
+    "science" -> SkyBlue
+    "math" -> SunshineGold
+    else -> VillageTeal
+}
+
+private fun categoryFallbackBrush(category: String): Brush = when (category.lowercase()) {
+    "animals" -> Brush.linearGradient(listOf(ThumbAnimalsStart, ThumbAnimalsEnd))
+    "space" -> Brush.linearGradient(listOf(TopicSpaceDot, ThumbSpaceEnd))
+    "science" -> Brush.linearGradient(listOf(ThumbScienceStart, ThumbScienceEnd))
+    "math" -> Brush.linearGradient(listOf(SunshineGold, ThumbMathEnd))
+    else -> Brush.linearGradient(listOf(ThumbAnimalsStart, ThumbAnimalsEnd))
+}
+
+private fun formatClockTime(totalSeconds: Int): String {
+    val safe = totalSeconds.coerceAtLeast(0)
+    val minutes = safe / 60
+    val seconds = safe % 60
+    return "$minutes:${seconds.toString().padStart(2, '0')}"
+}
+
+@Preview(widthDp = 1200, heightDp = 800, showBackground = true)
+@Composable
+private fun QuickBitsScreenPreview() {
+    val sampleItems = listOf(
+        QuickBitItemUi(
+            item = QuickBitItem(
+                id = "qb-1",
+                title = "Incredible Animal Senses",
+                channel = "SciShow Kids",
+                category = "animals",
+                durationSeconds = 186,
+                videoUrl = "",
+            ),
+            isDownloaded = true,
+        ),
+        QuickBitItemUi(
+            item = QuickBitItem(
+                id = "qb-2",
+                title = "Ocean Giants: Whales & Sharks",
+                channel = "BBC Earth Kids",
+                category = "animals",
+                durationSeconds = 269,
+                videoUrl = "",
+            ),
+            isDownloaded = true,
+        ),
+        QuickBitItemUi(
+            item = QuickBitItem(
+                id = "qb-3",
+                title = "3 Cool Facts About Cats!",
+                channel = "Nat Geo Kids",
+                category = "animals",
+                durationSeconds = 218,
+                videoUrl = "",
+            ),
+        ),
+        QuickBitItemUi(
+            item = QuickBitItem(
+                id = "qb-4",
+                title = "What Is a Nebula in Deep Space?",
+                channel = "NASA Space Place",
+                category = "space",
+                durationSeconds = 168,
+                videoUrl = "",
+            ),
+        ),
+    )
+    MaxinesWorldTheme {
+        QuickBitsScreen(
+            state = QuickBitsUiState(
+                isLoading = false,
+                items = sampleItems,
+                selectedCategory = "all",
+            ),
+            onBack = {},
+            onRefresh = {},
+            onSelectCategory = {},
+            onPlayVideo = {},
+            onStopPlaying = {},
+            onDownloadSingle = {},
+        )
     }
 }
