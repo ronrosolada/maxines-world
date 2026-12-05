@@ -612,6 +612,8 @@ fun ParentDashboardScreen(childId: String, onBack: () -> Unit, viewModel: Parent
                     }
                 }
 
+                ProgressRecoveryCard()
+
                 // Child info card
                 Card(colors = CardDefaults.cardColors(containerColor = VillageTeal.copy(alpha = 0.08f))) {
                     Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
