@@ -302,6 +302,7 @@ fun MaxinesNavGraph(navController: NavHostController) {
             LivingSanctuaryRoute(
                 onBack = { navController.popBackStack() },
                 onOpenJournal = { navController.navigate(Routes.rangerCamera(childId)) },
+                onTreatShopClick = { navController.navigate(Routes.treatShop(childId)) },
                 viewModel = viewModel,
             )
         }

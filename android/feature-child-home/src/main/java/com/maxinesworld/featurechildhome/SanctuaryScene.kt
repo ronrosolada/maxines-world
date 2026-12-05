@@ -370,7 +370,7 @@ fun SanctuaryScene(
             contentAlignment = Alignment.Center,
         ) {
             Image(
-                painter = painterResource(R.drawable.character_milo),
+                painter = painterResource(R.drawable.mw_mascot_guide),
                 contentDescription = "Milo, the sanctuary cat",
                 contentScale = ContentScale.Crop,
                 modifier = Modifier
