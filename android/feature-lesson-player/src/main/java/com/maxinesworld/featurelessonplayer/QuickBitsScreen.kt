@@ -938,15 +938,15 @@ private fun QuickBitsUpNextCard(
             ambientColor = WarmCardShadow,
             spotColor = WarmCardShadow,
         ),
-        contentPadding = PaddingValues(horizontal = 14.dp, vertical = 10.dp),
-        verticalArrangement = Arrangement.spacedBy(6.dp),
+        contentPadding = PaddingValues(horizontal = 14.dp, vertical = 14.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
         Text(
             text = stringResource(R.string.quickbits_up_next),
             style = PlayType.CardTitleS,
             color = Ink,
             modifier = Modifier
-                .padding(horizontal = 4.dp)
+                .padding(horizontal = 0.dp)
                 .semantics { heading() },
         )
 
@@ -973,7 +973,7 @@ private fun QuickBitsUpNextCard(
                 modifier = Modifier
                     .fillMaxWidth()
                     .then(if (scrollable) Modifier.verticalScroll(rememberScrollState()) else Modifier),
-                verticalArrangement = Arrangement.spacedBy(6.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {
                 upNextItems.forEach { itemUi ->
                     UpNextVideoRow(
@@ -998,10 +998,8 @@ private fun UpNextVideoRow(
         modifier = modifier
             .fillMaxWidth()
             .heightIn(min = 56.dp)
-            .clip(RoundedCornerShape(14.dp))
-            .background(White)
             .clickable(role = Role.Button, onClick = onClick)
-            .padding(horizontal = 6.dp, vertical = 4.dp),
+            .padding(horizontal = 0.dp, vertical = 2.dp),
         horizontalArrangement = Arrangement.spacedBy(10.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
