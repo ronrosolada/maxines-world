@@ -106,6 +106,12 @@ class MediaLibrary(
         for (base in candidateBaseUrls) {
             try {
                 val file = downloader.download(base, asset)
+                // Optional sidecar English subtitle: failure or absence must never fail the media download.
+                try {
+                    downloader.downloadSubtitle(base, asset)
+                } catch (e: Exception) {
+                    if (e is CancellationException) throw e
+                }
                 verifiedLocalFiles[mediaId] = file
                 return file
             } catch (e: Exception) {
