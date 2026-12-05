@@ -75,6 +75,38 @@ class ParentGateLockoutTest {
     }
 
     @Test
+    fun `a journal-only gate verifies the PIN without opening the parent session`() = runTest(dispatcher) {
+        coEvery { authManager.verifyPin(any()) } returns true
+        val session = ParentSession()
+        val viewModel = ParentGateViewModel(authManager, session)
+        viewModel.startsParentSession = false
+        runCurrent()
+
+        repeat(6) { viewModel.onPinDigit("1") }
+        runCurrent()
+
+        assertTrue(viewModel.state.value.isAuthenticated)
+        assertFalse("a journal PIN must never open the parent area", session.isAuthorized())
+        assertTrue(viewModel.state.value.successToken != 0L)
+        viewModel.consumeSuccess()
+        assertEquals(0L, viewModel.state.value.successToken)
+    }
+
+    @Test
+    fun `a parent-area gate still opens the parent session`() = runTest(dispatcher) {
+        coEvery { authManager.verifyPin(any()) } returns true
+        val session = ParentSession()
+        val viewModel = ParentGateViewModel(authManager, session)
+        runCurrent()
+
+        repeat(6) { viewModel.onPinDigit("2") }
+        runCurrent()
+
+        assertTrue(session.isAuthorized())
+        assertTrue(viewModel.state.value.successToken != 0L)
+    }
+
+    @Test
     fun `wrong PIN counts a failure and never authenticates`() = runTest(dispatcher) {
         coEvery { authManager.recordAttemptBeforeVerification() } returns 1
         coEvery { authManager.applyLockoutForAttempt(any(), any()) } returns 0L

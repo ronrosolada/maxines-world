@@ -93,6 +93,8 @@ fun RangerJournalScreen(
     modifier: Modifier = Modifier,
     /** Re-checked at dispatch so an expired session cannot open the share chooser. */
     isExportAuthorized: () -> Boolean = { false },
+    /** Called when an export ends (chooser launched or selection cancelled). */
+    onExportFinished: () -> Unit = {},
     /**
      * Opens the caregiver PIN gate. The callback must only run after a correct
      * PIN has started a live [com.maxinesworld.featureauth.ParentSession].
@@ -146,6 +148,7 @@ fun RangerJournalScreen(
         runCatching { context.startActivity(Intent.createChooser(send, shareTitle)) }
         selecting = false
         selected.clear()
+        onExportFinished()
     }
 
     Box(modifier.fillMaxSize().background(Brush.verticalGradient(listOf(Color(0xFFBFE8F5), JournalCream)))) {
@@ -154,13 +157,8 @@ fun RangerJournalScreen(
                 photoCount = state.entries.size,
                 onBack = onBack,
                 onTakePhoto = onTakePhoto,
-                onStartExport = {
-                    if (isExportAuthorized()) {
-                        selecting = true
-                    } else {
-                        onRequestExportAuthorization { selecting = true }
-                    }
-                },
+                // Selection needs no PIN: only the final Share asks the caregiver.
+                onStartExport = { selecting = true },
                 backLabel = backLabel,
                 takePhotoLabel = takePhotoLabel,
                 shareLabel = stringResource(R.string.ranger_share),
@@ -173,6 +171,7 @@ fun RangerJournalScreen(
                     onCancel = {
                         selecting = false
                         selected.clear()
+                        onExportFinished()
                     },
                     onShare = { dispatchExport() },
                 )
