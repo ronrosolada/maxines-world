@@ -11,6 +11,8 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -689,52 +691,64 @@ private fun UpNextHeroCard(
         modifier = Modifier.fillMaxWidth(),
         contentPadding = PaddingValues(20.dp),
     ) {
-        if (compact) {
-            Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
-                UpNextThumbnail(
-                    gradient = thumbGradient,
-                    subjectArtRes = subjectArtRes,
-                    accent = meta.accent,
-                    durationLabel = formatDuration(item.asset.durationSeconds),
-                    contentDescription = playDescription,
-                    enabled = !item.isLocked && !item.isDownloading,
-                    onClick = { if (item.localPath != null) onPlay() else onDownload() },
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .aspectRatio(16f / 9f),
-                )
-                UpNextDetails(
-                    item = item,
-                    cleanTitle = cleanTitle,
-                    onPlay = onPlay,
-                    onDownload = onDownload,
-                )
-            }
-        } else {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(22.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                UpNextThumbnail(
-                    gradient = thumbGradient,
-                    subjectArtRes = subjectArtRes,
-                    accent = meta.accent,
-                    durationLabel = formatDuration(item.asset.durationSeconds),
-                    contentDescription = playDescription,
-                    enabled = !item.isLocked && !item.isDownloading,
-                    onClick = { if (item.localPath != null) onPlay() else onDownload() },
-                    modifier = Modifier
-                        .width(330.dp)
-                        .aspectRatio(16f / 9f),
-                )
-                UpNextDetails(
-                    item = item,
-                    cleanTitle = cleanTitle,
-                    onPlay = onPlay,
-                    onDownload = onDownload,
-                    modifier = Modifier.weight(1f),
-                )
+        BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
+            val fontScale = LocalDensity.current.fontScale.coerceAtLeast(1f)
+            val innerGutter = 22.dp
+            val minThumbWidth = 240.dp
+            val maxThumbWidth = 330.dp
+            val minDetailsWidth = 340.dp
+            val preferredDetailsWidth = 360.dp * fontScale
+            val useStacked = compact || maxWidth < (minThumbWidth + innerGutter + minDetailsWidth)
+
+            if (useStacked) {
+                Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
+                    UpNextThumbnail(
+                        gradient = thumbGradient,
+                        subjectArtRes = subjectArtRes,
+                        accent = meta.accent,
+                        durationLabel = formatDuration(item.asset.durationSeconds),
+                        contentDescription = playDescription,
+                        enabled = !item.isLocked && !item.isDownloading,
+                        onClick = { if (item.localPath != null) onPlay() else onDownload() },
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .aspectRatio(16f / 9f),
+                    )
+                    UpNextDetails(
+                        item = item,
+                        cleanTitle = cleanTitle,
+                        onPlay = onPlay,
+                        onDownload = onDownload,
+                    )
+                }
+            } else {
+                val thumbWidth = (maxWidth - innerGutter - preferredDetailsWidth)
+                    .coerceIn(minThumbWidth, maxThumbWidth)
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(innerGutter),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    UpNextThumbnail(
+                        gradient = thumbGradient,
+                        subjectArtRes = subjectArtRes,
+                        accent = meta.accent,
+                        durationLabel = formatDuration(item.asset.durationSeconds),
+                        contentDescription = playDescription,
+                        enabled = !item.isLocked && !item.isDownloading,
+                        onClick = { if (item.localPath != null) onPlay() else onDownload() },
+                        modifier = Modifier
+                            .width(thumbWidth)
+                            .aspectRatio(16f / 9f),
+                    )
+                    UpNextDetails(
+                        item = item,
+                        cleanTitle = cleanTitle,
+                        onPlay = onPlay,
+                        onDownload = onDownload,
+                        modifier = Modifier.weight(1f),
+                    )
+                }
             }
         }
     }
@@ -813,6 +827,7 @@ private fun UpNextThumbnail(
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun UpNextDetails(
     item: VideoLibraryItemUi,
@@ -847,18 +862,20 @@ private fun UpNextDetails(
             style = PlayType.Body,
             color = PlayroomColors.Muted,
         )
-        Row(
+        FlowRow(
             horizontalArrangement = Arrangement.spacedBy(14.dp),
-            verticalAlignment = Alignment.CenterVertically,
+            verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
             PlayPrimaryButton(
                 text = stringResource(R.string.lessons_watch),
                 onClick = { if (item.localPath != null) onPlay() else onDownload() },
                 enabled = !item.isLocked && !item.isDownloading && item.localPath != null,
+                modifier = Modifier.align(Alignment.CenterVertically),
             )
             when {
                 item.localPath != null -> {
                     Row(
+                        modifier = Modifier.align(Alignment.CenterVertically),
                         horizontalArrangement = Arrangement.spacedBy(6.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
@@ -878,6 +895,7 @@ private fun UpNextDetails(
 
                 item.isDownloading -> {
                     Row(
+                        modifier = Modifier.align(Alignment.CenterVertically),
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
@@ -899,6 +917,7 @@ private fun UpNextDetails(
                     PlaySecondaryButton(
                         text = stringResource(R.string.lessons_download),
                         onClick = onDownload,
+                        modifier = Modifier.align(Alignment.CenterVertically),
                         leading = {
                             Icon(
                                 imageVector = Icons.Rounded.Download,
