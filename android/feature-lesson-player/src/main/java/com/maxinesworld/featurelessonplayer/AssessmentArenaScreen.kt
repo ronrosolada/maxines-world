@@ -78,6 +78,7 @@ fun AssessmentArenaRoute(
         onRestartQuiz = viewModel::restartQuiz,
         onExitQuiz = viewModel::exitQuiz,
         onDismissCelebration = viewModel::dismissCelebration,
+        onRetryClaim = viewModel::retryClaim,
         modifier = modifier,
     )
 }
@@ -96,6 +97,7 @@ fun AssessmentArenaScreen(
     onRestartQuiz: () -> Unit,
     onExitQuiz: () -> Unit,
     onDismissCelebration: () -> Unit,
+    onRetryClaim: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     Box(
@@ -114,6 +116,7 @@ fun AssessmentArenaScreen(
                 onNextQuestion = onNextQuestion,
                 onRestartQuiz = onRestartQuiz,
                 onExitQuiz = onExitQuiz,
+                onRetryClaim = onRetryClaim,
                 modifier = Modifier.fillMaxSize(),
             )
         } else {
@@ -579,6 +582,7 @@ private fun ActiveQuizView(
     onNextQuestion: () -> Unit,
     onRestartQuiz: () -> Unit,
     onExitQuiz: () -> Unit,
+    onRetryClaim: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val currentItem = quiz.currentItem()
@@ -614,8 +618,8 @@ private fun ActiveQuizView(
             }
         }
     }
-    LaunchedEffect(quiz.isFinished, quiz.isPassed) {
-        if (quiz.isFinished && quiz.isPassed && !feedbackDisabled) {
+    LaunchedEffect(quiz.isFinished, quiz.isPassed, quiz.claimState) {
+        if (quiz.isFinished && quiz.isPassed && quiz.claimState == ClaimState.COMMITTED && !feedbackDisabled) {
             soundPlayer.play(ArenaSoundEffect.CELEBRATION)
             haptic.performHapticFeedback(HapticFeedbackType.LongPress)
         }
@@ -805,7 +809,7 @@ private fun ActiveQuizView(
                             fontSize = 15.sp,
                             color = VillageTeal,
                         )
-                    } else if (quiz.isPassed) {
+                    } else if (quiz.isPassed && quiz.claimState == ClaimState.COMMITTED) {
                         Surface(
                             shape = RoundedCornerShape(16.dp),
                             color = SunshineGold.copy(alpha = 0.2f),
@@ -821,6 +825,48 @@ private fun ActiveQuizView(
                         }
                     } else {
                         Text(if (copy.isFilipino) "Balikan natin ang mga pahiwatig at subukan muli." else "Review Milo's clues, then try again when you're ready.", fontSize = 14.sp, color = VillageTeal, fontWeight = FontWeight.Medium)
+                    }
+
+                    Spacer(Modifier.height(24.dp))
+
+                    // WP3: a pass is only rewarded once the write committed.
+                    when {
+                        quiz.isPassed && quiz.claimState == ClaimState.PENDING -> Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        ) {
+                            CircularProgressIndicator(
+                                modifier = Modifier.size(18.dp),
+                                strokeWidth = 2.dp,
+                                color = VillageTeal,
+                            )
+                            Text(
+                                "Saving your stars…",
+                                fontSize = 14.sp,
+                                color = VillageTeal,
+                                fontWeight = FontWeight.Medium,
+                            )
+                        }
+                        quiz.isPassed && quiz.claimState == ClaimState.FAILED -> Column(
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            Text(
+                                "We couldn't save your stars yet. Your score is safe — try again.",
+                                fontSize = 14.sp,
+                                color = OnError,
+                                fontWeight = FontWeight.Medium,
+                                textAlign = TextAlign.Center,
+                            )
+                            Button(
+                                onClick = onRetryClaim,
+                                colors = ButtonDefaults.buttonColors(containerColor = VillageTeal),
+                                shape = RoundedCornerShape(14.dp),
+                                modifier = Modifier.heightIn(min = 48.dp),
+                            ) {
+                                Text("Try saving again", fontWeight = FontWeight.Bold)
+                            }
+                        }
                     }
 
                     Spacer(Modifier.height(24.dp))

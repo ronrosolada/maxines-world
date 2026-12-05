@@ -4,6 +4,8 @@ import androidx.lifecycle.SavedStateHandle
 import com.maxinesworld.corecontent.AssessmentRepository
 import com.maxinesworld.coredatabase.RewardDao
 import com.maxinesworld.coredatabase.RewardEntity
+import com.maxinesworld.coredatabase.RoomTransactionRunner
+import com.maxinesworld.enginemastery.MasteryRecorder
 import com.maxinesworld.coremodel.AssessmentCatalog
 import com.maxinesworld.coremodel.AssessmentPack
 import com.maxinesworld.coremodel.AssessmentPackMetadata
@@ -13,6 +15,8 @@ import io.mockk.coEvery
 import io.mockk.coVerify
 import io.mockk.every
 import io.mockk.mockk
+import io.mockk.verify
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.flowOf
@@ -36,6 +40,7 @@ class AssessmentArenaViewModelTest {
     private val testDispatcher = StandardTestDispatcher()
     private val assessmentRepository = mockk<AssessmentRepository>()
     private val rewardDao = mockk<RewardDao>(relaxed = true)
+    private val masteryRecorder = mockk<MasteryRecorder>(relaxed = true)
 
     private val sampleItems = (1..10).map { seq ->
         AssessmentQuestionItem(
@@ -115,13 +120,14 @@ class AssessmentArenaViewModelTest {
         childId: String = "child_maxine",
         subject: String = "mathematics",
         handle: SavedStateHandle = SavedStateHandle(mapOf("childId" to childId, "subject" to subject)),
+        runner: RoomTransactionRunner = transactionRunner,
     ): AssessmentArenaViewModel {
         return AssessmentArenaViewModel(
             savedStateHandle = handle,
             assessmentRepository = assessmentRepository,
             rewardDao = rewardDao,
-            transactionRunner = transactionRunner,
-            masteryRecorder = mockk(relaxed = true),
+            transactionRunner = runner,
+            masteryRecorder = masteryRecorder,
             quizRandom = SeededQuizRandomSource(),
         )
     }
@@ -450,5 +456,139 @@ class AssessmentArenaViewModelTest {
 
         assertEquals("Hindi ma-load ang pagsusulit.", vm.state.value.error)
         assertNull(vm.state.value.activeQuiz)
+    }
+
+    @Test
+    fun `stars and celebration wait for the claim transaction to commit`() = runTest(testDispatcher) {
+        val gate = CompletableDeferred<Unit>()
+        val blocked = object : RoomTransactionRunner(mockk<com.maxinesworld.coredatabase.MaxinesDatabase>()) {
+            override suspend fun <T> run(block: suspend () -> T): T {
+                gate.await()
+                return block()
+            }
+        }
+        val vm = createViewModel(runner = blocked)
+        testDispatcher.scheduler.advanceUntilIdle()
+        vm.startQuiz("math-g3-ph")
+        testDispatcher.scheduler.advanceUntilIdle()
+
+        for (i in 0 until 10) {
+            vm.selectOption("a")
+            vm.submitAnswer()
+            vm.nextQuestion()
+        }
+        testDispatcher.scheduler.advanceUntilIdle()
+
+        var quiz = vm.state.value.activeQuiz!!
+        assertTrue(quiz.isFinished)
+        assertTrue(quiz.isPassed)
+        assertEquals(ClaimState.PENDING, quiz.claimState)
+        assertEquals(0, quiz.earnedStars)
+        assertFalse(vm.state.value.showCelebrationDialog)
+
+        gate.complete(Unit)
+        testDispatcher.scheduler.advanceUntilIdle()
+
+        quiz = vm.state.value.activeQuiz!!
+        assertEquals(ClaimState.COMMITTED, quiz.claimState)
+        assertEquals(15, quiz.earnedStars)
+        assertTrue(vm.state.value.showCelebrationDialog)
+    }
+
+    @Test
+    fun `a failed claim shows no stars and can be retried`() = runTest(testDispatcher) {
+        coEvery { rewardDao.insertIgnoring(any()) } throws IllegalStateException("disk full")
+        val vm = createViewModel()
+        testDispatcher.scheduler.advanceUntilIdle()
+        vm.startQuiz("math-g3-ph")
+        testDispatcher.scheduler.advanceUntilIdle()
+
+        for (i in 0 until 10) {
+            vm.selectOption("a")
+            vm.submitAnswer()
+            vm.nextQuestion()
+        }
+        testDispatcher.scheduler.advanceUntilIdle()
+
+        var quiz = vm.state.value.activeQuiz!!
+        assertEquals(ClaimState.FAILED, quiz.claimState)
+        assertEquals(0, quiz.earnedStars)
+        assertFalse(vm.state.value.showCelebrationDialog)
+
+        coEvery { rewardDao.insertIgnoring(any()) } returns 1L
+        vm.retryClaim()
+        testDispatcher.scheduler.advanceUntilIdle()
+
+        quiz = vm.state.value.activeQuiz!!
+        assertEquals(ClaimState.COMMITTED, quiz.claimState)
+        assertEquals(15, quiz.earnedStars)
+        assertEquals(2, quiz.earnedTokens)
+        assertTrue(vm.state.value.showCelebrationDialog)
+    }
+
+    @Test
+    fun `finishing twice records one failed attempt and one pass`() = runTest(testDispatcher) {
+        val vm = createViewModel()
+        testDispatcher.scheduler.advanceUntilIdle()
+        vm.startQuiz("math-g3-ph")
+        testDispatcher.scheduler.advanceUntilIdle()
+
+        for (i in 0 until 10) {
+            vm.selectOption("b")
+            vm.submitAnswer()
+            vm.nextQuestion()
+        }
+        vm.nextQuestion()
+        testDispatcher.scheduler.advanceUntilIdle()
+
+        val quiz = vm.state.value.activeQuiz!!
+        assertTrue(quiz.isFinished)
+        assertFalse(quiz.isPassed)
+        assertEquals(ClaimState.COMMITTED, quiz.claimState)
+        coVerify(exactly = 1) {
+            masteryRecorder.record(
+                childId = any(),
+                skillId = any(),
+                lessonId = any(),
+                activityId = "assessment_arena",
+                eventType = "ARENA_FAILED",
+                accuracy = any(),
+                attempts = any(),
+                hintsUsed = any(),
+                responseTimeMs = any(),
+                timestamp = any(),
+                zone = any(),
+                id = any(),
+            )
+        }
+        coVerify(exactly = 0) { rewardDao.insertIgnoring(any()) }
+    }
+
+    @Test
+    fun `a stored quiz beats the route argument on process death`() = runTest(testDispatcher) {
+        val handle = SavedStateHandle(
+            mapOf(
+                "childId" to "child_maxine",
+                "subject" to "mathematics",
+                "packId" to "math-g3-ph",
+            )
+        )
+        val first = createViewModel(handle = handle)
+        testDispatcher.scheduler.advanceUntilIdle()
+        first.startQuiz("math-g3-ph")
+        testDispatcher.scheduler.advanceUntilIdle()
+        first.selectOption("a")
+        first.submitAnswer()
+        first.nextQuestion()
+        testDispatcher.scheduler.advanceUntilIdle()
+        assertEquals(1, first.state.value.activeQuiz!!.currentIndex)
+
+        // A notification tap re-enters the route with packId; restore must win
+        // and continue at question 2 instead of restarting the quiz.
+        val second = createViewModel(handle = handle)
+        testDispatcher.scheduler.advanceUntilIdle()
+
+        assertEquals(1, second.state.value.activeQuiz!!.currentIndex)
+        assertEquals(1, second.state.value.activeQuiz!!.correctCount)
     }
 }

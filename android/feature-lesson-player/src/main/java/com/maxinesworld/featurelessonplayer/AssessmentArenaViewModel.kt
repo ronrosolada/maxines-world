@@ -14,6 +14,7 @@ import com.maxinesworld.coremodel.AssessmentQuestionItem
 import com.maxinesworld.engineassessment.QuizPassRule
 import com.maxinesworld.enginemastery.MasteryRecorder
 import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -56,6 +57,8 @@ data class ActiveAssessmentQuizState(
     val attemptNumber: Int = 1,
     val itemOrder: List<String> = emptyList(),
     val optionOrder: Map<String, List<String>> = emptyMap(),
+    val attemptId: String = UUID.randomUUID().toString(),
+    val claimState: ClaimState = ClaimState.NONE,
 )
 
 internal fun ActiveAssessmentQuizState.currentItem(): AssessmentQuestionItem? {
@@ -74,7 +77,8 @@ class AssessmentArenaViewModel @Inject constructor(
 ) : ViewModel() {
 
     val childId: String = savedStateHandle["childId"] ?: "default_child"
-    private val initialSubject: String = savedStateHandle.get<String>("subject")?.takeIf { it.isNotBlank() } ?: "mathematics"
+    private val initialSubject: String = savedStateHandle.get<String>("subject")?.takeIf { it.isNotBlank() }
+        ?: "mathematics"
 
     private val _state = MutableStateFlow(
         AssessmentArenaUiState(selectedSubjectId = initialSubject)
@@ -84,7 +88,11 @@ class AssessmentArenaViewModel @Inject constructor(
     init {
         loadCatalog()
         observeRewards()
-        restoreQuiz()
+        // A-3: the stored quiz wins over the route argument, so a restored quiz
+        // can never be restarted at question 1 by the navigation effect.
+        if (!restoreQuizIfPresent()) {
+            savedStateHandle.get<String>(NAV_PACK_ID)?.takeIf { it.isNotBlank() }?.let(::startQuiz)
+        }
     }
 
     private fun loadCatalog() {
@@ -141,14 +149,21 @@ class AssessmentArenaViewModel @Inject constructor(
         savedStateHandle[KEY_PASSING] = quiz.passingCorrect
         savedStateHandle[KEY_STARS] = quiz.earnedStars
         savedStateHandle[KEY_TOKENS] = quiz.earnedTokens
+        savedStateHandle[KEY_ATTEMPT_ID] = quiz.attemptId
+        savedStateHandle[KEY_CLAIM] = quiz.claimState.name
         savedStateHandle[KEY_ITEM_ORDER] = ArrayList(quiz.itemOrder)
         savedStateHandle[KEY_OPTION_ORDER] = HashMap(
             quiz.optionOrder.mapValues { (_, options) -> ArrayList(options) }
         )
     }
 
-    private fun restoreQuiz() {
-        val packId = savedStateHandle.get<String>(KEY_PACK) ?: return
+    /**
+     * A-3: synchronous "is there a stored quiz" answer, so `init` can decide
+     * between restoring and honouring the route's pack argument. Restore and a
+     * pending claim resume in the same coroutine, in that order.
+     */
+    private fun restoreQuizIfPresent(): Boolean {
+        val packId = savedStateHandle.get<String>(KEY_PACK) ?: return false
         viewModelScope.launch {
             val loaded = assessmentRepository.getPack(packId)
             val items = loaded?.let(::usableItems).orEmpty()
@@ -165,6 +180,9 @@ class AssessmentArenaViewModel @Inject constructor(
             }
             val pack = loaded.copy(items = items)
             val storedOptions = savedStateHandle.get<HashMap<String, ArrayList<String>>>(KEY_OPTION_ORDER)
+            val restoredClaim = savedStateHandle.get<String>(KEY_CLAIM)
+                ?.let { name -> runCatching { ClaimState.valueOf(name) }.getOrDefault(ClaimState.NONE) }
+                ?: ClaimState.NONE
             val quiz = ActiveAssessmentQuizState(
                 packId = pack.id,
                 language = pack.language,
@@ -185,11 +203,18 @@ class AssessmentArenaViewModel @Inject constructor(
                 attemptNumber = savedStateHandle.get<Int>(KEY_ATTEMPT) ?: 1,
                 itemOrder = storedOrder.orEmpty().toList(),
                 optionOrder = storedOptions?.mapValues { it.value.toList() }.orEmpty(),
+                attemptId = savedStateHandle.get<String>(KEY_ATTEMPT_ID) ?: UUID.randomUUID().toString(),
+                claimState = restoredClaim,
             )
             _state.update {
                 it.copy(isLoading = false, currentPack = pack, activeQuiz = quiz)
             }
+            // A pass that died between "finished" and "committed" resumes here.
+            if (quiz.claimState == ClaimState.PENDING) {
+                claim(quiz)
+            }
         }
+        return true
     }
 
     fun selectSubject(subjectId: String) {
@@ -275,7 +300,6 @@ class AssessmentArenaViewModel @Inject constructor(
         }
     }
 
-    
     fun toggleHint() {
         val quiz = _state.value.activeQuiz ?: return
         val updated = quiz.copy(isHintVisible = !quiz.isHintVisible)
@@ -315,6 +339,8 @@ class AssessmentArenaViewModel @Inject constructor(
 
     fun nextQuestion() {
         val quiz = _state.value.activeQuiz ?: return
+        // Finishing twice must never record two attempts or two celebrations.
+        if (quiz.isFinished) return
         if (!quiz.isAnswerSubmitted) return
 
         val nextIndex = quiz.currentIndex + 1
@@ -336,109 +362,166 @@ class AssessmentArenaViewModel @Inject constructor(
             val total = quiz.total.takeIf { it > 0 } ?: quiz.items.size
             val passed = QuizPassRule.passed(quiz.correctCount, total, quiz.passingCorrect)
             val isPractice = quiz.packId in _state.value.passedPackIds
-            val starsAwarded = when {
-                !passed || isPractice -> 0
-                QuizPassRule.perfect(quiz.correctCount, total) -> 15
-                else -> 10
-            }
-            val tokensAwarded = if (passed && !isPractice) 2 else 0
-
-            if (passed && !isPractice) {
-                awardRewards(
-                    quiz.packId,
-                    starsAwarded,
-                    tokensAwarded,
-                    quiz.correctCount.toDouble() / total.toDouble(),
-                )
-            } else if (!passed && !isPractice) {
-                // T7.3: a failed first attempt is evidence; it earns no reward,
-                // so it commits in its own transaction.
-                val subject = _state.value.selectedSubjectId
-                val skillId = if (subject.isBlank()) quiz.packId else "$subject:${quiz.packId}"
-                viewModelScope.launch {
-                    runCatching {
-                        transactionRunner.run {
-                            masteryRecorder.record(
-                                childId = childId.ifBlank { "default_child" },
-                                skillId = skillId,
-                                lessonId = quiz.packId,
-                                activityId = "assessment_arena",
-                                eventType = "ARENA_FAILED",
-                                accuracy = quiz.correctCount.toDouble() / total.toDouble(),
-                            )
-                        }
-                    }
-                }
-            }
-
+            val needsClaim = passed && !isPractice
+            // WP3: commit first, celebrate after. Stars stay at zero until the
+            // reward transaction reports success.
             val finishedQuiz = quiz.copy(
                 isFinished = true,
                 isPassed = passed,
                 isPractice = isPractice,
-                earnedStars = starsAwarded,
-                earnedTokens = tokensAwarded,
+                earnedStars = 0,
+                earnedTokens = 0,
+                claimState = if (needsClaim) ClaimState.PENDING else ClaimState.COMMITTED,
             )
             _state.update {
-                it.copy(
-                    activeQuiz = finishedQuiz,
-                    showCelebrationDialog = passed && !isPractice,
-                )
+                it.copy(activeQuiz = finishedQuiz, showCelebrationDialog = false)
             }
             persistQuiz(finishedQuiz)
+
+            if (needsClaim) {
+                claim(finishedQuiz)
+            } else if (!passed && !isPractice) {
+                recordFailedAttempt(finishedQuiz)
+            }
         }
     }
 
-    private fun awardRewards(packId: String, stars: Int, tokens: Int, accuracy: Double) {
+    /**
+     * WP3: stars become visible only after [writeArenaPass] returns. A failed
+     * write leaves the quiz on screen with a Retry instead of a false reward.
+     */
+    private fun claim(quiz: ActiveAssessmentQuizState) {
+        val total = quiz.total.takeIf { it > 0 } ?: quiz.items.size
+        val stars = when {
+            !quiz.isPassed || quiz.isPractice -> 0
+            QuizPassRule.perfect(quiz.correctCount, total) -> 15
+            else -> 10
+        }
+        val tokens = if (quiz.isPassed && !quiz.isPractice) 2 else 0
+        val accuracy = if (total == 0) 0.0 else quiz.correctCount.toDouble() / total.toDouble()
+        viewModelScope.launch {
+            val result = try {
+                writeArenaPass(quiz.packId, stars, tokens, accuracy, quiz.attemptId)
+                ClaimState.COMMITTED
+            } catch (cancellation: CancellationException) {
+                throw cancellation
+            } catch (error: Exception) {
+                Log.e("AssessmentArena", "claim failed for ${quiz.packId}", error)
+                ClaimState.FAILED
+            }
+            _state.update { current ->
+                val active = current.activeQuiz
+                // A stale attempt (restart/exit while the write was in flight)
+                // must not overwrite the new state.
+                if (active?.attemptId != quiz.attemptId) return@update current
+                val done = active.copy(
+                    claimState = result,
+                    earnedStars = if (result == ClaimState.COMMITTED) stars else 0,
+                    earnedTokens = if (result == ClaimState.COMMITTED) tokens else 0,
+                )
+                current.copy(
+                    activeQuiz = done,
+                    showCelebrationDialog = result == ClaimState.COMMITTED &&
+                        done.isPassed && !done.isPractice,
+                )
+            }
+            persistQuiz(_state.value.activeQuiz)
+        }
+    }
+
+    /** Retry after a failed claim. Stars are recomputed from the same pass rule. */
+    fun retryClaim() {
+        val quiz = _state.value.activeQuiz ?: return
+        if (quiz.claimState != ClaimState.FAILED) return
+        val pending = quiz.copy(claimState = ClaimState.PENDING, earnedStars = 0, earnedTokens = 0)
+        _state.update { it.copy(activeQuiz = pending, showCelebrationDialog = false) }
+        persistQuiz(pending)
+        claim(pending)
+    }
+
+    private fun recordFailedAttempt(quiz: ActiveAssessmentQuizState) {
+        val total = quiz.total.takeIf { it > 0 } ?: quiz.items.size
+        val subject = _state.value.selectedSubjectId
+        val skillId = if (subject.isBlank()) quiz.packId else "$subject:${quiz.packId}"
+        viewModelScope.launch {
+            runCatching {
+                transactionRunner.run {
+                    masteryRecorder.record(
+                        id = "arena:${childId.ifBlank { "default_child" }}:${quiz.packId}:${quiz.attemptId}",
+                        childId = childId.ifBlank { "default_child" },
+                        skillId = skillId,
+                        lessonId = quiz.packId,
+                        activityId = "assessment_arena",
+                        eventType = "ARENA_FAILED",
+                        accuracy = if (total == 0) 0.0 else quiz.correctCount.toDouble() / total.toDouble(),
+                    )
+                }
+            }
+        }
+    }
+
+    /**
+     * Writes everything the pass earns in one transaction. A-11: the mastery
+     * evidence id is derived from the attempt, so a retried claim cannot record
+     * the same pass twice ([MasteryRecorder] inserts evidence ignoring
+     * duplicates).
+     */
+    private suspend fun writeArenaPass(
+        packId: String,
+        stars: Int,
+        tokens: Int,
+        accuracy: Double,
+        attemptId: String,
+    ) {
         val actualChildId = childId.ifBlank { "default_child" }
         val subject = _state.value.selectedSubjectId
         val now = System.currentTimeMillis()
-        viewModelScope.launch {
-            // Deterministic ids + IGNORE make an arena pack's stars/coins a ONE-TIME
-            // reward — Retake after a pass is reward-free (no replay farming), and
-            // the canonical "STAR" type is what the balances actually read.
-            // G-A7: both rows commit or neither does. A crash between two bare
-            // inserts used to leave a star with no token.
-            transactionRunner.run {
-                var starRowId = -1L
-                if (stars > 0) {
-                    starRowId = rewardDao.insertIgnoring(
-                        RewardEntity(
-                            id = "assessment-arena:$actualChildId:$packId:STAR",
-                            childId = actualChildId,
-                            type = "STAR",
-                            subject = subject,
-                            amount = stars,
-                            earnedAt = now,
-                            metadata = "assessment_arena_passed:$packId",
-                        )
-                    )
-                }
-                if (tokens > 0) {
-                    rewardDao.insertIgnoring(
-                        RewardEntity(
-                            id = "assessment-arena:$actualChildId:$packId:COIN",
-                            childId = actualChildId,
-                            type = "COIN",
-                            subject = subject,
-                            amount = tokens,
-                            earnedAt = now,
-                            metadata = "assessment_arena_passed:$packId",
-                        )
-                    )
-                }
-                // T7.3: only the attempt that actually claimed the one-time reward
-                // becomes mastery evidence; a retake after a pass is practice.
-                if (stars > 0 && starRowId != -1L) {
-                    masteryRecorder.record(
+        // Deterministic ids + IGNORE make an arena pack's stars/coins a ONE-TIME
+        // reward — Retake after a pass is reward-free (no replay farming), and
+        // the canonical "STAR" type is what the balances actually read.
+        // G-A7: both rows commit or neither does. A crash between two bare
+        // inserts used to leave a star with no token.
+        transactionRunner.run {
+            var starRowId = -1L
+            if (stars > 0) {
+                starRowId = rewardDao.insertIgnoring(
+                    RewardEntity(
+                        id = "assessment-arena:$actualChildId:$packId:STAR",
                         childId = actualChildId,
-                        skillId = if (subject.isBlank()) packId else "$subject:$packId",
-                        lessonId = packId,
-                        activityId = "assessment_arena",
-                        eventType = "ARENA_PASSED",
-                        accuracy = accuracy,
-                        timestamp = now,
+                        type = "STAR",
+                        subject = subject,
+                        amount = stars,
+                        earnedAt = now,
+                        metadata = "assessment_arena_passed:$packId",
                     )
-                }
+                )
+            }
+            if (tokens > 0) {
+                rewardDao.insertIgnoring(
+                    RewardEntity(
+                        id = "assessment-arena:$actualChildId:$packId:COIN",
+                        childId = actualChildId,
+                        type = "COIN",
+                        subject = subject,
+                        amount = tokens,
+                        earnedAt = now,
+                        metadata = "assessment_arena_passed:$packId",
+                    )
+                )
+            }
+            // T7.3: only the attempt that actually claimed the one-time reward
+            // becomes mastery evidence; a retake after a pass is practice.
+            if (stars > 0 && starRowId != -1L) {
+                masteryRecorder.record(
+                    id = "arena:$actualChildId:$packId:$attemptId",
+                    childId = actualChildId,
+                    skillId = if (subject.isBlank()) packId else "$subject:$packId",
+                    lessonId = packId,
+                    activityId = "assessment_arena",
+                    eventType = "ARENA_PASSED",
+                    accuracy = accuracy,
+                    timestamp = now,
+                )
             }
         }
     }
@@ -475,6 +558,8 @@ class AssessmentArenaViewModel @Inject constructor(
             attemptNumber = nextAttempt,
             itemOrder = order.itemOrder,
             optionOrder = order.optionOrder,
+            attemptId = UUID.randomUUID().toString(),
+            claimState = ClaimState.NONE,
         )
         _state.update {
             it.copy(
@@ -486,6 +571,7 @@ class AssessmentArenaViewModel @Inject constructor(
     }
 
     private companion object {
+        const val NAV_PACK_ID = "packId"
         const val KEY_PACK = "arena_pack_id"
         const val KEY_INDEX = "arena_current_index"
         const val KEY_SELECTED = "arena_selected_option"
@@ -501,6 +587,8 @@ class AssessmentArenaViewModel @Inject constructor(
         const val KEY_PASSING = "arena_passing_correct"
         const val KEY_STARS = "arena_earned_stars"
         const val KEY_TOKENS = "arena_earned_tokens"
+        const val KEY_ATTEMPT_ID = "arena_attempt_id"
+        const val KEY_CLAIM = "arena_claim_state"
         const val KEY_ITEM_ORDER = "arena_item_order"
         const val KEY_OPTION_ORDER = "arena_option_order"
 
@@ -510,7 +598,8 @@ class AssessmentArenaViewModel @Inject constructor(
         val ARENA_KEYS = listOf(
             KEY_PACK, KEY_INDEX, KEY_SELECTED, KEY_SUBMITTED, KEY_CORRECT, KEY_HINT,
             KEY_CORRECT_COUNT, KEY_FINISHED, KEY_PASSED, KEY_PRACTICE, KEY_ATTEMPT,
-            KEY_TOTAL, KEY_PASSING, KEY_STARS, KEY_TOKENS, KEY_ITEM_ORDER, KEY_OPTION_ORDER,
+            KEY_TOTAL, KEY_PASSING, KEY_STARS, KEY_TOKENS, KEY_ATTEMPT_ID, KEY_CLAIM,
+            KEY_ITEM_ORDER, KEY_OPTION_ORDER,
         )
     }
 }
