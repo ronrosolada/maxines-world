@@ -396,6 +396,13 @@ fun QuickBitsScreen(
     }
 }
 
+/**
+ * Informational offline-count pill in the Quick Bits top bar.
+ *
+ * Intentionally non-interactive (DESIGN.md §6.1 exception recorded in `docs/design-deviations.md`):
+ * displays real item counts derived from `QuickBitsUiState.items` and `isDownloaded`, with no click
+ * action and no bulk-download or destructive child affordances.
+ */
 @Composable
 private fun QuickBitsOfflinePill(
     savedCount: Int,
@@ -407,7 +414,8 @@ private fun QuickBitsOfflinePill(
             .bottomLip(999.dp, 3.dp, PillLipColor)
             .clip(CircleShape)
             .background(Cream)
-            .padding(horizontal = 16.dp, vertical = 10.dp),
+            .padding(horizontal = 16.dp, vertical = 10.dp)
+            .semantics(mergeDescendants = true) {},
         horizontalArrangement = Arrangement.spacedBy(8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {

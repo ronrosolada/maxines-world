@@ -73,3 +73,15 @@ Documented intentional divergences from `docs/design.md`.
 **Impact:** No child-facing dead tap remains for these reserved destinations.
 
 **Follow-up:** Add these destinations only with complete screens and navigation tests.
+
+## 7. Quick Bits Offline Pill Is Informational Only (DESIGN.md §6.1)
+
+**Requirement:** DESIGN.md §6.1 specifies that tapping the Quick Bits top-bar offline pill ("{saved} of {total} saved offline") opens bulk-download controls/sheets.
+
+**Deviation:** The Quick Bits offline pill stays informational only — it displays the real `{saved} of {total} saved offline` count derived from `QuickBitsUiState.items` and `QuickBitItemUi.isDownloaded`, with no click action, no interactive role, and no bulk-download or destructive child controls. Single-item download remains on the player card.
+
+**Reason:** The screen has no bulk-download callback; bulk management lives in the Lessons/Collection flows.
+
+**Impact:** Learners see accurate offline counts and can download individual Quick Bits on the player card without bulk or destructive controls exposed in the Quick Bits top bar.
+
+**Follow-up:** None — settled exception, enforced by `QuickBitsBulkActionsTest`.
