@@ -88,16 +88,160 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.maxinesworld.coredesignsystem.components.MaxinesPrimaryButton
-import com.maxinesworld.coredesignsystem.components.MaxinesQuestCardHeader
-import com.maxinesworld.coredesignsystem.components.MaxinesQuestCardSurface
+import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.material.icons.rounded.CollectionsBookmark
+import androidx.compose.material.icons.rounded.Home
+import androidx.compose.material.icons.rounded.Lock
+import androidx.compose.material.icons.rounded.Spa
+import com.maxinesworld.coredesignsystem.components.bottomLip
 import com.maxinesworld.coredesignsystem.theme.LocalAnimationsDisabled
 import com.maxinesworld.coredesignsystem.theme.*
 import com.maxinesworld.featurerewards.SanctuaryCatalog
 import kotlin.math.roundToInt
 
 
-// ─── Bottom nav (design.md §13) ──────────────────────────────────────
+// ─── Left navigation rail (Wide 1a, DESIGN.md §4.2) ─────────────────
+
+@Composable
+internal fun PlayroomNavRail(
+    onHomeClick: () -> Unit,
+    onCollectionClick: () -> Unit,
+    onVisitSanctuary: () -> Unit,
+    onParentsClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Column(
+        modifier = modifier
+            .width(104.dp)
+            .fillMaxHeight()
+            .background(Cream)
+            .padding(vertical = 24.dp)
+            .selectableGroup(),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        // Brand tile: 56 dp white rounded square with bottom lip and gold "M"
+        Box(
+            modifier = Modifier
+                .size(56.dp)
+                .bottomLip(18.dp, 4.dp, Color(0x245C2E00))
+                .clip(RoundedCornerShape(18.dp))
+                .background(White),
+            contentAlignment = Alignment.Center,
+        ) {
+            Text(
+                text = "M",
+                style = MaterialTheme.typography.displayLarge.copy(
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 28.sp,
+                    lineHeight = 32.sp,
+                ),
+                color = SunshineGold,
+            )
+        }
+
+        Spacer(Modifier.height(28.dp))
+
+        Column(
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            NavRailItem(
+                label = stringResource(R.string.nav_home),
+                icon = Icons.Rounded.Home,
+                isSelected = true,
+                onClick = onHomeClick,
+                accessibilityLabel = stringResource(R.string.nav_home),
+                testTag = PlayroomHomeTestTags.SelectedNavigation,
+            )
+            NavRailItem(
+                label = stringResource(R.string.nav_collection),
+                icon = Icons.Rounded.CollectionsBookmark,
+                isSelected = false,
+                onClick = onCollectionClick,
+                accessibilityLabel = stringResource(R.string.nav_collection),
+                testTag = PlayroomHomeTestTags.Collection,
+            )
+            NavRailItem(
+                label = stringResource(R.string.nav_sanctuary),
+                icon = Icons.Rounded.Spa,
+                isSelected = false,
+                onClick = onVisitSanctuary,
+                accessibilityLabel = stringResource(R.string.nav_sanctuary_description),
+                testTag = PlayroomHomeTestTags.Sanctuary,
+            )
+        }
+
+        Spacer(Modifier.weight(1f))
+
+        NavRailItem(
+            label = stringResource(R.string.nav_parents),
+            icon = Icons.Rounded.Lock,
+            isSelected = false,
+            onClick = onParentsClick,
+            accessibilityLabel = stringResource(R.string.nav_parents_description),
+            testTag = PlayroomHomeTestTags.Parents,
+        )
+    }
+}
+
+@Composable
+private fun NavRailItem(
+    label: String,
+    icon: ImageVector,
+    isSelected: Boolean,
+    onClick: () -> Unit,
+    accessibilityLabel: String,
+    testTag: String,
+) {
+    val interaction = remember { MutableInteractionSource() }
+    val pressed by interaction.collectIsPressedAsState()
+    val containerColor = when {
+        isSelected -> PlayroomColors.NavSelected
+        pressed -> Color(0xFFF3EBD8)
+        else -> Color.Transparent
+    }
+    val contentColor = if (isSelected) VillageTeal else PlayroomColors.Muted
+
+    Column(
+        modifier = Modifier
+            .width(80.dp)
+            .heightIn(min = 72.dp)
+            .clip(RoundedCornerShape(20.dp))
+            .background(containerColor)
+            .semantics(mergeDescendants = true) {
+                contentDescription = accessibilityLabel
+                role = Role.Button
+                selected = isSelected
+            }
+            .testTag(testTag)
+            .focusable(interactionSource = interaction)
+            .clickable(
+                interactionSource = interaction,
+                indication = null,
+                role = Role.Button,
+                onClick = onClick,
+            )
+            .padding(horizontal = 4.dp, vertical = 10.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(4.dp, Alignment.CenterVertically),
+    ) {
+        Icon(
+            imageVector = icon,
+            contentDescription = null,
+            tint = contentColor,
+            modifier = Modifier.size(26.dp),
+        )
+        Text(
+            text = label,
+            style = PlayType.LabelXS.copy(fontSize = 13.sp, lineHeight = 16.sp),
+            color = contentColor,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
+    }
+}
+
+// ─── Bottom nav (Compact/Medium, design.md §13) ──────────────────────
 
 @Composable
 internal fun PlayroomBottomNav(
@@ -109,8 +253,9 @@ internal fun PlayroomBottomNav(
     Row(
         Modifier
             .fillMaxWidth()
+            .selectableGroup()
             .clip(RoundedCornerShape(32.dp))
-            .background(Color.White, RoundedCornerShape(32.dp))
+            .background(Cream, RoundedCornerShape(32.dp))
             .padding(horizontal = 8.dp, vertical = 8.dp),
         horizontalArrangement = Arrangement.SpaceEvenly,
     ) {
@@ -119,7 +264,7 @@ internal fun PlayroomBottomNav(
             isSelected = true,
             onClick = onHomeClick,
             compact = compact,
-            icon = Icons.Filled.Home,
+            icon = Icons.Rounded.Home,
         )
         NavItem(
             stringResource(R.string.nav_collection),
@@ -127,7 +272,7 @@ internal fun PlayroomBottomNav(
             onClick = onCollectionClick,
             compact = compact,
             testTag = PlayroomHomeTestTags.Collection,
-            icon = Icons.Filled.Collections,
+            icon = Icons.Rounded.CollectionsBookmark,
         )
         NavItem(
             stringResource(R.string.nav_parents),
@@ -137,7 +282,7 @@ internal fun PlayroomBottomNav(
             testTag = PlayroomHomeTestTags.Parents,
             accessibilityLabel = stringResource(R.string.nav_parents_description),
             leadingIcon = {
-                Icon(Icons.Filled.Lock, null, tint = PlayMuted, modifier = Modifier.size(24.dp))
+                Icon(Icons.Rounded.Lock, null, tint = PlayroomColors.Muted, modifier = Modifier.size(24.dp))
             },
         )
     }
@@ -164,12 +309,7 @@ private fun RowScope.NavItem(
             .weight(1f)
             .heightIn(min = 56.dp)
             .clip(RoundedCornerShape(20.dp))
-            .background(if (isSelected) PlayTeal.copy(alpha = 0.14f) else Color.Transparent)
-            .border(
-                width = if (isSelected) 2.dp else 0.dp,
-                color = if (isSelected) PlayTeal else Color.Transparent,
-                shape = RoundedCornerShape(20.dp),
-            )
+            .background(if (isSelected) PlayroomColors.NavSelected else Color.Transparent)
             .semantics(mergeDescendants = true) {
                 contentDescription = accessibilityLabel
                 role = Role.Button
@@ -192,7 +332,7 @@ private fun RowScope.NavItem(
             Icon(
                 imageVector = icon,
                 contentDescription = null,
-                tint = if (isSelected) PlayTeal else if (enabled) PlayMuted else PlayMuted.copy(alpha = 0.5f),
+                tint = if (isSelected) VillageTeal else if (enabled) PlayroomColors.Muted else PlayroomColors.Muted.copy(alpha = 0.5f),
                 modifier = Modifier.size(24.dp),
             )
         } else {
@@ -201,29 +341,17 @@ private fun RowScope.NavItem(
         Spacer(Modifier.height(2.dp))
         Text(
             label,
-            color = if (isSelected) PlayTeal else if (enabled) PlayMuted else PlayMuted.copy(alpha = 0.5f),
-            fontWeight = FontWeight.Bold,
-            fontSize = 14.sp, // never below 14sp even compact (design.md §13.2)
-            lineHeight = 18.sp,
+            style = PlayType.LabelS,
+            color = if (isSelected) VillageTeal else if (enabled) PlayroomColors.Muted else PlayroomColors.Muted.copy(alpha = 0.5f),
             maxLines = 1,
         )
         if (showComingSoon) {
             Text(
                 stringResource(R.string.home_coming_soon),
-                color = PlayMuted.copy(alpha = 0.7f),
-                fontWeight = FontWeight.Medium,
-                fontSize = 14.sp, lineHeight = 18.sp,
+                style = PlayType.BodyS,
+                color = PlayroomColors.Muted.copy(alpha = 0.7f),
                 maxLines = 1,
             )
         }
-        // Active underline indicator
-        Box(
-            Modifier
-                .padding(top = 3.dp)
-                .width(if (isSelected) 20.dp else 0.dp)
-                .height(3.dp)
-                .clip(RoundedCornerShape(99.dp))
-                .background(if (isSelected) PlayTeal else Color.Transparent),
-        )
     }
 }

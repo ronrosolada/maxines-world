@@ -89,16 +89,217 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.maxinesworld.coredesignsystem.components.MaxinesPrimaryButton
-import com.maxinesworld.coredesignsystem.components.MaxinesQuestCardHeader
-import com.maxinesworld.coredesignsystem.components.MaxinesQuestCardSurface
+import androidx.compose.material.icons.rounded.Pets
+import androidx.compose.material.icons.rounded.Star
+import com.maxinesworld.coredesignsystem.components.PlayOfflineChip
+import com.maxinesworld.coredesignsystem.components.StarsPill
+import com.maxinesworld.coredesignsystem.components.StreakPill
+import com.maxinesworld.coredesignsystem.components.bottomLip
+import java.time.LocalDate
+import java.time.LocalTime
+import java.time.format.TextStyle
+import java.util.Locale
 import com.maxinesworld.coredesignsystem.theme.LocalAnimationsDisabled
 import com.maxinesworld.coredesignsystem.theme.*
 import com.maxinesworld.featurerewards.SanctuaryCatalog
 import kotlin.math.roundToInt
 
 
-// ─── Header (design.md §9) ───────────────────────────────────────────
+// ─── Wide 1a Header (DESIGN.md §4.2, §4.3) ──────────────────────────
+
+@Composable
+internal fun WidePlayroomHeader(
+    childName: String,
+    offline: Boolean,
+    showPills: Boolean,
+    rangerDays: Set<java.time.DayOfWeek>,
+    starBalance: Int,
+    coinBalance: Int,
+    keepsakes: List<KeepsakeUi>,
+    modifier: Modifier = Modifier,
+) {
+    val weekday = remember {
+        LocalDate.now()
+            .dayOfWeek
+            .getDisplayName(TextStyle.FULL, Locale.getDefault())
+            .uppercase(Locale.getDefault())
+    }
+    val greeting = wideGreetingText(childName)
+
+    Column(modifier = modifier.fillMaxWidth()) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = weekday,
+                    style = PlayType.Eyebrow,
+                    color = PlayroomColors.BrandLabel,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                Text(
+                    text = greeting,
+                    style = PlayType.Display,
+                    color = Ink,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+            if (showPills) {
+                Spacer(Modifier.width(16.dp))
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    StreakHeaderPill(rangerDays = rangerDays)
+                    StarsPill(
+                        starBalance = starBalance,
+                        modifier = Modifier.semantics(mergeDescendants = true) {
+                            contentDescription = "$starBalance stars"
+                        },
+                    )
+                    if (coinBalance > 0) {
+                        CoinHeaderPill(coinBalance = coinBalance)
+                    }
+                }
+            }
+        }
+        if (keepsakes.isNotEmpty()) {
+            Spacer(Modifier.height(10.dp))
+            KeepsakesStrip(keepsakes)
+        }
+        if (offline) {
+            Spacer(Modifier.height(12.dp))
+            PlayOfflineChip(text = stringResource(R.string.state_offline_chip))
+        }
+    }
+}
+
+@Composable
+private fun wideGreetingText(childName: String): String {
+    val hour = remember { LocalTime.now().hour }
+    val trimmed = childName.trim()
+    return when {
+        hour < 12 -> if (trimmed.isBlank()) {
+            stringResource(R.string.home_greeting_morning_fallback)
+        } else {
+            stringResource(R.string.home_greeting_morning, trimmed)
+        }
+        hour < 18 -> if (trimmed.isBlank()) {
+            stringResource(R.string.home_greeting_afternoon_fallback)
+        } else {
+            stringResource(R.string.home_greeting_afternoon, trimmed)
+        }
+        else -> if (trimmed.isBlank()) {
+            stringResource(R.string.home_greeting_evening_fallback)
+        } else {
+            stringResource(R.string.home_greeting_evening, trimmed)
+        }
+    }
+}
+
+@Composable
+private fun StreakHeaderPill(
+    rangerDays: Set<java.time.DayOfWeek>,
+    modifier: Modifier = Modifier,
+) {
+    val count = rangerDays.size
+    var showDetails by rememberSaveable { mutableStateOf(false) }
+    val label = if (count > 0) {
+        pluralStringResource(R.plurals.home_streak_days_learning, count, count)
+    } else {
+        stringResource(R.string.home_streak_no_learning_days)
+    }
+    val explanation = stringResource(R.string.home_ranger_days_explanation)
+    val accessibleLabel = "$label. $explanation"
+
+    StreakPill(
+        count = count,
+        label = label,
+        modifier = modifier
+            .testTag(PlayroomHomeTestTags.Streak)
+            .clickable(
+                role = Role.Button,
+                onClickLabel = stringResource(R.string.home_ranger_days_tap_label),
+                onClick = { showDetails = true },
+            )
+            .semantics(mergeDescendants = true) {
+                contentDescription = accessibleLabel
+            },
+    )
+
+    if (showDetails) {
+        RangerDaysDialog(
+            count = count,
+            onDismiss = { showDetails = false },
+        )
+    }
+}
+
+@Composable
+private fun CoinHeaderPill(
+    coinBalance: Int,
+    modifier: Modifier = Modifier,
+) {
+    Row(
+        modifier = modifier
+            .bottomLip(999.dp, 3.dp, Color(0x215C2E00))
+            .clip(CircleShape)
+            .background(Cream)
+            .padding(horizontal = 14.dp, vertical = 10.dp)
+            .semantics(mergeDescendants = true) {
+                contentDescription = "$coinBalance sanctuary tokens"
+            },
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(
+            imageVector = Icons.Rounded.Pets,
+            contentDescription = null,
+            tint = VillageTeal,
+            modifier = Modifier.size(18.dp),
+        )
+        Text(
+            text = coinBalance.toString(),
+            style = PlayType.Label,
+            color = Ink,
+        )
+    }
+}
+
+@Composable
+private fun RangerDaysDialog(
+    count: Int,
+    onDismiss: () -> Unit,
+) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(stringResource(R.string.home_ranger_days_dialog_title), style = PlayType.CardTitle, color = Ink) },
+        text = {
+            Text(
+                text = if (count > 0) {
+                    pluralStringResource(R.plurals.home_ranger_days_dialog_body, count, count)
+                } else {
+                    stringResource(R.string.home_ranger_days_dialog_zero)
+                },
+                style = PlayType.Body,
+                color = PlayroomColors.Muted,
+            )
+        },
+        confirmButton = {
+            TextButton(onClick = onDismiss) {
+                Text(stringResource(R.string.home_ranger_days_dialog_dismiss), style = PlayType.Label, color = VillageTeal)
+            }
+        },
+        containerColor = White,
+        shape = RoundedCornerShape(28.dp),
+    )
+}
+
+// ─── Header (Compact/Medium, design.md §9) ───────────────────────────
 
 private fun keepsakeIcon(iconKey: String): ImageVector = when (iconKey) {
     "tree", "garden", "meadow", "flower", "park" -> Icons.Default.Park
@@ -129,17 +330,8 @@ internal fun PlayroomHeader(
     }
     KeepsakesStrip(keepsakes)
     if (offline) {
-        Surface(
-            shape = RoundedCornerShape(99.dp),
-            color = PlayInkDark, contentColor = PlayWhite,
-            modifier = Modifier.padding(top = 8.dp),
-        ) {
-            Text(
-                stringResource(R.string.home_offline_chip),
-                fontSize = 15.sp, fontWeight = FontWeight.Bold,
-                modifier = Modifier.padding(horizontal = 12.dp, vertical = 5.dp),
-            )
-        }
+        Spacer(Modifier.height(8.dp))
+        PlayOfflineChip(text = stringResource(R.string.home_offline_chip))
     }
 }
 
@@ -206,18 +398,14 @@ internal fun LearningStreakCard(
             Column(Modifier.weight(1f)) {
                 Text(
                     title,
-                    color = PlayInk,
-                    fontWeight = FontWeight.ExtraBold,
-                    fontSize = 17.sp,
-                    lineHeight = 21.sp,
+                    style = PlayType.Label.copy(fontSize = 17.sp, lineHeight = 21.sp),
+                    color = Ink,
                 )
                 Spacer(Modifier.height(1.dp))
                 Text(
                     explanation,
-                    color = PlayMuted,
-                    fontWeight = FontWeight.SemiBold,
-                    fontSize = 13.sp,
-                    lineHeight = 17.sp,
+                    style = PlayType.BodyS.copy(fontSize = 13.sp, lineHeight = 17.sp),
+                    color = PlayroomColors.Muted,
                 )
                 Spacer(Modifier.height(4.dp))
                 Row(
@@ -256,23 +444,9 @@ internal fun LearningStreakCard(
     }
 
     if (showDetails) {
-        AlertDialog(
-            onDismissRequest = { showDetails = false },
-            title = { Text(stringResource(R.string.home_ranger_days_dialog_title)) },
-            text = {
-                Text(
-                    if (count > 0) {
-                        pluralStringResource(R.plurals.home_ranger_days_dialog_body, count, count)
-                    } else {
-                        stringResource(R.string.home_ranger_days_dialog_zero)
-                    },
-                )
-            },
-            confirmButton = {
-                TextButton(onClick = { showDetails = false }) {
-                    Text(stringResource(R.string.home_ranger_days_dialog_dismiss))
-                }
-            },
+        RangerDaysDialog(
+            count = count,
+            onDismiss = { showDetails = false },
         )
     }
 }
@@ -309,8 +483,7 @@ private fun KeepsakesStrip(keepsakes: List<KeepsakeUi>) {
     Column(Modifier.fillMaxWidth()) {
         Text(
             stringResource(R.string.home_milo_decorations),
-            fontSize = 15.sp,
-            fontWeight = FontWeight.ExtraBold,
+            style = PlayType.LabelS.copy(fontSize = 15.sp),
             color = PlayroomColors.KeepsakeHeading,
         )
         Spacer(Modifier.height(6.dp))
@@ -366,9 +539,8 @@ private fun BalanceChip(label: String, icon: ImageVector, value: Int, tint: Colo
             Icon(icon, contentDescription = label, tint = tint, modifier = Modifier.size(18.dp))
             Text(
                 "$value",
-                color = PlayInk,
-                fontWeight = FontWeight.ExtraBold,
-                fontSize = 15.sp,
+                style = PlayType.LabelS.copy(fontSize = 15.sp),
+                color = Ink,
             )
         }
     }
@@ -387,15 +559,14 @@ private fun BrandBlock(modifier: Modifier = Modifier) {
         Column {
             Text(
                 stringResource(R.string.home_brand),
-                color = PlayInk,
-                fontWeight = FontWeight.ExtraBold,
-                fontSize = 20.sp, lineHeight = 24.sp,
+                style = PlayType.CardTitleS,
+                color = Ink,
                 maxLines = 1, overflow = TextOverflow.Ellipsis,
             )
             Text(
                 stringResource(R.string.home_playroom_label),
-                fontSize = 12.sp, fontWeight = FontWeight.Black,
-                letterSpacing = 2.sp, color = PlayroomColors.BrandLabel,
+                style = PlayType.LabelXS.copy(letterSpacing = 2.sp),
+                color = PlayroomColors.BrandLabel,
             )
         }
     }
@@ -411,16 +582,14 @@ private fun GreetingBlock(childName: String, modifier: Modifier = Modifier) {
                 if (childName.isBlank()) R.string.home_greeting_fallback
                 else R.string.home_greeting, childName
             ),
-            color = PlayInk,
-            fontWeight = FontWeight.ExtraBold,
-            fontSize = 26.sp, lineHeight = 32.sp,
+            style = PlayType.QuizQuestion,
+            color = Ink,
             maxLines = 1, overflow = TextOverflow.Ellipsis,
         )
         Text(
             stringResource(R.string.home_encouragement),
+            style = PlayType.LabelS.copy(fontSize = 15.sp, lineHeight = 21.sp),
             color = PlayroomColors.KeepsakeHeading,
-            fontWeight = FontWeight.SemiBold,
-            fontSize = 15.sp, lineHeight = 21.sp,
             maxLines = 1, overflow = TextOverflow.Ellipsis,
         )
     }
@@ -443,8 +612,8 @@ private fun MetricPill(
         icon()
         Spacer(Modifier.width(8.dp))
         Column {
-            Text(value, color = PlayInk, fontWeight = FontWeight.ExtraBold, fontSize = 20.sp, lineHeight = 24.sp)
-            Text(label, color = PlayMuted, fontWeight = FontWeight.Medium, fontSize = 15.sp, lineHeight = 18.sp)
+            Text(value, style = PlayType.CardTitleS, color = Ink)
+            Text(label, style = PlayType.BodyS, color = PlayroomColors.Muted)
         }
     }
 }

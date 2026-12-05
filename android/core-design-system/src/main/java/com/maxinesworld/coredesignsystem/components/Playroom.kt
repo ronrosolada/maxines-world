@@ -5,6 +5,7 @@ import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -14,6 +15,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -29,6 +31,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.Star
 import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -41,8 +44,12 @@ import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.StrokeJoin
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.progressBarRangeInfo
@@ -113,7 +120,6 @@ fun PlayPrimaryButton(
     Box(
         modifier = modifier
             .height(if (enabled) 65.dp else 60.dp)
-            .then(if (enabled) Modifier.bottomLip(18.dp, 5.dp, lip) else Modifier)
             .clip(shape)
             .background(if (enabled) lip else PlayroomColors.Track)
             .clickable(
@@ -274,12 +280,27 @@ fun StarsPill(
         horizontalArrangement = Arrangement.spacedBy(8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Icon(
-            imageVector = Icons.Rounded.Star,
-            contentDescription = null,
-            tint = SunshineGold,
-            modifier = Modifier.size(20.dp),
-        )
+        Canvas(modifier = Modifier.size(20.dp)) {
+            val cx = size.width / 2f
+            val cy = size.height / 2f
+            val outer = size.minDimension * 0.45f
+            val inner = outer * 0.44f
+            val path = Path()
+            for (i in 0 until 10) {
+                val angle = Math.toRadians((-90.0 + i * 36.0))
+                val r = if (i % 2 == 0) outer else inner
+                val x = cx + (r * kotlin.math.cos(angle)).toFloat()
+                val y = cy + (r * kotlin.math.sin(angle)).toFloat()
+                if (i == 0) path.moveTo(x, y) else path.lineTo(x, y)
+            }
+            path.close()
+            drawPath(path = path, color = SunshineGold)
+            drawPath(
+                path = path,
+                color = HeritageGold,
+                style = Stroke(width = 1.5.dp.toPx(), join = StrokeJoin.Round),
+            )
+        }
         Text(
             text = label ?: "$starBalance stars",
             style = PlayType.Label,
@@ -299,7 +320,7 @@ fun StreakPill(
             .bottomLip(999.dp, 3.dp, Color(0x215C2E00))
             .clip(CircleShape)
             .background(Cream)
-            .padding(start = 10.dp, end = 16.dp, top = 8.dp, bottom = 8.dp),
+            .padding(start = 10.dp, end = 16.dp, top = 10.dp, bottom = 10.dp),
         horizontalArrangement = Arrangement.spacedBy(10.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -312,7 +333,11 @@ fun StreakPill(
         ) {
             Text(
                 text = count.toString(),
-                style = PlayType.LabelS.copy(fontSize = 14.sp),
+                style = MaterialTheme.typography.displayLarge.copy(
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 14.sp,
+                    lineHeight = 16.sp,
+                ),
                 color = Molasses,
             )
         }
@@ -323,6 +348,7 @@ fun StreakPill(
 @Composable
 fun HeroCard(
     modifier: Modifier = Modifier,
+    contentPadding: PaddingValues = PaddingValues(28.dp),
     content: @Composable ColumnScope.() -> Unit,
 ) {
     Column(
@@ -335,7 +361,7 @@ fun HeroCard(
             )
             .clip(RoundedCornerShape(28.dp))
             .background(White)
-            .padding(28.dp),
+            .padding(contentPadding),
         content = content,
     )
 }
@@ -343,6 +369,7 @@ fun HeroCard(
 @Composable
 fun WhiteCard(
     modifier: Modifier = Modifier,
+    contentPadding: PaddingValues = PaddingValues(20.dp),
     content: @Composable ColumnScope.() -> Unit,
 ) {
     Column(
@@ -355,7 +382,7 @@ fun WhiteCard(
             )
             .clip(RoundedCornerShape(24.dp))
             .background(White)
-            .padding(20.dp),
+            .padding(contentPadding),
         content = content,
     )
 }
@@ -363,13 +390,16 @@ fun WhiteCard(
 @Composable
 fun CreamCard(
     modifier: Modifier = Modifier,
+    contentPadding: PaddingValues = PaddingValues(16.dp),
+    verticalArrangement: Arrangement.Vertical = Arrangement.Top,
     content: @Composable ColumnScope.() -> Unit,
 ) {
     Column(
         modifier = modifier
             .clip(RoundedCornerShape(22.dp))
             .background(Cream)
-            .padding(16.dp),
+            .padding(contentPadding),
+        verticalArrangement = verticalArrangement,
         content = content,
     )
 }
@@ -386,6 +416,7 @@ fun FeatureRowCard(
             .background(Cream)
             .heightIn(min = 76.dp)
             .padding(horizontal = 16.dp),
+        verticalArrangement = Arrangement.Center,
         content = content,
     )
 }
@@ -428,6 +459,7 @@ fun StatusChip(
     text: String,
     kind: StatusChipKind = StatusChipKind.Neutral,
     modifier: Modifier = Modifier,
+    compact: Boolean = false,
 ) {
     val fill = when (kind) {
         StatusChipKind.Success -> PlayroomColors.SuccessTint
@@ -447,9 +479,16 @@ fun StatusChip(
         modifier = modifier
             .clip(RoundedCornerShape(8.dp))
             .background(fill)
-            .padding(horizontal = 10.dp, vertical = 4.dp),
+            .padding(
+                horizontal = if (compact) 7.dp else 10.dp,
+                vertical = if (compact) 1.dp else 4.dp,
+            ),
     ) {
-        Text(text = text, style = PlayType.LabelS, color = ink)
+        Text(
+            text = text,
+            style = if (compact) PlayType.LabelXS.copy(fontSize = 11.sp, lineHeight = 16.sp) else PlayType.LabelS,
+            color = ink,
+        )
     }
 }
 

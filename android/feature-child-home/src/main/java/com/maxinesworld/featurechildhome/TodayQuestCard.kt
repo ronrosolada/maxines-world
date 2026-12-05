@@ -90,9 +90,14 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.maxinesworld.coredesignsystem.components.MaxinesPrimaryButton
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.graphics.ColorFilter
+import androidx.compose.ui.graphics.ColorMatrix
+import com.maxinesworld.coredesignsystem.components.HeroCard
 import com.maxinesworld.coredesignsystem.components.MaxinesQuestCardHeader
 import com.maxinesworld.coredesignsystem.components.MaxinesQuestCardSurface
+import com.maxinesworld.coredesignsystem.components.PlayPrimaryButton
+import com.maxinesworld.coredesignsystem.components.PlaySecondaryButton
 import com.maxinesworld.coredesignsystem.theme.LocalAnimationsDisabled
 import kotlinx.coroutines.launch
 import com.maxinesworld.coredesignsystem.theme.*
@@ -100,7 +105,432 @@ import com.maxinesworld.featurerewards.SanctuaryCatalog
 import kotlin.math.roundToInt
 
 
-// ─── Today's Quest (design.md §11) ───────────────────────────────────
+// ─── Wide 1a Today's Quest (DESIGN.md §4.2) ─────────────────────────
+
+@Composable
+internal fun WideTodayQuestCard(
+    quest: QuestUi,
+    onQuestAction: (QuestAction) -> Unit,
+    onQuestTargetClick: (QuestTargetUi) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    var showStepsDialog by rememberSaveable { mutableStateOf(false) }
+    val activeTarget = quest.targets.firstOrNull { !it.isCompleted } ?: quest.targets.firstOrNull()
+    val pendingHomePhrase = quest.targets.firstOrNull {
+        !it.isCompleted && it.type == QuestTargetType.HOME_PRACTICE
+    }
+    val subjectLabel = activeTarget?.displaySubject
+        ?: canonicalSubjects.firstOrNull { it.id == quest.recommendedSubjectId }?.formalName
+    val eyebrow = if (!subjectLabel.isNullOrBlank()) {
+        stringResource(R.string.home_quest_eyebrow_with_subject, subjectLabel.uppercase())
+    } else {
+        stringResource(R.string.home_quest_eyebrow)
+    }
+    val questTitle = activeTarget?.title?.substringAfter(": ", activeTarget.title)
+        ?: stringResource(R.string.home_today_quest)
+    val taskText = questTaskCopy(quest)
+    val buttonText = questButtonCopy(quest)
+    val rewardText = when {
+        quest.godModeEnabled -> stringResource(R.string.home_quest_reward_parent)
+        quest.sanctuaryComplete -> stringResource(R.string.home_quest_reward_sanctuary_complete)
+        quest.isComplete -> stringResource(R.string.home_quest_reward_sticker_earned, "Tamaraw")
+        quest.task == QuestTaskCopy.Unavailable -> stringResource(R.string.home_quest_reward_unavailable)
+        else -> stringResource(R.string.home_quest_reward_sticker_pending, "Tamaraw")
+    }
+    val rewardEarned = quest.isComplete || quest.godModeEnabled
+    val grayscaleFilter = remember {
+        ColorFilter.colorMatrix(ColorMatrix().apply { setToSaturation(0f) })
+    }
+    val reduceMotion = LocalAnimationsDisabled.current
+
+    HeroCard(
+        modifier = modifier
+            .fillMaxWidth()
+            .testTag(PlayroomHomeTestTags.TodayQuest)
+            .clickable(
+                enabled = pendingHomePhrase == null,
+                role = Role.Button,
+                onClickLabel = "Open today's mission",
+                onClick = { onQuestAction(quest.buttonAction) },
+            )
+            .semantics {
+                contentDescription = "Today's mission. ${quest.pawPrintsCompleted} of ${quest.pawPrintTotal} complete"
+                stateDescription = "${quest.pawPrintsCompleted} of ${quest.pawPrintTotal} complete"
+            },
+        contentPadding = PaddingValues(28.dp),
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.Bottom,
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            Column(
+                modifier = Modifier.weight(1f),
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(
+                        text = eyebrow,
+                        style = PlayType.Eyebrow,
+                        color = VillageTeal,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f),
+                    )
+                    if (quest.targets.isNotEmpty()) {
+                        Text(
+                            text = stringResource(R.string.home_quest_see_steps),
+                            style = PlayType.LabelS,
+                            color = VillageTeal,
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(8.dp))
+                                .clickable(role = Role.Button) { showStepsDialog = true }
+                                .padding(horizontal = 8.dp, vertical = 4.dp),
+                        )
+                    }
+                }
+
+                Spacer(Modifier.height(2.dp))
+                Text(
+                    text = questTitle,
+                    style = PlayType.Display.copy(lineHeight = 42.sp),
+                    color = Ink,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                )
+
+                Spacer(Modifier.height(8.dp))
+                Text(
+                    text = taskText,
+                    style = PlayType.BodyL,
+                    color = PlayroomColors.Muted,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                )
+
+                Spacer(Modifier.height(16.dp))
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    val totalPaws = quest.pawPrintTotal.coerceAtLeast(1)
+                    repeat(totalPaws) { index ->
+                        val isDone = index < quest.pawPrintsCompleted
+                        val isCurrent = index == quest.pawPrintsCompleted && !quest.isComplete
+                        val pawScale by animateFloatAsState(
+                            targetValue = if (isDone) 1f else 0.96f,
+                            animationSpec = if (reduceMotion) snap() else tween(240, easing = FastOutSlowInEasing),
+                            label = "widePawScale$index",
+                        )
+                        val fill = when {
+                            isDone -> SunshineGold
+                            isCurrent -> White
+                            else -> PlayroomColors.StickerLockedStart
+                        }
+                        val ring = when {
+                            isDone -> HeritageGold
+                            isCurrent -> VillageTeal
+                            else -> Color(0xFFE2DCCB)
+                        }
+                        val glyphTint = when {
+                            isDone -> PlayroomColors.KeepsakeHeading
+                            isCurrent -> VillageTeal
+                            else -> Color(0xFFCFC6B0)
+                        }
+                        Box(
+                            modifier = Modifier
+                                .size(38.dp)
+                                .graphicsLayer(scaleX = pawScale, scaleY = pawScale)
+                                .clip(CircleShape)
+                                .background(fill)
+                                .border(2.dp, ring, CircleShape),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            PawGlyph(color = glyphTint, size = 20.dp)
+                        }
+                    }
+                    Spacer(Modifier.width(4.dp))
+                    Text(
+                        text = if (quest.isComplete && quest.pawPrintTotal > 0) {
+                            stringResource(R.string.home_quest_all_paws_found, quest.pawPrintTotal)
+                        } else {
+                            stringResource(
+                                R.string.home_quest_paws_found,
+                                quest.pawPrintsCompleted,
+                                quest.pawPrintTotal,
+                            )
+                        },
+                        style = PlayType.Label,
+                        color = Ink,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+
+                Spacer(Modifier.height(18.dp))
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(16.dp),
+                ) {
+                    if (pendingHomePhrase != null) {
+                        HoldToConfirmButton(
+                            text = stringResource(R.string.home_phrase_hold_confirm),
+                            onConfirm = { onQuestTargetClick(pendingHomePhrase) },
+                            modifier = Modifier.widthIn(min = 180.dp),
+                        )
+                    } else {
+                        PlayPrimaryButton(
+                            text = buttonText,
+                            onClick = { onQuestAction(quest.buttonAction) },
+                        )
+                    }
+
+                    Row(
+                        modifier = Modifier.weight(1f),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        Image(
+                            painter = painterResource(R.drawable.animal_tamaraw),
+                            contentDescription = null,
+                            contentScale = ContentScale.Fit,
+                            colorFilter = if (rewardEarned) null else grayscaleFilter,
+                            modifier = Modifier
+                                .size(40.dp)
+                                .alpha(if (rewardEarned) 1f else 0.5f),
+                        )
+                        Text(
+                            text = rewardText,
+                            style = PlayType.LabelS.copy(lineHeight = 17.sp),
+                            color = PlayroomColors.Muted,
+                            maxLines = 3,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                }
+            }
+
+            Box(
+                modifier = Modifier
+                    .width(196.dp)
+                    .height(204.dp),
+                contentAlignment = Alignment.BottomCenter,
+            ) {
+                Box(
+                    modifier = Modifier
+                        .padding(bottom = 12.dp)
+                        .size(180.dp)
+                        .clip(CircleShape)
+                        .background(Color(0xFFFFE5A1)),
+                )
+                Image(
+                    painter = painterResource(R.drawable.mw_mascot_guide),
+                    contentDescription = null,
+                    contentScale = ContentScale.Fit,
+                    modifier = Modifier.size(200.dp),
+                )
+            }
+        }
+    }
+
+    if (showStepsDialog) {
+        QuestStepsDialog(
+            targets = quest.targets,
+            onQuestTargetClick = { target ->
+                showStepsDialog = false
+                onQuestTargetClick(target)
+            },
+            onDismiss = { showStepsDialog = false },
+        )
+    }
+}
+
+@Composable
+private fun QuestStepsDialog(
+    targets: List<QuestTargetUi>,
+    onQuestTargetClick: (QuestTargetUi) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = {
+            Text(
+                text = stringResource(R.string.home_quest_steps_title),
+                style = PlayType.CardTitle,
+                color = Ink,
+            )
+        },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                targets.forEach { target ->
+                    QuestTargetRow(
+                        target = target,
+                        onQuestTargetClick = onQuestTargetClick,
+                    )
+                }
+            }
+        },
+        confirmButton = {
+            PlaySecondaryButton(
+                text = stringResource(R.string.home_quest_steps_close),
+                onClick = onDismiss,
+            )
+        },
+        containerColor = White,
+        shape = RoundedCornerShape(28.dp),
+    )
+}
+
+@Composable
+private fun questTaskCopy(quest: QuestUi): String = when (quest.task) {
+    QuestTaskCopy.ParentMode -> stringResource(R.string.home_quest_task_parent)
+    QuestTaskCopy.CompleteToday -> if (quest.sanctuaryComplete) {
+        stringResource(R.string.home_sanctuary_complete)
+    } else {
+        stringResource(R.string.home_quest_task_complete)
+    }
+    QuestTaskCopy.IncompleteToday -> stringResource(
+        R.string.home_quest_task_incomplete,
+        quest.pawPrintTotal,
+    )
+    QuestTaskCopy.Unavailable -> stringResource(R.string.home_quest_unavailable)
+}
+
+@Composable
+private fun questButtonCopy(quest: QuestUi): String = when (quest.buttonLabel) {
+    QuestButtonLabel.OpenPlayground -> stringResource(R.string.home_quest_open_playground)
+    QuestButtonLabel.OpenSanctuary -> stringResource(R.string.home_quest_open_sanctuary)
+    QuestButtonLabel.ChooseSubject -> stringResource(R.string.home_choose_subject)
+    QuestButtonLabel.StartQuest -> stringResource(R.string.home_quest_start)
+    QuestButtonLabel.ContinueQuest -> stringResource(R.string.home_quest_continue)
+    QuestButtonLabel.Start -> stringResource(R.string.home_start)
+    QuestButtonLabel.Continue -> stringResource(R.string.home_continue)
+    QuestButtonLabel.Retry -> stringResource(R.string.home_retry)
+}
+
+@Composable
+private fun QuestTargetRow(
+    target: QuestTargetUi,
+    onQuestTargetClick: (QuestTargetUi) -> Unit,
+) {
+    val targetDone = target.isCompleted
+    val displayTitle = target.title
+    val targetCd = if (target.type == QuestTargetType.ARENA) {
+        if (targetDone) "Quiz target done: $displayTitle" else "Quiz target: $displayTitle"
+    } else if (targetDone) {
+        "Quest target done: $displayTitle · ${target.durationLabel}"
+    } else {
+        "Quest target: ${target.displaySubject}: $displayTitle · ${target.durationLabel}"
+    }
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(14.dp))
+            .background(Cream)
+            .clickable(
+                enabled = !(target.type == QuestTargetType.HOME_PRACTICE && !targetDone),
+                role = Role.Button,
+                onClick = { onQuestTargetClick(target) },
+            )
+            .semantics { contentDescription = targetCd }
+            .heightIn(min = 48.dp)
+            .padding(horizontal = 10.dp, vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Box(
+            Modifier
+                .size(28.dp)
+                .clip(CircleShape)
+                .background(if (targetDone) SunshineGold else Ink.copy(alpha = 0.14f), CircleShape),
+            contentAlignment = Alignment.Center,
+        ) {
+            if (targetDone) {
+                Text("✓", style = PlayType.LabelS, color = Molasses)
+            } else {
+                Text(target.displaySubject.first().toString().uppercase(), style = PlayType.LabelS, color = PlayroomColors.Muted)
+            }
+        }
+        Spacer(Modifier.width(10.dp))
+        Column(Modifier.weight(1f)) {
+            Text(target.displaySubject, style = PlayType.LabelS, color = PlayroomColors.Muted, maxLines = 1)
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    displayTitle,
+                    modifier = Modifier.weight(1f),
+                    style = PlayType.Label.copy(fontSize = 15.sp, lineHeight = 20.sp),
+                    color = Ink,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                Spacer(Modifier.width(8.dp))
+                if (target.isReadyOffline && !targetDone) {
+                    Surface(
+                        shape = RoundedCornerShape(8.dp),
+                        color = PlayroomColors.SuccessTint,
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 3.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Icon(
+                                Icons.Default.Pets,
+                                contentDescription = "Available offline",
+                                tint = SuccessGreenText,
+                                modifier = Modifier.size(14.dp),
+                            )
+                            Spacer(Modifier.width(4.dp))
+                            Text(
+                                "Offline",
+                                color = SuccessGreenText,
+                                style = PlayType.LabelXS.copy(fontSize = 11.sp),
+                            )
+                        }
+                    }
+                    Spacer(Modifier.width(6.dp))
+                }
+                Surface(
+                    shape = RoundedCornerShape(8.dp),
+                    color = if (target.type == QuestTargetType.ARENA) PlayroomColors.GoldChip else PlayroomColors.TealTint,
+                ) {
+                    Text(
+                        if (target.type == QuestTargetType.ARENA) "Quiz" else target.durationLabel,
+                        modifier = Modifier.padding(horizontal = 7.dp, vertical = 3.dp),
+                        color = if (target.type == QuestTargetType.ARENA) PlayroomColors.KeepsakeHeading else VillageTeal,
+                        style = PlayType.LabelXS,
+                    )
+                }
+            }
+            if (target.type == QuestTargetType.HOME_PRACTICE && !targetDone) {
+                Text(
+                    stringResource(R.string.home_phrase_hold_hint),
+                    style = PlayType.LabelXS,
+                    color = VillageTeal,
+                )
+            }
+        }
+        if (targetDone) {
+            Box(
+                Modifier
+                    .size(22.dp)
+                    .clip(CircleShape)
+                    .background(SunshineGold.copy(alpha = 0.9f)),
+                contentAlignment = Alignment.Center,
+            ) {
+                Text("✓", style = PlayType.LabelXS, color = Molasses)
+            }
+        } else {
+            Text("›", style = PlayType.Label.copy(fontSize = 18.sp), color = VillageTeal)
+        }
+    }
+}
+
+// ─── Today's Quest (Compact/Medium, design.md §11) ───────────────────
 
 @Composable
 internal fun TodayQuestCard(
@@ -109,29 +539,8 @@ internal fun TodayQuestCard(
     onQuestTargetClick: (QuestTargetUi) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val taskText = when (quest.task) {
-        QuestTaskCopy.ParentMode -> stringResource(R.string.home_quest_task_parent)
-        QuestTaskCopy.CompleteToday -> if (quest.sanctuaryComplete) {
-            stringResource(R.string.home_sanctuary_complete)
-        } else {
-            stringResource(R.string.home_quest_task_complete)
-        }
-        QuestTaskCopy.IncompleteToday -> stringResource(
-            R.string.home_quest_task_incomplete,
-            quest.pawPrintTotal,
-        )
-        QuestTaskCopy.Unavailable -> stringResource(R.string.home_quest_unavailable)
-    }
-    val buttonText = when (quest.buttonLabel) {
-        QuestButtonLabel.OpenPlayground -> stringResource(R.string.home_quest_open_playground)
-        QuestButtonLabel.OpenSanctuary -> stringResource(R.string.home_quest_open_sanctuary)
-        QuestButtonLabel.ChooseSubject -> stringResource(R.string.home_choose_subject)
-        QuestButtonLabel.StartQuest -> stringResource(R.string.home_quest_start)
-        QuestButtonLabel.ContinueQuest -> stringResource(R.string.home_quest_continue)
-        QuestButtonLabel.Start -> stringResource(R.string.home_start)
-        QuestButtonLabel.Continue -> stringResource(R.string.home_continue)
-        QuestButtonLabel.Retry -> stringResource(R.string.home_retry)
-    }
+    val taskText = questTaskCopy(quest)
+    val buttonText = questButtonCopy(quest)
     val pendingHomePhrase = quest.targets.firstOrNull {
         !it.isCompleted && it.type == QuestTargetType.HOME_PRACTICE
     }
@@ -291,111 +700,10 @@ internal fun TodayQuestCard(
                     Spacer(Modifier.height(4.dp))
                     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         quest.targets.forEach { target ->
-                            val targetDone = target.isCompleted
-                            val displayTitle = target.title
-                            val targetCd = if (target.type == QuestTargetType.ARENA) {
-                                if (targetDone) "Quiz target done: $displayTitle" else "Quiz target: $displayTitle"
-                            } else if (targetDone) {
-                                "Quest target done: $displayTitle · ${target.durationLabel}"
-                            } else {
-                                "Quest target: ${target.displaySubject}: $displayTitle · ${target.durationLabel}"
-                            }
-                            Row(
-                                modifier = Modifier.fillMaxWidth()
-                                    .clip(RoundedCornerShape(14.dp))
-                                    .background(Color.White.copy(alpha = 0.72f))
-                                    .clickable(
-                                        enabled = !(target.type == QuestTargetType.HOME_PRACTICE && !targetDone),
-                                        role = Role.Button,
-                                        onClick = { onQuestTargetClick(target) },
-                                    )
-                                    .semantics { contentDescription = targetCd }
-                                    .heightIn(min = 48.dp)
-                                    .padding(horizontal = 10.dp, vertical = 8.dp),
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Box(
-                                    Modifier.size(28.dp).clip(CircleShape)
-                                        .background(if (targetDone) PlaySunshine else PlayInk.copy(alpha = 0.14f), CircleShape),
-                                    contentAlignment = Alignment.Center
-                                ) {
-                                    if (targetDone) Text("✓", fontWeight = FontWeight.Black, color = PlayInkDark, fontSize = 14.sp)
-                                    else Text(target.displaySubject.first().toString().uppercase(), fontWeight = FontWeight.Black, color = PlayMuted, fontSize = 15.sp)
-                                }
-                                Spacer(Modifier.width(10.dp))
-                                Column(Modifier.weight(1f)) {
-                                    Text(target.displaySubject, fontSize = 15.sp, lineHeight = 20.sp, fontWeight = FontWeight.Black, color = PlayMuted, maxLines = 1)
-                                    Row(
-                                        modifier = Modifier.fillMaxWidth(),
-                                        verticalAlignment = Alignment.CenterVertically,
-                                    ) {
-                                        Text(
-                                            displayTitle,
-                                            modifier = Modifier.weight(1f),
-                                            fontSize = 15.sp,
-                                            lineHeight = 20.sp,
-                                            fontWeight = FontWeight.Bold,
-                                            color = PlayInk,
-                                            maxLines = 2,
-                                            overflow = TextOverflow.Ellipsis,
-                                        )
-                                        Spacer(Modifier.width(8.dp))
-                                        if (target.isReadyOffline && !targetDone) {
-                                            Surface(
-                                                shape = RoundedCornerShape(8.dp),
-                                                color = PlaySuccess.copy(alpha = 0.15f),
-                                            ) {
-                                                Row(
-                                                    modifier = Modifier.padding(horizontal = 6.dp, vertical = 3.dp),
-                                                    verticalAlignment = Alignment.CenterVertically,
-                                                ) {
-                                                    Icon(
-                                                        Icons.Default.Pets,
-                                                        contentDescription = "Available offline",
-                                                        tint = SuccessGreenText,
-                                                        modifier = Modifier.size(14.dp),
-                                                    )
-                                                    Spacer(Modifier.width(4.dp))
-                                                    Text(
-                                                        "Offline",
-                                                        color = SuccessGreenText,
-                                                        fontSize = 11.sp,
-                                                        fontWeight = FontWeight.Bold,
-                                                    )
-                                                }
-                                            }
-                                            Spacer(Modifier.width(6.dp))
-                                        }
-                                        Surface(
-                                            shape = RoundedCornerShape(8.dp),
-                                            color = if (target.type == QuestTargetType.ARENA) PlaySunshine.copy(alpha = 0.2f) else PlayTeal.copy(alpha = 0.12f),
-                                        ) {
-                                            Text(
-                                                if (target.type == QuestTargetType.ARENA) "Quiz" else target.durationLabel,
-                                                modifier = Modifier.padding(horizontal = 7.dp, vertical = 3.dp),
-                                                color = if (target.type == QuestTargetType.ARENA) PlayInkDark else PlayTeal,
-                                                fontSize = 12.sp,
-                                                fontWeight = FontWeight.Bold,
-                                            )
-                                        }
-                                    }
-                                    if (target.type == QuestTargetType.HOME_PRACTICE && !targetDone) {
-                                        Text(
-                                            stringResource(R.string.home_phrase_hold_hint),
-                                            fontSize = 12.sp,
-                                            fontWeight = FontWeight.Bold,
-                                            color = PlayTeal,
-                                        )
-                                    }
-                                }
-                                if (targetDone) {
-                                    Box(Modifier.size(22.dp).clip(CircleShape).background(PlaySunshine.copy(alpha = 0.9f)), contentAlignment = Alignment.Center) {
-                                        Text("✓", fontSize = 12.sp, fontWeight = FontWeight.Black, color = PlayInkDark)
-                                    }
-                                } else {
-                                    Text("›", fontSize = 18.sp, fontWeight = FontWeight.Black, color = PlayTeal)
-                                }
-                            }
+                            QuestTargetRow(
+                                target = target,
+                                onQuestTargetClick = onQuestTargetClick,
+                            )
                         }
                     }
                     Spacer(Modifier.height(14.dp))
@@ -408,12 +716,10 @@ internal fun TodayQuestCard(
                         modifier = Modifier.fillMaxWidth(),
                     )
                 } else {
-                    MaxinesPrimaryButton(
+                    PlayPrimaryButton(
                         onClick = { onQuestAction(quest.buttonAction) },
                         text = buttonText,
                         modifier = Modifier.fillMaxWidth(),
-                        height = 56.dp,
-                        cornerRadius = 18.dp,
                     )
                 }
             }
@@ -463,7 +769,14 @@ private fun HoldToConfirmButton(
             },
         contentAlignment = Alignment.Center,
     ) {
-        Text(text, color = PlayInkDark, fontWeight = FontWeight.Bold, fontSize = 16.sp)
+        Text(
+            text = text,
+            style = PlayType.ButtonS,
+            color = Molasses,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.padding(horizontal = 20.dp),
+        )
         if (progress.value > 0f) {
             LinearProgressIndicator(
                 progress = { progress.value },

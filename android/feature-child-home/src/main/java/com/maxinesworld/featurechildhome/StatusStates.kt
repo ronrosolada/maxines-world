@@ -1,89 +1,91 @@
 package com.maxinesworld.featurechildhome
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
-import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.disabled
 import androidx.compose.ui.semantics.liveRegion
-import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.maxinesworld.coredesignsystem.components.HeroCard
+import com.maxinesworld.coredesignsystem.components.PlayLoadingPanel
+import com.maxinesworld.coredesignsystem.components.PlayPrimaryButton
+import com.maxinesworld.coredesignsystem.components.PlaySecondaryButton
+import com.maxinesworld.coredesignsystem.components.WhiteCard
+import com.maxinesworld.coredesignsystem.theme.Cream
+import com.maxinesworld.coredesignsystem.theme.Ink
+import com.maxinesworld.coredesignsystem.theme.PlayType
+import com.maxinesworld.coredesignsystem.theme.PlayroomColors
+import com.maxinesworld.coredesignsystem.theme.VillageTeal
 
-// ─── Loading / error (design.md §15) ─────────────────────────────────
+// ─── Loading / error (DESIGN.md §3.10) ───────────────────────────────
 
 @Composable
-internal fun LoadingPlaceholders(columns: Int) {
-    Card(
+internal fun LoadingPlaceholders(
+    @Suppress("UNUSED_PARAMETER") columns: Int,
+) {
+    Column(
         modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(22.dp),
-        colors = CardDefaults.cardColors(containerColor = Color.White.copy(alpha = 0.88f)),
+        verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {
-        Row(
-            Modifier.fillMaxWidth().padding(16.dp),
-            verticalAlignment = Alignment.CenterVertically,
+        WhiteCard(
+            modifier = Modifier.fillMaxWidth(),
+            contentPadding = PaddingValues(18.dp),
         ) {
-            Box(
-                Modifier.size(64.dp).clip(CircleShape).background(PlayCream),
-                contentAlignment = Alignment.Center,
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
             ) {
-                CircularProgressIndicator(
-                    modifier = Modifier.size(26.dp),
-                    color = PlayTeal,
-                    strokeWidth = 3.dp,
-                )
-            }
-            Spacer(Modifier.width(14.dp))
-            Column {
-                Text(
-                    stringResource(R.string.home_loading),
-                    color = PlayInk,
-                    fontWeight = FontWeight.ExtraBold,
-                    fontSize = 20.sp,
-                    modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
-                )
-                Text(
-                    stringResource(R.string.home_loading_hint),
-                    color = PlayMuted,
-                    fontWeight = FontWeight.Medium,
-                    fontSize = 15.sp,
-                    lineHeight = 20.sp,
-                )
-            }
-        }
-    }
-    Spacer(Modifier.height(2.dp))
-    // Card placeholders preserve final geometry while the content loads.
-    Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
-        repeat(2) { row ->
-            Row(horizontalArrangement = Arrangement.spacedBy(14.dp), modifier = Modifier.fillMaxWidth()) {
-                repeat(columns) {
-                    Box(
-                        Modifier.weight(1f).height(160.dp)
-                            .clip(RoundedCornerShape(22.dp))
-                            .background(Color.White.copy(alpha = 0.85f))
-                            .semantics { disabled() },
+                Box(
+                    modifier = Modifier
+                        .size(56.dp)
+                        .clip(CircleShape)
+                        .background(Cream),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    CircularProgressIndicator(
+                        modifier = Modifier.size(26.dp),
+                        color = VillageTeal,
+                        strokeWidth = 3.dp,
+                    )
+                }
+                Spacer(Modifier.width(14.dp))
+                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Text(
+                        text = stringResource(R.string.home_loading),
+                        style = PlayType.CardTitleS,
+                        color = Ink,
+                        modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
+                    )
+                    Text(
+                        text = stringResource(R.string.home_loading_hint),
+                        style = PlayType.BodyS,
+                        color = PlayroomColors.Muted,
                     )
                 }
             }
         }
+        PlayLoadingPanel(modifier = Modifier.fillMaxWidth())
     }
 }
 
@@ -94,42 +96,49 @@ internal fun ErrorCard(
     onRetry: () -> Unit,
     onBack: () -> Unit,
 ) {
-    Card(
-        modifier = Modifier.fillMaxWidth().padding(vertical = 32.dp),
-        shape = RoundedCornerShape(24.dp),
-        colors = CardDefaults.cardColors(containerColor = PlayCream),
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(vertical = 32.dp),
+        contentAlignment = Alignment.Center,
     ) {
-        Column(
-            Modifier.fillMaxWidth().padding(24.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
+        HeroCard(
+            modifier = Modifier
+                .fillMaxWidth()
+                .widthIn(max = 520.dp),
+            contentPadding = PaddingValues(24.dp),
         ) {
-            Text(message, color = PlayInk, fontWeight = FontWeight.ExtraBold, fontSize = 20.sp, textAlign = TextAlign.Center)
-            Spacer(Modifier.height(16.dp))
-            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            Column(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                Text(
+                    text = stringResource(R.string.state_error_title),
+                    style = PlayType.CardTitle.copy(fontSize = 24.sp, lineHeight = 30.sp),
+                    color = Ink,
+                    textAlign = TextAlign.Center,
+                    modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
+                )
+                Text(
+                    text = message,
+                    style = PlayType.Body,
+                    color = PlayroomColors.Muted,
+                    textAlign = TextAlign.Center,
+                )
+                Spacer(Modifier.height(4.dp))
                 if (canRetry) {
-                    Surface(
-                        shape = RoundedCornerShape(18.dp),
-                        color = PlayTeal, contentColor = Color.White,
-                        modifier = Modifier.clickable(role = Role.Button, onClick = onRetry),
-                    ) {
-                        Text(
-                            stringResource(R.string.home_retry),
-                            fontWeight = FontWeight.ExtraBold, fontSize = 16.sp,
-                            modifier = Modifier.padding(horizontal = 20.dp, vertical = 12.dp),
-                        )
-                    }
-                }
-                Surface(
-                    shape = RoundedCornerShape(18.dp),
-                    color = Color.White, contentColor = PlayInk,
-                    modifier = Modifier.clickable(role = Role.Button, onClick = onBack),
-                ) {
-                    Text(
-                        stringResource(R.string.nav_home),
-                        fontWeight = FontWeight.ExtraBold, fontSize = 16.sp,
-                        modifier = Modifier.padding(horizontal = 20.dp, vertical = 12.dp),
+                    PlayPrimaryButton(
+                        text = stringResource(R.string.home_retry),
+                        onClick = onRetry,
+                        modifier = Modifier.fillMaxWidth(),
                     )
                 }
+                PlaySecondaryButton(
+                    text = stringResource(R.string.nav_home),
+                    onClick = onBack,
+                    modifier = Modifier.fillMaxWidth(),
+                )
             }
         }
     }

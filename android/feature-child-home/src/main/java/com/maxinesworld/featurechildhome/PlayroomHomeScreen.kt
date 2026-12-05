@@ -87,9 +87,8 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.maxinesworld.coredesignsystem.components.MaxinesPrimaryButton
-import com.maxinesworld.coredesignsystem.components.MaxinesQuestCardHeader
-import com.maxinesworld.coredesignsystem.components.MaxinesQuestCardSurface
+import com.maxinesworld.coredesignsystem.components.PlayPreviewModeBanner
+import com.maxinesworld.coredesignsystem.components.PlayStaleBanner
 import com.maxinesworld.coredesignsystem.theme.LocalAnimationsDisabled
 import com.maxinesworld.coredesignsystem.theme.*
 import com.maxinesworld.featurerewards.SanctuaryCatalog
@@ -121,6 +120,7 @@ internal object PlayroomHomeTestTags {
     const val TodayQuest = "home_today_quest"
     const val Streak = "home_streak"
     const val Collection = "home_collection"
+    const val Sanctuary = "home_sanctuary"
     const val Parents = "home_parents"
     const val SelectedNavigation = "home_nav_selected"
     const val SubjectGrid = "home_subjects"
@@ -184,73 +184,229 @@ fun PlayroomHomeScreen(
     BoxWithConstraints(
         modifier = modifier
             .fillMaxSize()
-            .background(Brush.verticalGradient(listOf(PlayGoldTop, PlayGoldMid, PlayCoralBottom)))
+            .background(
+                Brush.verticalGradient(
+                    0f to PlayroomColors.GoldTop,
+                    0.4f to PlayroomColors.GoldMid,
+                    1f to Coral,
+                ),
+            )
             .windowInsetsPadding(WindowInsets.safeDrawing),
     ) {
         val widthClass = widthClassFor(maxWidth)
         val columns = maxColumns(widthClass, maxWidth)
         val fontScale = LocalDensity.current.fontScale
         val fullWidth = maxWidth
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(horizontal = if (fullWidth >= 600.dp) 32.dp else 16.dp, vertical = 16.dp),
-        ) {
-            // The subject catalogue can be much taller than the viewport (and
-            // becomes taller still with Android text scaling). Keep the nav
-            // outside this scroll region so it remains reachable and visible.
-            Column(
-                modifier = Modifier
-                    .weight(1f)
-                    .fillMaxWidth()
-                    .verticalScroll(rememberScrollState()),
-                verticalArrangement = Arrangement.spacedBy(16.dp),
-            ) {
-                PlayroomHeader(
-                    childName = (state as? PlayroomHomeUiState.Content)?.childName.orEmpty(),
-                    offline = (state as? PlayroomHomeUiState.Content)?.offline == true,
-                    wide = widthClass == HomeWidthClass.Wide && fontScale < 1.3f,
-                    starBalance = (state as? PlayroomHomeUiState.Content)?.starBalance ?: 0,
-                    coinBalance = (state as? PlayroomHomeUiState.Content)?.coinBalance ?: 0,
-                    keepsakes = (state as? PlayroomHomeUiState.Content)?.ownedKeepsakes.orEmpty(),
-                )
+        val isWide1a = widthClass == HomeWidthClass.Wide && fontScale < 1.3f
 
-                when (state) {
-                    is PlayroomHomeUiState.Loading -> LoadingPlaceholders(columns = columns)
-                    is PlayroomHomeUiState.Error -> ErrorCard(
-                        message = state.message,
-                        canRetry = state.canRetry,
-                        onRetry = onRetry,
-                        onBack = onBack,
+        if (isWide1a) {
+            val contentState = state as? PlayroomHomeUiState.Content
+            Row(modifier = Modifier.fillMaxSize()) {
+                PlayroomNavRail(
+                    onHomeClick = onHomeClick,
+                    onCollectionClick = onCollectionClick,
+                    onVisitSanctuary = onVisitSanctuary,
+                    onParentsClick = onParentsClick,
+                )
+                Column(
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxHeight()
+                        .verticalScroll(rememberScrollState())
+                        .padding(horizontal = 32.dp, vertical = 22.dp),
+                ) {
+                    WidePlayroomHeader(
+                        childName = contentState?.childName.orEmpty(),
+                        offline = contentState?.offline == true,
+                        showPills = contentState != null,
+                        rangerDays = contentState?.rangerDaysThisWeek.orEmpty(),
+                        starBalance = contentState?.starBalance ?: 0,
+                        coinBalance = contentState?.coinBalance ?: 0,
+                        keepsakes = contentState?.ownedKeepsakes.orEmpty(),
                     )
-                    is PlayroomHomeUiState.Content -> ContentLayout(
-                        content = state,
-                        columns = columns,
-                        onSubjectClick = onSubjectClick,
-                        onQuestAction = onQuestAction,
-                        onQuestTargetClick = onQuestTargetClick,
-                        onOpenCollection = onOpenCollection,
-                        onVisitSanctuary = onVisitSanctuary,
-                        onOpenJournal = onOpenJournal,
-                        onTreatShopClick = onTreatShopClick,
-                        onAssessmentsClick = onAssessmentsClick,
-                        onQuickBitsClick = onQuickBitsClick,
-                    )
+
+                    when (state) {
+                        is PlayroomHomeUiState.Loading -> {
+                            Spacer(Modifier.height(24.dp))
+                            LoadingPlaceholders(columns = 6)
+                        }
+                        is PlayroomHomeUiState.Error -> ErrorCard(
+                            message = state.message,
+                            canRetry = state.canRetry,
+                            onRetry = onRetry,
+                            onBack = onBack,
+                        )
+                        is PlayroomHomeUiState.Content -> WideContentLayout(
+                            content = state,
+                            onSubjectClick = onSubjectClick,
+                            onQuestAction = onQuestAction,
+                            onQuestTargetClick = onQuestTargetClick,
+                            onOpenCollection = onOpenCollection,
+                            onAssessmentsClick = onAssessmentsClick,
+                            onQuickBitsClick = onQuickBitsClick,
+                        )
+                    }
                 }
             }
+        } else {
+            Column(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(horizontal = if (fullWidth >= 600.dp) 32.dp else 16.dp, vertical = 16.dp),
+            ) {
+                // The subject catalogue can be much taller than the viewport (and
+                // becomes taller still with Android text scaling). Keep the nav
+                // outside this scroll region so it remains reachable and visible.
+                Column(
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxWidth()
+                        .verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(16.dp),
+                ) {
+                    PlayroomHeader(
+                        childName = (state as? PlayroomHomeUiState.Content)?.childName.orEmpty(),
+                        offline = (state as? PlayroomHomeUiState.Content)?.offline == true,
+                        wide = widthClass == HomeWidthClass.Wide && fontScale < 1.3f,
+                        starBalance = (state as? PlayroomHomeUiState.Content)?.starBalance ?: 0,
+                        coinBalance = (state as? PlayroomHomeUiState.Content)?.coinBalance ?: 0,
+                        keepsakes = (state as? PlayroomHomeUiState.Content)?.ownedKeepsakes.orEmpty(),
+                    )
 
-            Spacer(Modifier.height(16.dp))
-            PlayroomBottomNav(
-                onHomeClick = onHomeClick,
-                onCollectionClick = onCollectionClick,
-                onParentsClick = onParentsClick,
-                compact = widthClass == HomeWidthClass.Compact || fontScale >= 1.3f,
-            )
+                    when (state) {
+                        is PlayroomHomeUiState.Loading -> LoadingPlaceholders(columns = columns)
+                        is PlayroomHomeUiState.Error -> ErrorCard(
+                            message = state.message,
+                            canRetry = state.canRetry,
+                            onRetry = onRetry,
+                            onBack = onBack,
+                        )
+                        is PlayroomHomeUiState.Content -> ContentLayout(
+                            content = state,
+                            columns = columns,
+                            onSubjectClick = onSubjectClick,
+                            onQuestAction = onQuestAction,
+                            onQuestTargetClick = onQuestTargetClick,
+                            onOpenCollection = onOpenCollection,
+                            onVisitSanctuary = onVisitSanctuary,
+                            onOpenJournal = onOpenJournal,
+                            onTreatShopClick = onTreatShopClick,
+                            onAssessmentsClick = onAssessmentsClick,
+                            onQuickBitsClick = onQuickBitsClick,
+                        )
+                    }
+                }
+
+                Spacer(Modifier.height(16.dp))
+                PlayroomBottomNav(
+                    onHomeClick = onHomeClick,
+                    onCollectionClick = onCollectionClick,
+                    onParentsClick = onParentsClick,
+                    compact = widthClass == HomeWidthClass.Compact || fontScale >= 1.3f,
+                )
+            }
         }
     }
 }
 
-// ─── Content layout ──────────────────────────────────────────────────
+// ─── Wide 1a Content layout (DESIGN.md §4.2) ─────────────────────────
+
+@Composable
+private fun WideContentLayout(
+    content: PlayroomHomeUiState.Content,
+    onSubjectClick: (String) -> Unit,
+    onQuestAction: (QuestAction) -> Unit,
+    onQuestTargetClick: (QuestTargetUi) -> Unit,
+    onOpenCollection: () -> Unit,
+    onAssessmentsClick: () -> Unit,
+    onQuickBitsClick: () -> Unit,
+) {
+    val firstAvailableId = content.subjects.firstOrNull { it.isAvailable }?.id
+    val focusRequester = remember { FocusRequester() }
+    val questAction: (QuestAction) -> Unit = { action ->
+        if (action == QuestAction.ChooseSubject && firstAvailableId != null) {
+            focusRequester.requestFocus()
+        } else {
+            onQuestAction(action)
+        }
+    }
+
+    if (content.staleBanner) {
+        Spacer(Modifier.height(12.dp))
+        PlayStaleBanner(text = stringResource(R.string.home_stale_banner))
+    }
+
+    content.quest.godModePreviewMinutes?.let { minutes ->
+        Spacer(Modifier.height(12.dp))
+        PlayPreviewModeBanner(
+            text = stringResource(R.string.home_preview_mode_banner, minutes),
+            modifier = Modifier
+                .testTag(PlayroomHomeTestTags.GodModeBanner)
+                .semantics(mergeDescendants = true) {
+                    contentDescription = "Preview mode ends in $minutes minutes"
+                },
+        )
+    }
+
+    Spacer(Modifier.height(20.dp))
+
+    // Hero row: Quest card (1.5f) + side column (1f)
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .height(IntrinsicSize.Min),
+        horizontalArrangement = Arrangement.spacedBy(24.dp),
+    ) {
+        WideTodayQuestCard(
+            quest = content.quest,
+            onQuestAction = questAction,
+            onQuestTargetClick = onQuestTargetClick,
+            modifier = Modifier
+                .weight(1.5f)
+                .fillMaxHeight(),
+        )
+
+        Column(
+            modifier = Modifier
+                .weight(1f)
+                .fillMaxHeight(),
+            verticalArrangement = Arrangement.spacedBy(16.dp),
+        ) {
+            WideAssessmentArenaRow(onClick = onAssessmentsClick)
+            WideQuickBitsRow(onClick = onQuickBitsClick)
+            WideWildlifeStickersCard(
+                wildlifeStickers = content.wildlifeStickers,
+                questComplete = content.quest.isComplete,
+                onOpenCollection = onOpenCollection,
+                modifier = Modifier.weight(1f),
+            )
+        }
+    }
+
+    Spacer(Modifier.height(24.dp))
+
+    Text(
+        text = stringResource(R.string.home_explore_subjects),
+        style = PlayType.CardTitle.copy(fontSize = 24.sp, lineHeight = 30.sp),
+        color = Ink,
+        maxLines = 2,
+        modifier = Modifier
+            .testTag(PlayroomHomeTestTags.SubjectsHeading)
+            .semantics { heading() },
+    )
+
+    Spacer(Modifier.height(14.dp))
+
+    WideSubjectGrid(
+        subjects = content.subjects,
+        openingSubjectId = content.openingSubjectId,
+        firstFocusId = firstAvailableId,
+        firstFocusRequester = focusRequester,
+        onSubjectClick = onSubjectClick,
+    )
+}
+
+// ─── Content layout (Compact/Medium/Large font) ──────────────────────
 
 @Composable
 private fun ContentLayout(
@@ -278,40 +434,18 @@ private fun ContentLayout(
     }
 
     if (content.staleBanner) {
-        Surface(
-            shape = RoundedCornerShape(12.dp),
-            color = PlayCream,
-            contentColor = PlayInk,
-            border = BorderStroke(1.dp, PlaySunshine),
-            modifier = Modifier.fillMaxWidth(),
-        ) {
-            Text(
-                stringResource(R.string.home_stale_banner),
-                fontSize = 15.sp, fontWeight = FontWeight.Medium,
-                modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp),
-            )
-        }
+        PlayStaleBanner(text = stringResource(R.string.home_stale_banner))
     }
 
     content.quest.godModePreviewMinutes?.let { minutes ->
-        Surface(
-            shape = RoundedCornerShape(12.dp),
-            color = PlayCoral.copy(alpha = 0.12f),
-            contentColor = PlayInk,
+        PlayPreviewModeBanner(
+            text = stringResource(R.string.home_preview_mode_banner, minutes),
             modifier = Modifier
-                .fillMaxWidth()
                 .testTag(PlayroomHomeTestTags.GodModeBanner)
                 .semantics(mergeDescendants = true) {
                     contentDescription = "Preview mode ends in $minutes minutes"
                 },
-        ) {
-            Text(
-                stringResource(R.string.home_preview_mode_banner, minutes),
-                fontSize = 15.sp,
-                fontWeight = FontWeight.Bold,
-                modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp),
-            )
-        }
+        )
     }
 
     Column {
@@ -345,10 +479,8 @@ private fun ContentLayout(
                 modifier = Modifier
                     .testTag(PlayroomHomeTestTags.SubjectsHeading)
                     .semantics { heading() },
-                color = PlayInk,
-                fontWeight = FontWeight.Black,
-                fontSize = 22.sp,
-                lineHeight = 28.sp,
+                style = PlayType.CardTitle,
+                color = Ink,
                 maxLines = 2,
             )
             SubjectGrid(

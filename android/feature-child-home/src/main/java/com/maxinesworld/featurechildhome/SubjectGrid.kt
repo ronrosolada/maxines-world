@@ -86,16 +86,255 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.maxinesworld.coredesignsystem.components.MaxinesPrimaryButton
-import com.maxinesworld.coredesignsystem.components.MaxinesQuestCardHeader
-import com.maxinesworld.coredesignsystem.components.MaxinesQuestCardSurface
+import androidx.compose.material.icons.rounded.Lock
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.graphics.ColorFilter
+import androidx.compose.ui.graphics.ColorMatrix
+import com.maxinesworld.coredesignsystem.components.PlayProgressBar
 import com.maxinesworld.coredesignsystem.theme.LocalAnimationsDisabled
 import com.maxinesworld.coredesignsystem.theme.*
 import com.maxinesworld.featurerewards.SanctuaryCatalog
 import kotlin.math.roundToInt
 
 
-// ─── Subject grid + card (design.md §10) ─────────────────────────────
+// ─── Wide 1a Subject Grid (6 columns, one row, DESIGN.md §4.2) ──────
+
+@Composable
+internal fun WideSubjectGrid(
+    subjects: List<SubjectCardUi>,
+    openingSubjectId: String?,
+    firstFocusId: String?,
+    firstFocusRequester: FocusRequester,
+    onSubjectClick: (String) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Row(
+        modifier = modifier
+            .fillMaxWidth()
+            .testTag(PlayroomHomeTestTags.SubjectGrid),
+        horizontalArrangement = Arrangement.spacedBy(14.dp),
+    ) {
+        subjects.forEach { subject ->
+            WideSubjectCard(
+                subject = subject,
+                opening = subject.id == openingSubjectId,
+                firstFocus = subject.id == firstFocusId,
+                firstFocusRequester = firstFocusRequester,
+                onClick = { onSubjectClick(subject.id) },
+                modifier = Modifier.weight(1f),
+            )
+        }
+    }
+}
+
+@Composable
+private fun WideSubjectCard(
+    subject: SubjectCardUi,
+    opening: Boolean,
+    firstFocus: Boolean,
+    firstFocusRequester: FocusRequester,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val accent = subjectAccent(subject.id)
+    val pale = subjectPale(subject.id)
+    val isLocked = subject.availability == SubjectAvailability.Locked
+    val enabled = subject.isAvailable && !opening
+    val interaction = remember { MutableInteractionSource() }
+    val isPressed by interaction.collectIsPressedAsState()
+    var focused by remember { mutableStateOf(false) }
+    val reduceMotion = LocalAnimationsDisabled.current
+    val scale by animateFloatAsState(
+        targetValue = if (isPressed && enabled) 0.97f else 1f,
+        animationSpec = if (reduceMotion) snap() else tween(100),
+        label = "wideSubjectScale",
+    )
+    val grayscaleFilter = remember {
+        ColorFilter.colorMatrix(ColorMatrix().apply { setToSaturation(0f) })
+    }
+
+    val completedVideos = subject.completedVideos
+    val totalVideos = subject.totalVideos
+    val videoProgress = if (completedVideos != null && totalVideos != null) {
+        completedVideos.coerceIn(0, totalVideos.coerceAtLeast(0)) to totalVideos.coerceAtLeast(0)
+    } else {
+        null
+    }
+    val progressFraction = videoProgress?.let { (completed, total) ->
+        if (total > 0) completed.toFloat() / total.toFloat() else 0f
+    } ?: (subject.progressPercent?.coerceIn(0, 100)?.div(100f) ?: 0f)
+
+    // Keep exact stateDescription for accessibility and contract tests
+    val stateLabel = when {
+        videoProgress == null -> stringResource(R.string.home_progress_unavailable)
+        videoProgress.second == 0 -> stringResource(R.string.home_no_videos)
+        videoProgress.first >= videoProgress.second -> stringResource(
+            R.string.home_video_progress_complete,
+            videoProgress.first,
+            videoProgress.second,
+        )
+        videoProgress.first == 0 -> stringResource(
+            R.string.home_video_progress_not_started,
+            videoProgress.first,
+            videoProgress.second,
+        )
+        else -> stringResource(
+            R.string.home_video_progress,
+            videoProgress.first,
+            videoProgress.second,
+        )
+    }
+    // Compact visual label in the 6-column card: "72%", "Not started", "Complete"
+    val compactProgressText = when {
+        videoProgress != null && videoProgress.second > 0 && videoProgress.first >= videoProgress.second ->
+            stringResource(R.string.home_complete)
+        videoProgress != null && videoProgress.first == 0 ->
+            stringResource(R.string.home_not_started)
+        progressFraction <= 0f ->
+            stringResource(R.string.home_not_started)
+        progressFraction >= 1f ->
+            stringResource(R.string.home_complete)
+        else -> "${(progressFraction * 100).roundToInt()}%"
+    }
+    val spoken = buildString {
+        append(subject.formalName).append(", ").append(subject.playfulName)
+        if (isLocked) {
+            append(". ").append(stringResource(R.string.home_locked)).append(".")
+            subject.lockReason?.let { append(" ").append(it).append(".") }
+        }
+    }
+
+    val shape = RoundedCornerShape(20.dp)
+    val showOutline = opening || focused
+
+    Column(
+        modifier = modifier
+            .graphicsLayer {
+                scaleX = scale
+                scaleY = scale
+            }
+            .shadow(
+                elevation = 6.dp,
+                shape = shape,
+                ambientColor = Color(0x245C2E00),
+                spotColor = Color(0x245C2E00),
+            )
+            .clip(shape)
+            .background(White)
+            .then(if (showOutline) Modifier.border(3.dp, accent, shape) else Modifier)
+            .testTag(PlayroomHomeTestTags.subject(subject.id))
+            .semantics(mergeDescendants = true) {
+                contentDescription = spoken
+                role = Role.Button
+                if (!enabled) disabled()
+                stateDescription = stateLabel
+            }
+            .focusable(enabled = enabled, interactionSource = interaction)
+            .then(if (firstFocus) Modifier.focusRequester(firstFocusRequester) else Modifier)
+            .onFocusChanged { focused = it.isFocused }
+            .clickable(
+                enabled = enabled,
+                interactionSource = interaction,
+                indication = null,
+                role = Role.Button,
+                onClickLabel = "Open ${subject.formalName}",
+                onClick = onClick,
+            )
+            .padding(start = 10.dp, end = 10.dp, top = 10.dp, bottom = 14.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        // Illustration tile: 96 dp tall, corner 14 dp, pale fill (locked -> #F3EFE2 + greyscale + lock circle)
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(96.dp)
+                .clip(RoundedCornerShape(14.dp))
+                .background(if (isLocked) PlayroomColors.StickerLockedStart else pale),
+            contentAlignment = Alignment.Center,
+        ) {
+            Image(
+                painter = painterResource(subject.illustrationRes),
+                contentDescription = null,
+                contentScale = ContentScale.Fit,
+                colorFilter = if (isLocked) grayscaleFilter else null,
+                modifier = Modifier
+                    .size(88.dp)
+                    .alpha(if (isLocked) 0.45f else 1f),
+            )
+            if (isLocked) {
+                Box(
+                    modifier = Modifier
+                        .size(44.dp)
+                        .clip(CircleShape)
+                        .background(White),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.Lock,
+                        contentDescription = null,
+                        tint = PlayroomColors.StickerLockedText,
+                        modifier = Modifier.size(22.dp),
+                    )
+                }
+            }
+        }
+
+        // Formal + playful names (4 dp side inset)
+        Column(modifier = Modifier.padding(horizontal = 4.dp)) {
+            Text(
+                text = subject.formalName,
+                style = PlayType.Label.copy(fontSize = 17.sp, lineHeight = 22.sp),
+                color = if (isLocked) PlayroomColors.Muted else Ink,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            Text(
+                text = subject.playfulName,
+                style = PlayType.BodyS,
+                color = PlayroomColors.Muted,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+
+        // Progress bar + state text, or locked status line
+        if (isLocked) {
+            Text(
+                text = subject.lockReason?.takeIf { it.isNotBlank() }
+                    ?: stringResource(R.string.state_coming_soon),
+                style = PlayType.LabelXS.copy(fontSize = 13.sp, lineHeight = 16.sp),
+                color = PlayroomColors.StickerLockedText,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.padding(horizontal = 4.dp),
+            )
+        } else {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 4.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                PlayProgressBar(
+                    progress = progressFraction,
+                    accent = accent,
+                    height = 6.dp,
+                    modifier = Modifier.weight(1f),
+                )
+                Text(
+                    text = compactProgressText,
+                    style = PlayType.LabelXS,
+                    color = PlayroomColors.Muted,
+                    maxLines = 1,
+                )
+            }
+        }
+    }
+}
+
+// ─── Subject grid + card (Compact/Medium, design.md §10) ─────────────
 
 private fun subjectAccent(id: String): Color = SubjectAccent[id] ?: PlayTeal
 private fun subjectPale(id: String): Color = SubjectPale[id] ?: PlayroomColors.FallbackSurface
@@ -256,20 +495,15 @@ private fun SubjectCard(
                     Column(Modifier.weight(1f)) {
                         Text(
                             subject.formalName,
-                            color = PlayInk,
-                            fontWeight = FontWeight.ExtraBold,
-                            fontSize = 17.sp, lineHeight = 22.sp,
+                            style = PlayType.Label.copy(fontSize = 17.sp, lineHeight = 22.sp),
+                            color = Ink,
                             maxLines = 2, overflow = TextOverflow.Ellipsis, // never ellipsize formal name
                         )
                         Spacer(Modifier.height(2.dp))
                         Text(
                             subject.playfulName,
-                            // Ink, not the subject accent: 5 of 6 accent colors
-                            // fail 4.5:1 on white at 15sp (audit AC22,
-                            // 2026-08-06); accents stay on icon/progress/arrow.
-                            color = PlayInk,
-                            fontWeight = FontWeight.Bold,
-                            fontSize = 15.sp, lineHeight = 20.sp,
+                            style = PlayType.LabelS.copy(fontSize = 15.sp, lineHeight = 20.sp),
+                            color = Ink,
                             maxLines = 1, overflow = TextOverflow.Ellipsis,
                         )
                     }
@@ -301,20 +535,16 @@ private fun SubjectCard(
                         ) {
                             Text(
                                 stringResource(R.string.home_locked),
+                                style = PlayType.LabelS,
                                 color = PlayroomColors.LockedSurfaceText,
-                                fontWeight = FontWeight.Black,
-                                fontSize = 14.sp,
-                                lineHeight = 18.sp,
                             )
                             subject.lockReason
                                 ?.takeIf { it.isNotBlank() }
                                 ?.let { reason ->
                                     Text(
                                         stringResource(R.string.home_locked_reason_label, reason),
+                                        style = PlayType.LabelS,
                                         color = PlayroomColors.LockedSurfaceText,
-                                        fontWeight = FontWeight.Bold,
-                                        fontSize = 14.sp,
-                                        lineHeight = 18.sp,
                                     )
                                 }
                         }
@@ -327,18 +557,12 @@ private fun SubjectCard(
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                        Box(
-                            Modifier.fillMaxWidth().height(8.dp)
-                                .clip(RoundedCornerShape(99.dp))
-                                .background(pale, RoundedCornerShape(99.dp)),
-                        ) {
-                            if (videoProgress != null && videoProgress.first > 0 && videoProgress.second > 0) {
-                                Box(
-                                    Modifier.fillMaxWidth(progressFraction).fillMaxHeight()
-                                        .background(accent, RoundedCornerShape(99.dp)),
-                                )
-                            }
-                        }
+                        PlayProgressBar(
+                            progress = if (videoProgress != null && videoProgress.second > 0) progressFraction else 0f,
+                            accent = accent,
+                            height = 8.dp,
+                            modifier = Modifier.fillMaxWidth(),
+                        )
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             if (videoProgress != null &&
                                 videoProgress.second > 0 &&
@@ -349,9 +573,8 @@ private fun SubjectCard(
                             }
                             Text(
                                 progressLabel,
-                                color = PlayMuted,
-                                fontWeight = FontWeight.Bold,
-                                fontSize = 15.sp, lineHeight = 18.sp,
+                                style = PlayType.LabelS.copy(fontSize = 15.sp),
+                                color = PlayroomColors.Muted,
                                 maxLines = 1,
                             )
                         }
@@ -368,9 +591,9 @@ private fun SubjectCard(
                                 strokeWidth = 2.5.dp,
                             )
                         } else if (enabled) {
-                            Text("›", color = Color.White, fontWeight = FontWeight.Black, fontSize = 22.sp)
+                            Text("›", style = PlayType.CardTitle, color = White)
                         } else {
-                            Icon(Icons.Filled.Lock, null, tint = Color.White, modifier = Modifier.size(18.dp))
+                            Icon(Icons.Filled.Lock, null, tint = White, modifier = Modifier.size(18.dp))
                         }
                     }
                 }

@@ -24,9 +24,11 @@ The home presents information in this order:
    clearly announced as the parent entry point; the destination itself owns the
    PIN or other gate.
 
-The bottom navigation remains intentionally compact: Home (selected),
-Collection, and Parents. No additional reserved destinations are exposed as
-child-facing no-op controls.
+Home navigation is a bottom bar at Compact/Medium widths and a left rail at Wide
+width. At Wide width it exposes Home (selected), Collection, Sanctuary and
+Parents; at Compact/Medium the bottom bar keeps Home, Collection and Parents and
+the Sanctuary is reached from the quest card and Collection screen. Tags:
+`home_collection`, `home_sanctuary`, `home_parents`, `home_nav_selected`.
 
 ## Stable semantics tags
 
@@ -39,6 +41,7 @@ refactoring the home layout:
 | `home_streak` | Learning-day streak card (`N days learning`, or its zero-state copy) |
 | `home_subject_<id>` | Subject card, where `<id>` is the stable subject ID (for example `home_subject_mathematics`) |
 | `home_collection` | Collection item in home navigation |
+| `home_sanctuary` | Sanctuary item in home navigation (Wide rail) |
 | `home_parents` | Parent-gate item in home navigation |
 | `home_nav_selected` | The currently selected home-navigation destination |
 
