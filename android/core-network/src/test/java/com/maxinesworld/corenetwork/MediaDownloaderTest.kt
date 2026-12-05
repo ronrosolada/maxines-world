@@ -10,6 +10,7 @@ import okhttp3.mockwebserver.MockResponse
 import okhttp3.mockwebserver.MockWebServer
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
@@ -96,6 +97,38 @@ class MediaDownloaderTest {
         assertTrue(files.all { it.readText() == "video-bytes" })
         assertEquals("the second caller must join the first transfer", 1, server.requestCount)
         assertTrue(storage.isVerified(asset))
+    }
+
+    @Test
+    fun `downloads subtitle file alongside the media`() = runBlocking {
+        server.enqueue(
+            MockResponse()
+                .setResponseCode(200)
+                .setBody("subtitle-bytes"),
+        )
+
+        val asset = asset()
+        val storage = MediaStorage(root)
+        val subtitle = MediaDownloader(OkHttpClient(), storage)
+            .downloadSubtitle(server.url("/").toString(), asset)
+
+        assertEquals("subtitle-bytes", subtitle!!.readText())
+        assertEquals("/media/kids-tagalog-07-colors.en.srt", server.takeRequest().path)
+        assertEquals(storage.subtitleFile(asset.mediaId), subtitle)
+    }
+
+    @Test
+    fun `ignores a missing subtitle file`() = runBlocking {
+        server.enqueue(
+            MockResponse()
+                .setResponseCode(404),
+        )
+
+        val asset = asset()
+        val subtitle = MediaDownloader(OkHttpClient(), MediaStorage(root))
+            .downloadSubtitle(server.url("/").toString(), asset)
+
+        assertNull(subtitle)
     }
 
     private fun asset() = MediaAsset(

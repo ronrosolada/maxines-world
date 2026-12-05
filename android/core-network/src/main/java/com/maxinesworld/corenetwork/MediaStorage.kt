@@ -30,6 +30,11 @@ class MediaStorage(
         return File(root, "$mediaId.mp4")
     }
 
+    fun subtitleFile(mediaId: String): File {
+        validateMediaId(mediaId)
+        return File(root, "$mediaId.en.srt")
+    }
+
     fun partialFile(asset: MediaAsset): File {
         validateMediaId(asset.mediaId)
         return File(root, "${asset.mediaId}.mp4.part")

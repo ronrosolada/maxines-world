@@ -49,6 +49,7 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.net.toUri
 import androidx.media3.common.MediaItem
+import androidx.media3.common.MimeTypes
 import androidx.media3.common.PlaybackParameters
 import androidx.media3.common.Player
 import androidx.media3.exoplayer.ExoPlayer
@@ -72,6 +73,27 @@ internal fun replaySegmentPosition(currentPositionMs: Long): Long =
 /** Real playback threshold, so a scrub to the end cannot unlock the quiz (H4). */
 internal fun countsAsWatched(playedMs: Long, durationMs: Long): Boolean =
     durationMs > 0L && playedMs >= (durationMs * 0.8).toLong()
+
+/** Sidecar English subtitle downloaded next to the lesson video, e.g. `lesson.en.srt`. */
+internal fun subtitleFileFor(videoFile: File): File =
+    File(videoFile.absolutePath.substringBeforeLast('.') + ".en.srt")
+
+@androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
+private fun mediaItemWithSubtitles(videoFile: File, subtitleFile: File): MediaItem {
+    val builder = MediaItem.Builder().setUri(videoFile.toUri())
+    if (subtitleFile.isFile && subtitleFile.length() > 0L) {
+        builder.setSubtitleConfigurations(
+            listOf(
+                MediaItem.SubtitleConfiguration.Builder(subtitleFile.toUri())
+                    .setMimeType(MimeTypes.APPLICATION_SUBRIP)
+                    .setLanguage("en")
+                    .setLabel("English")
+                    .build(),
+            ),
+        )
+    }
+    return builder.build()
+}
 
 @androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
 @Composable
@@ -104,7 +126,11 @@ internal fun OfflineVideoPlayer(
     val player = remember(file.absolutePath) {
         ExoPlayer.Builder(context).build().apply {
             setAudioAttributes(mediaAudioAttributes(), true)
-            setMediaItem(MediaItem.fromUri(file.toUri()))
+            setMediaItem(mediaItemWithSubtitles(file, subtitleFileFor(file)))
+            // Prefer the sidecar English text track so the CC button lights up with a track selected.
+            trackSelectionParameters = trackSelectionParameters.buildUpon()
+                .setPreferredTextLanguage("en")
+                .build()
             playbackParameters = PlaybackParameters(currentSpeed)
             playWhenReady = true
             if (savedPosition > 0L) {

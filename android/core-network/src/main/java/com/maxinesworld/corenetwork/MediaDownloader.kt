@@ -90,4 +90,36 @@ class MediaDownloader(
 
     private fun validContentRange(header: String?, expectedStart: Long): Boolean =
         header?.startsWith("bytes $expectedStart-") == true
+
+    /**
+     * Downloads the sidecar English subtitle for [asset] if the content server carries one.
+     * Best-effort: a missing subtitle (HTTP 404) is not a download failure for the media.
+     */
+    suspend fun downloadSubtitle(baseUrl: String, asset: MediaAsset): File? = withContext(Dispatchers.IO) {
+        val subtitle = storage.subtitleFile(asset.mediaId)
+        if (subtitle.exists() && subtitle.length() > 0) return@withContext subtitle
+        val request = Request.Builder().url(assetSubtitleUrl(baseUrl, asset)).build()
+        try {
+            client.newCall(request).execute().use { response ->
+                if (!response.isSuccessful) return@withContext null
+                val body = response.body ?: return@withContext null
+                val temp = subtitle.resolveSibling(subtitle.name + ".part")
+                body.byteStream().use { input ->
+                    FileOutputStream(temp).use { output -> input.copyTo(output) }
+                }
+                if (temp.length() > 0) {
+                    temp.renameTo(subtitle)
+                    subtitle
+                } else {
+                    temp.delete()
+                    null
+                }
+            }
+        } catch (e: Exception) {
+            null
+        }
+    }
+
+    private fun assetSubtitleUrl(baseUrl: String, asset: MediaAsset): String =
+        "${baseUrl.trimEnd('/')}/${asset.file.substringBeforeLast('.')}.en.srt"
 }
