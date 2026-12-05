@@ -226,14 +226,14 @@ class ProgressSnapshotStore @Inject constructor(
 
     /**
      * Copies the live database (plus WAL/SHM) into app-private storage before a restore replaces
-     * it. Uses the corruption guard's space rule so a full volume cannot strand the copy.
+     * it. Requires twice the database size free so a full volume cannot strand the copy.
      */
     private fun snapshotCurrentDatabase(): File {
         val source = context.getDatabasePath(DatabaseCorruptionGuard.DB_NAME)
         val dbSize = source.length()
         val targetDir = File(context.filesDir, "restore-snapshots/${System.currentTimeMillis()}").apply { mkdirs() }
         val usable = StatFs(targetDir.path).availableBytes
-        if (!DatabaseCorruptionGuard.hasSpaceForQuarantine(dbSize, usable)) {
+        if (!hasSpaceForPreRestoreCopy(dbSize, usable)) {
             throw SnapshotValidationException("Not enough free space to keep a pre-restore copy")
         }
         listOf("", "-wal", "-shm").forEach { suffix ->
@@ -261,5 +261,11 @@ class ProgressSnapshotStore @Inject constructor(
         val digest = MessageDigest.getInstance("SHA-256")
             .digest(("mw-progress-snapshot:" + androidId).toByteArray(Charsets.UTF_8))
         return "MW-" + digest.joinToString(separator = "") { "%02x".format(it) }.take(8)
+    }
+
+    internal companion object {
+        /** The pre-restore copy needs room for the database plus WAL growth: twice its size. */
+        internal fun hasSpaceForPreRestoreCopy(dbSize: Long, usableSpace: Long): Boolean =
+            usableSpace >= dbSize * 2L
     }
 }
