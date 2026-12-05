@@ -44,6 +44,7 @@ import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
@@ -326,6 +327,70 @@ class VideoLibraryViewModelClaimTest {
         testDispatcher.scheduler.advanceUntilIdle()
 
         assertEquals(ClaimState.COMMITTED, vm.state.value.assessmentQuiz!!.claimState)
+        coVerify(exactly = 1) {
+            ledgerDao.claimFirstPassingAssessment("child_maxine", "m1", 1.0f, any())
+        }
+    }
+
+    @Test
+    fun `a delayed claim for a closed quiz cannot overwrite a newer quiz`() = runTest(testDispatcher) {
+        coEvery { ledgerDao.claimFirstPassingAssessment(any(), any(), any(), any()) } returns 1
+        coEvery { ledgerDao.getTotalAccreditedSeconds("child_maxine") } returns 0
+        coEvery { badgeLoader.loadAll() } returns emptyList()
+        val gate = CompletableDeferred<Unit>()
+        transactionRunner.gate = gate
+        val vm = createViewModel()
+        testDispatcher.scheduler.advanceUntilIdle()
+
+        answerBothCorrectly(vm)
+        testDispatcher.scheduler.advanceUntilIdle()
+        val firstAttempt = vm.state.value.assessmentQuiz!!.attemptId
+        assertEquals(ClaimState.PENDING, vm.state.value.assessmentQuiz!!.claimState)
+
+        // Close while the first claim is still writing, then start a fresh quiz.
+        vm.closeAssessment()
+        vm.openAssessment("m1")
+        val secondAttempt = vm.state.value.assessmentQuiz!!.attemptId
+        assertNotEquals(firstAttempt, secondAttempt)
+
+        gate.complete(Unit)
+        testDispatcher.scheduler.advanceUntilIdle()
+
+        val current = vm.state.value.assessmentQuiz!!
+        assertEquals(secondAttempt, current.attemptId)
+        assertEquals(ClaimState.NONE, current.claimState)
+        assertFalse(current.rewardGranted)
+        coVerify(exactly = 1) {
+            ledgerDao.claimFirstPassingAssessment("child_maxine", "m1", 1.0f, any())
+        }
+    }
+
+    @Test
+    fun `closing while a claim is pending does not lose its resume state`() = runTest(testDispatcher) {
+        coEvery { ledgerDao.claimFirstPassingAssessment(any(), any(), any(), any()) } returns 1
+        coEvery { ledgerDao.getTotalAccreditedSeconds("child_maxine") } returns 0
+        coEvery { badgeLoader.loadAll() } returns emptyList()
+        val gate = CompletableDeferred<Unit>()
+        transactionRunner.gate = gate
+        val handle = SavedStateHandle(mapOf("childId" to "child_maxine"))
+        val first = createViewModel(handle)
+        testDispatcher.scheduler.advanceUntilIdle()
+
+        answerBothCorrectly(first)
+        testDispatcher.scheduler.advanceUntilIdle()
+        val attemptId = first.state.value.assessmentQuiz!!.attemptId
+        first.closeAssessment()
+
+        // Process death after the quiz screen closed, while the write was in flight.
+        first.viewModelScope.cancel()
+        testDispatcher.scheduler.advanceUntilIdle()
+        transactionRunner.gate = null
+
+        val second = createViewModel(handle)
+        testDispatcher.scheduler.advanceUntilIdle()
+        val restored = second.state.value.assessmentQuiz!!
+        assertEquals(attemptId, restored.attemptId)
+        assertEquals(ClaimState.COMMITTED, restored.claimState)
         coVerify(exactly = 1) {
             ledgerDao.claimFirstPassingAssessment("child_maxine", "m1", 1.0f, any())
         }

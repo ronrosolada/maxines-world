@@ -537,34 +537,51 @@ class VideoLibraryViewModel @Inject constructor(
         itemCount: Int,
         attemptId: String,
     ) {
+        // Capture the quiz this claim belongs to. The child may close the quiz
+        // or open another video while the database write is in flight; the
+        // result must never be applied to whatever quiz happens to be current.
+        val claimedQuiz = _state.value.assessmentQuiz
         // runCatching must not turn scope cancellation into a user-visible claim
         // failure: a dying scope is a process death, not a database error.
         val outcome = runCatching { claimAssessmentPass(asset, correctCount, itemCount, attemptId) }
             .onFailure { if (it is CancellationException) throw it }
         var persisted: MediaAssessmentQuizState? = null
         _state.update { current ->
-            val quiz = current.assessmentQuiz ?: return@update current
-            val updated = outcome.fold(
-                onSuccess = { result ->
-                    quiz.copy(
-                        isReplay = quiz.isReplay || result.replay,
-                        rewardGranted = result.rewardGranted,
-                        claimState = ClaimState.COMMITTED,
-                        error = null,
-                    )
-                },
-                onFailure = {
-                    // The ledger row is unchanged by the rolled-back transaction,
-                    // so the video stays locked and Retry can safely re-run this.
-                    quiz.copy(
-                        claimState = ClaimState.FAILED,
-                        error = "Hindi na-save. Subukan ulit. / Couldn't save. Try again.",
-                    )
-                },
-            )
-            persisted = updated
+            val currentQuiz = current.assessmentQuiz
+            val sameQuiz = currentQuiz != null &&
+                currentQuiz.mediaId == asset.mediaId &&
+                currentQuiz.attemptId == attemptId
+            val baseQuiz = currentQuiz ?: claimedQuiz
+            val updated = baseQuiz?.let { quiz ->
+                outcome.fold(
+                    onSuccess = { result ->
+                        quiz.copy(
+                            isReplay = quiz.isReplay || result.replay,
+                            rewardGranted = result.rewardGranted,
+                            claimState = ClaimState.COMMITTED,
+                            error = null,
+                        )
+                    },
+                    onFailure = {
+                        // The ledger row is unchanged by the rolled-back
+                        // transaction, so the video stays locked and Retry can
+                        // safely re-run this.
+                        quiz.copy(
+                            claimState = ClaimState.FAILED,
+                            error = "Hindi na-save. Subukan ulit. / Couldn't save. Try again.",
+                        )
+                    },
+                )
+            }
+            val closedOwnQuiz = currentQuiz == null && claimedQuiz != null &&
+                claimedQuiz.mediaId == asset.mediaId && claimedQuiz.attemptId == attemptId
+            if (sameQuiz || closedOwnQuiz) {
+                // Keep the result for restart even when the child has closed the
+                // quiz; a process death must not lose an in-flight claim.
+                persisted = updated
+            }
             current.copy(
-                assessmentQuiz = updated,
+                assessmentQuiz = if (sameQuiz) updated else currentQuiz,
                 pendingStickerReveals = if (outcome.isSuccess) {
                     current.pendingStickerReveals + outcome.getOrNull()?.badges.orEmpty()
                 } else {
@@ -764,8 +781,12 @@ class VideoLibraryViewModel @Inject constructor(
     }
 
     fun closeAssessment() {
+        val quiz = _state.value.assessmentQuiz
         _state.update { it.copy(assessmentQuiz = null) }
-        persistAssessmentQuiz(null)
+        // A claim that is still writing must keep its persisted quiz so process
+        // death can resume it; clearing the keys here would lose the claim and
+        // let the next launch show a stale/undecided surface.
+        if (quiz?.claimState != ClaimState.PENDING) persistAssessmentQuiz(null)
     }
 
     private companion object {
