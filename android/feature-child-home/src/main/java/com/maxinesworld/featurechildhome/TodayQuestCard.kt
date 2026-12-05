@@ -595,7 +595,7 @@ private fun QuestTargetRow(
         }
         Spacer(Modifier.width(10.dp))
         Column(Modifier.weight(1f)) {
-            Text(target.displaySubject, style = PlayType.LabelS, color = PlayroomColors.Muted, maxLines = 1)
+            Text(target.displaySubject, style = PlayType.LabelS, color = PlayroomColors.Muted)
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
@@ -605,8 +605,6 @@ private fun QuestTargetRow(
                     modifier = Modifier.weight(1f),
                     style = PlayType.Label.copy(fontSize = 15.sp, lineHeight = 20.sp),
                     color = Ink,
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis,
                 )
                 Spacer(Modifier.width(8.dp))
                 if (target.isReadyOffline && !targetDone) {
@@ -715,7 +713,6 @@ internal fun TodayQuestCard(
                         color = PlayInk,
                         fontWeight = FontWeight.SemiBold,
                         fontSize = 16.sp, lineHeight = 23.sp,
-                        maxLines = 3, overflow = TextOverflow.Ellipsis,
                     )
                     Spacer(Modifier.height(6.dp))
                     // Animated paw bar: each newly-earned paw pops (scale) as pawPrintsCompleted grows.
@@ -872,7 +869,7 @@ private fun HoldToConfirmButton(
     val shape = RoundedCornerShape(18.dp)
     Box(
         modifier = modifier
-            .height(65.dp)
+            .heightIn(min = 65.dp)
             .clip(shape)
             .background(PlayroomColors.TealPressed)
             .semantics(mergeDescendants = true) {
@@ -907,11 +904,10 @@ private fun HoldToConfirmButton(
             text = text,
             style = PlayType.ButtonS,
             color = White,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
+            textAlign = TextAlign.Center,
             modifier = Modifier
                 .padding(bottom = 5.dp)
-                .padding(horizontal = 20.dp),
+                .padding(horizontal = 20.dp, vertical = 12.dp),
         )
         if (progress.value > 0f) {
             LinearProgressIndicator(

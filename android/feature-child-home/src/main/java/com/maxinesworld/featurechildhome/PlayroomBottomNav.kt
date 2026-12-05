@@ -325,7 +325,8 @@ private fun RowScope.NavItem(
             .then(
                 if (enabled) Modifier.clickable(interactionSource = interaction, indication = null, role = Role.Button, onClick = onClick)
                 else Modifier
-            ),
+            )
+            .padding(horizontal = 4.dp, vertical = 6.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center,
     ) {
@@ -346,14 +347,14 @@ private fun RowScope.NavItem(
             label,
             style = PlayType.LabelS,
             color = if (isSelected) VillageTeal else if (enabled) PlayroomColors.Muted else PlayroomColors.Muted.copy(alpha = 0.5f),
-            maxLines = 1,
+            textAlign = TextAlign.Center,
         )
         if (showComingSoon) {
             Text(
                 stringResource(R.string.home_coming_soon),
                 style = PlayType.BodyS,
                 color = PlayroomColors.Muted.copy(alpha = 0.7f),
-                maxLines = 1,
+                textAlign = TextAlign.Center,
             )
         }
     }

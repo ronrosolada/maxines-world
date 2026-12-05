@@ -72,6 +72,7 @@ import com.maxinesworld.coredesignsystem.theme.*
 internal fun WideAssessmentArenaRow(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
+    singleLine: Boolean = true,
 ) {
     val interactionSource = remember { MutableInteractionSource() }
     val isPressed by interactionSource.collectIsPressedAsState()
@@ -126,15 +127,15 @@ internal fun WideAssessmentArenaRow(
                     text = stringResource(R.string.home_arena_title),
                     style = PlayType.Label.copy(fontSize = 17.sp, lineHeight = 22.sp),
                     color = Ink,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
+                    maxLines = if (singleLine) 1 else Int.MAX_VALUE,
+                    overflow = if (singleLine) TextOverflow.Ellipsis else TextOverflow.Clip,
                 )
                 Text(
                     text = stringResource(R.string.home_arena_subtitle),
                     style = PlayType.BodyS,
                     color = PlayroomColors.Muted,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
+                    maxLines = if (singleLine) 1 else Int.MAX_VALUE,
+                    overflow = if (singleLine) TextOverflow.Ellipsis else TextOverflow.Clip,
                 )
             }
             Row(
@@ -157,10 +158,12 @@ internal fun WideAssessmentArenaRow(
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun WideQuickBitsRow(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
+    singleLine: Boolean = true,
 ) {
     val interactionSource = remember { MutableInteractionSource() }
     val isPressed by interactionSource.collectIsPressedAsState()
@@ -225,29 +228,49 @@ internal fun WideQuickBitsRow(
                 }
             }
             Column(modifier = Modifier.weight(1f)) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    Text(
-                        text = stringResource(R.string.home_quickbits_title),
-                        style = PlayType.Label.copy(fontSize = 17.sp, lineHeight = 22.sp),
-                        color = Ink,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                    StatusChip(
-                        text = stringResource(R.string.home_quickbits_tag, 60),
-                        kind = StatusChipKind.Reward,
-                        compact = true,
-                    )
+                if (singleLine) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        Text(
+                            text = stringResource(R.string.home_quickbits_title),
+                            style = PlayType.Label.copy(fontSize = 17.sp, lineHeight = 22.sp),
+                            color = Ink,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                        StatusChip(
+                            text = stringResource(R.string.home_quickbits_tag, 60),
+                            kind = StatusChipKind.Reward,
+                            compact = true,
+                        )
+                    }
+                } else {
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalArrangement = Arrangement.spacedBy(4.dp),
+                    ) {
+                        Text(
+                            text = stringResource(R.string.home_quickbits_title),
+                            style = PlayType.Label.copy(fontSize = 17.sp, lineHeight = 22.sp),
+                            color = Ink,
+                            modifier = Modifier.align(Alignment.CenterVertically),
+                        )
+                        StatusChip(
+                            text = stringResource(R.string.home_quickbits_tag, 60),
+                            kind = StatusChipKind.Reward,
+                            compact = true,
+                            modifier = Modifier.align(Alignment.CenterVertically),
+                        )
+                    }
                 }
                 Text(
                     text = stringResource(R.string.home_quickbits_subtitle),
                     style = PlayType.BodyS,
                     color = PlayroomColors.Muted,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
+                    maxLines = if (singleLine) 1 else Int.MAX_VALUE,
+                    overflow = if (singleLine) TextOverflow.Ellipsis else TextOverflow.Clip,
                 )
             }
             Row(
@@ -444,7 +467,7 @@ internal fun QuickBitsHomeCard(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    WideQuickBitsRow(onClick = onClick, modifier = modifier)
+    WideQuickBitsRow(onClick = onClick, modifier = modifier, singleLine = false)
 }
 
 @Composable
@@ -645,5 +668,5 @@ internal fun AssessmentArenaBannerCard(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    WideAssessmentArenaRow(onClick = onClick, modifier = modifier)
+    WideAssessmentArenaRow(onClick = onClick, modifier = modifier, singleLine = false)
 }
