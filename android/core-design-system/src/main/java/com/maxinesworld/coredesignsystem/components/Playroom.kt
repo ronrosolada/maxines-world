@@ -219,6 +219,7 @@ fun PlayTopBar(
     onBack: () -> Unit,
     modifier: Modifier = Modifier,
     backContentDescription: String = "Back to home",
+    backBackground: Color = Cream,
     right: (@Composable () -> Unit)? = null,
 ) {
     Row(
@@ -233,7 +234,7 @@ fun PlayTopBar(
                 .size(56.dp)
                 .bottomLip(18.dp, 3.dp, Color(0x215C2E00))
                 .clip(RoundedCornerShape(18.dp))
-                .background(Cream)
+                .background(backBackground)
                 .clickable(
                     role = androidx.compose.ui.semantics.Role.Button,
                     onClick = onBack,

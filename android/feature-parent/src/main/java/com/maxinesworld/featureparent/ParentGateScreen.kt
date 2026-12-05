@@ -271,8 +271,9 @@ fun ParentGateScreen(
             eyebrow = "Caregiver",
             onBack = onBack,
             backContentDescription = "Back",
+            backBackground = White,
         )
-        Spacer(Modifier.height(20.dp))
+        Spacer(Modifier.height(12.dp))
         Column(
             modifier = Modifier
                 .weight(1f)
@@ -283,7 +284,7 @@ fun ParentGateScreen(
         ) {
             HeroCard(
                 modifier = Modifier.widthIn(max = 520.dp).fillMaxWidth(),
-                contentPadding = PaddingValues(28.dp),
+                contentPadding = PaddingValues(24.dp),
             ) {
                 Column(
                     modifier = Modifier.fillMaxWidth(),
@@ -296,20 +297,20 @@ fun ParentGateScreen(
                         contentDescription = "Parent PIN",
                         size = 56.dp,
                     )
-                    Spacer(Modifier.height(16.dp))
+                    Spacer(Modifier.height(12.dp))
                     Text(
                         "Enter Parent PIN",
                         style = PlayType.CardTitle,
                         color = Ink,
                         textAlign = TextAlign.Center,
                     )
-                    Spacer(Modifier.height(24.dp))
+                    Spacer(Modifier.height(16.dp))
 
                     PinDots(length = state.pinInput.length)
-                    Spacer(Modifier.height(20.dp))
+                    Spacer(Modifier.height(14.dp))
 
                     PinPad(enabled = !locked) { digit -> viewModel.onPinDigit(digit) }
-                    Spacer(Modifier.height(14.dp))
+                    Spacer(Modifier.height(10.dp))
 
                     PlaySecondaryButton(
                         text = "Delete",
@@ -355,7 +356,7 @@ fun ParentGateScreen(
                         Text(it, color = ReviewText, style = PlayType.LabelS)
                     }
 
-                    Spacer(Modifier.height(16.dp))
+                    Spacer(Modifier.height(10.dp))
 
                     // No recovery challenge and no default PIN: clearing the app's data in
                     // Android settings is the only reset.
