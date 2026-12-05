@@ -15,8 +15,10 @@ BOUNDS = re.compile(r"\[(\d+),(\d+)\]\[(\d+),(\d+)\]")
 
 
 class Smoke:
-    def __init__(self, package: str):
+    def __init__(self, package: str, pin: str = "111111", child_name: str = "Smoke"):
         self.package = package
+        self.pin = pin
+        self.child_name = child_name
 
     def adb(self, *args: str) -> str:
         return subprocess.check_output(["adb", *args], text=True, stderr=subprocess.STDOUT, timeout=45)
@@ -103,7 +105,7 @@ class Smoke:
                 y = (int(match[2]) + int(match[4])) // 2
                 self.adb("shell", "input", "tap", str(x), str(y))
                 time.sleep(0.3)
-                self.adb("shell", "input", "text", name)
+                self.adb("shell", "input", "text", name.replace(" ", "%s"))
                 time.sleep(0.3)
                 self.adb("shell", "input", "keyevent", "4")
                 time.sleep(0.3)
@@ -118,20 +120,20 @@ class Smoke:
         self.wait_any(["Welcome to Maxine's World!", "Who's learning today?", "Hi, "])
 
         if self.find(text="Choose a 6-digit PIN"):
-            for _ in range(6):
-                self.tap(text="1")
+            for digit in self.pin:
+                self.tap(text=digit)
             self.wait(text="Re-enter your PIN")
-            for _ in range(6):
-                self.tap(text="1")
+            for digit in self.pin:
+                self.tap(text=digit)
 
         if self.find(text="Create Child Profile"):
-            self.type_child_name("Smoke")
+            self.type_child_name(self.child_name)
             self.tap(text="Start Learning!")
             self.wait(text="Who's learning today?")
         if self.find(text="Who's learning today?"):
-            profile = self.find(text="Smoke")
+            profile = self.find(text=self.child_name)
             if profile:
-                self.tap(text="Smoke")
+                self.tap(text=self.child_name)
 
         print("stage: home")
         self.wait(text="Enter arena")
@@ -172,7 +174,7 @@ class Smoke:
         self.adb("shell", "am", "start", "-W", "-n", f"{self.package}/com.maxinesworld.app.MainActivity")
         self.wait_any(["Who's learning today?", "Enter arena", "Hi, "])
         if self.find(text="Who's learning today?"):
-            self.tap(text="Smoke")
+            self.tap(text=self.child_name)
         self.wait(text="Enter arena")
 
         # Parent gate.
