@@ -1,5 +1,8 @@
 package com.maxinesworld.featurechildhome
 
+import android.net.ConnectivityManager
+import android.net.Network
+import android.net.NetworkCapabilities
 import androidx.annotation.DrawableRes
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.FastOutSlowInEasing
@@ -65,6 +68,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.testTag
@@ -213,6 +217,34 @@ fun PlayroomHomeScreen(
         val columns = subjectGridColumns(fullWidth, fontScale)
         val isWide1a = widthClass == HomeWidthClass.Wide && fontScale < 1.3f
 
+        val context = LocalContext.current
+        val networkOnline by produceState(initialValue = isOnline(context)) {
+            val manager = context.getSystemService(ConnectivityManager::class.java)
+            if (manager == null) {
+                value = false
+                return@produceState
+            }
+            val callback = object : ConnectivityManager.NetworkCallback() {
+                override fun onAvailable(network: Network) {
+                    value = true
+                }
+
+                override fun onLost(network: Network) {
+                    value = isOnline(context)
+                }
+
+                override fun onCapabilitiesChanged(
+                    network: Network,
+                    networkCapabilities: NetworkCapabilities,
+                ) {
+                    value = networkCapabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
+                }
+            }
+            manager.registerDefaultNetworkCallback(callback)
+            awaitDispose { manager.unregisterNetworkCallback(callback) }
+        }
+        val isOffline = !networkOnline
+
         if (isWide1a) {
             val contentState = state as? PlayroomHomeUiState.Content
             Row(modifier = Modifier.fillMaxSize()) {
@@ -231,7 +263,7 @@ fun PlayroomHomeScreen(
                 ) {
                     WidePlayroomHeader(
                         childName = contentState?.childName.orEmpty(),
-                        offline = contentState?.offline == true,
+                        offline = contentState?.offline == true || isOffline,
                         showPills = contentState != null,
                         rangerDays = contentState?.rangerDaysThisWeek.orEmpty(),
                         starBalance = contentState?.starBalance ?: 0,
@@ -272,7 +304,7 @@ fun PlayroomHomeScreen(
             ) {
                 PlayroomHeader(
                     childName = contentState?.childName.orEmpty(),
-                    offline = contentState?.offline == true,
+                    offline = contentState?.offline == true || isOffline,
                     wide = false,
                     showStreak = contentState != null,
                     rangerDays = contentState?.rangerDaysThisWeek.orEmpty(),
