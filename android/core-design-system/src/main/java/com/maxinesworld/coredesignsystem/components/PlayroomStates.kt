@@ -10,11 +10,13 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -69,24 +71,25 @@ fun PlayLoadingPanel(modifier: Modifier = Modifier) {
     Column(
         modifier = modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(22.dp))
-            .background(Cream.copy(alpha = 0.65f))
-            .padding(28.dp),
-        verticalArrangement = Arrangement.spacedBy(16.dp),
+            .clip(RoundedCornerShape(24.dp))
+            .background(Cream.copy(alpha = 0.55f))
+            .padding(18.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
+        val block = Color(0xFFF3EFE2).copy(alpha = alpha)
         Box(
             modifier = Modifier
                 .height(22.dp)
                 .fillMaxWidth(0.55f)
                 .clip(RoundedCornerShape(8.dp))
-                .background(White.copy(alpha = alpha)),
+                .background(block),
         )
         Box(
             modifier = Modifier
                 .height(120.dp)
                 .fillMaxWidth()
-                .clip(RoundedCornerShape(22.dp))
-                .background(White.copy(alpha = alpha)),
+                .clip(RoundedCornerShape(20.dp))
+                .background(block),
         )
         Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             repeat(3) {
@@ -94,8 +97,8 @@ fun PlayLoadingPanel(modifier: Modifier = Modifier) {
                     modifier = Modifier
                         .weight(1f)
                         .height(56.dp)
-                        .clip(RoundedCornerShape(14.dp))
-                        .background(White.copy(alpha = alpha)),
+                        .clip(RoundedCornerShape(16.dp))
+                        .background(block),
                 )
             }
         }
@@ -110,25 +113,35 @@ fun PlayErrorCard(
     modifier: Modifier = Modifier,
     onBack: (() -> Unit)? = null,
 ) {
-    Column(
+    HeroCard(
         modifier = modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(24.dp))
-            .background(White)
-            .padding(28.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp),
+            .widthIn(max = 520.dp),
+        contentPadding = PaddingValues(24.dp),
     ) {
-        Text(
-            text = title,
-            style = PlayType.CardTitle,
-            color = Ink,
-            modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
-        )
-        Text(text = message, style = PlayType.Body, color = PlayroomColors.Muted)
-        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            PlayPrimaryButton(text = "Try again", onClick = onRetry)
+        Column(
+            modifier = Modifier.fillMaxWidth(),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
+            Text(
+                text = title,
+                style = PlayType.CardTitle.copy(fontSize = 24.sp, lineHeight = 30.sp),
+                color = Ink,
+                modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
+            )
+            Text(text = message, style = PlayType.Body, color = PlayroomColors.Muted)
+            PlayPrimaryButton(
+                text = "Try again",
+                onClick = onRetry,
+                modifier = Modifier.fillMaxWidth(),
+            )
             if (onBack != null) {
-                PlaySecondaryButton(text = "Back", onClick = onBack)
+                PlaySecondaryButton(
+                    text = "Back",
+                    onClick = onBack,
+                    modifier = Modifier.fillMaxWidth(),
+                )
             }
         }
     }
@@ -143,7 +156,7 @@ fun PlayOfflineChip(
         modifier = modifier
             .clip(CircleShape)
             .background(Ink)
-            .padding(horizontal = 14.dp, vertical = 8.dp),
+            .padding(horizontal = 16.dp, vertical = 8.dp),
         horizontalArrangement = Arrangement.spacedBy(8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -151,7 +164,7 @@ fun PlayOfflineChip(
             imageVector = Icons.Rounded.CloudOff,
             contentDescription = null,
             tint = White,
-            modifier = Modifier.size(16.dp),
+            modifier = Modifier.size(18.dp),
         )
         Text(text = text, style = PlayType.LabelS, color = White)
     }
@@ -236,18 +249,23 @@ fun PlayQuizSavingCard(
     Row(
         modifier = modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(20.dp))
+            .clip(RoundedCornerShape(22.dp))
             .background(White)
-            .padding(horizontal = 20.dp, vertical = 16.dp),
+            .padding(horizontal = 18.dp, vertical = 16.dp),
         horizontalArrangement = Arrangement.spacedBy(12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        PlayProgressBar(
-            progress = 0.5f,
-            accent = SunshineGold,
-            modifier = Modifier.fillMaxWidth(0.4f),
+        androidx.compose.material3.CircularProgressIndicator(
+            modifier = Modifier.size(30.dp),
+            color = VillageTeal,
+            strokeWidth = 3.dp,
+            trackColor = PlayroomColors.Track,
         )
-        Text(text = text, style = PlayType.LabelS, color = Ink)
+        Text(
+            text = text,
+            style = PlayType.Label.copy(fontSize = 17.sp, lineHeight = 22.sp),
+            color = Ink,
+        )
     }
 }
 
@@ -261,14 +279,22 @@ fun PlayQuizSaveFailedCard(
     Column(
         modifier = modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(20.dp))
+            .clip(RoundedCornerShape(22.dp))
             .background(White)
-            .padding(20.dp),
-        verticalArrangement = Arrangement.spacedBy(10.dp),
+            .padding(horizontal = 18.dp, vertical = 16.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        Text(text = title, style = PlayType.CardTitleS, color = ReviewText)
+        Text(
+            text = title,
+            style = PlayType.Label.copy(fontSize = 16.sp, lineHeight = 22.sp),
+            color = ReviewText,
+        )
         Text(text = message, style = PlayType.BodyS, color = PlayroomColors.Muted)
-        PlayPrimaryButton(text = "Try again", onClick = onRetry)
+        PlayPrimaryButton(
+            text = "Try again",
+            onClick = onRetry,
+            modifier = Modifier.fillMaxWidth(),
+        )
     }
 }
 

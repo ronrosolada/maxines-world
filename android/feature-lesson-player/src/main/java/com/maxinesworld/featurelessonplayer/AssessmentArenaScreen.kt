@@ -448,8 +448,8 @@ private fun ArenaSummaryBanner(
 ) {
     val minBannerHeight = when {
         !showMascot -> 84.dp
-        compactVertical -> 92.dp
-        else -> 112.dp
+        compactVertical -> 112.dp
+        else -> 124.dp
     }
     Box(modifier = modifier.fillMaxWidth()) {
         WhiteCard(

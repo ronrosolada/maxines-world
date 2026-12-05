@@ -612,8 +612,8 @@ private fun QuickBitVideoPage(
         }
         player.setMediaItem(MediaItem.fromUri(uri))
         player.prepare()
-        player.playWhenReady = true
-        onPlayingChange(true)
+        player.playWhenReady = false
+        onPlayingChange(false)
     }
 
     val thumbnail = rememberThumbnailBitmap(itemUi.item.thumbnailUrl)
