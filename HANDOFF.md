@@ -83,15 +83,24 @@ Instrumentation builds need bounded Gradle resources on this workstation:
    `release-gate.yml` workflow refuses to certify a tag unless every playable
    lesson is approved, tests/lint/content gates pass, CI concluded green on the
    same commit, and versionCode increased over the previous tag.
-3. Build the signed APK **from the tagged commit** with
-   `~/.gradle/maxines-world-signing.properties` (workstation only — never in the
-   repo) and record its SHA-256 in the release notes.
-4. Deliver to the tablet via the content server (`maxines.home`), keeping the
-   previous APK as a rollback copy.
+3. On the workstation with the signing keystore, from a clean checkout at the
+   tag commit, run `EXPECTED_CERT_SHA256=<cert> tools/release-local.sh vX.Y.Z`.
+   The script refuses a dirty tree, a HEAD that is not the tag commit, a
+   missing or failed release-gate run for that exact SHA, a missing or
+   mismatched signer certificate, and a versionCode that is not newer than the
+   served APK. It builds the signed APK from the tagged commit, stages
+   `releases/vX.Y.Z/{app-release.apk,app-release.apk.sha256}` on the content
+   server, verifies the staged SHA-256, atomically repoints both OTA symlinks
+   (`/app-release.apk` and `/media/app-release.apk`, with their sidecars),
+   re-fetches them, and prints the release record.
+4. The publish only switches the symlinks; the previous `releases/<tag>/`
+   directory stays in place as the rollback. Install on the tablet in place and
+   confirm progress survives the upgrade.
 
 Release builds are hard-gated on an exact `v*` tag. The only bypasses are the
 `releaseSmoke` build type and `-PallowUntaggedRelease=true` for local smoke only;
-neither may produce a shippable artifact.
+`-PallowUntaggedRelease=true` also forces the release signing config off, so a
+rehearsal build cannot produce a signed, shippable artifact.
 
 ## Known state and open items
 
