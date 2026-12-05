@@ -113,7 +113,9 @@ android {
         release {
             isMinifyEnabled = true
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
-            signingConfig = signingConfigs.findByName("release")
+            // D-14: an untagged rehearsal build (-PallowUntaggedRelease=true) must
+            // never be signed with the production keystore, even when it is present.
+            signingConfig = if (allowUntaggedReleaseBuild()) null else signingConfigs.findByName("release")
         }
         debug {
             isMinifyEnabled = false
@@ -442,9 +444,11 @@ tasks.named("check") {
     dependsOn(verifyPlayableContent)
     dependsOn(verifyOfflineMiniGames)
 }
+// A release artifact can come from assembleRelease (APK), bundleRelease (AAB)
+// or packageRelease; every one of them must run the educator gates (D-14).
 // assembleRelease is created by AGP after project evaluation, so hook
 // via matching/configureEach rather than named().
-tasks.matching { it.name == "assembleRelease" }.configureEach {
+tasks.matching { it.name in setOf("assembleRelease", "bundleRelease", "packageRelease") }.configureEach {
     dependsOn(verifyPlayableContent)
     dependsOn(verifyOfflineMiniGames)
 }

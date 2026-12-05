@@ -59,6 +59,9 @@ python3 android/tools/objective_pacing_audit.py \
 echo "== python tooling tests =="
 PYTHONPATH=android:android/tools python3 -m unittest discover -s android/tools -p 'test_*.py' -v
 
+echo "== release tooling tests =="
+python3 -m unittest discover -s tools/tests -p 'test_*.py' -v
+
 cd "$ROOT/android"
 J='-Dorg.gradle.jvmargs=-Xmx3g -XX:MaxMetaspaceSize=768m -Dfile.encoding=UTF-8'
 

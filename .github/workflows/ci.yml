@@ -167,6 +167,9 @@ jobs:
       - name: Run Python tooling tests
         run: PYTHONPATH=android:android/tools python3 -m unittest discover -s android/tools -p 'test_*.py' -v
 
+      - name: Run release tooling tests
+        run: python3 -m unittest discover -s tools/tests -p 'test_*.py' -v
+
   content-educator:
     name: Educator approval metadata consistency
     runs-on: ubuntu-latest

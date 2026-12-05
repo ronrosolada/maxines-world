@@ -78,10 +78,14 @@ Pushing a `v*` tag runs the release gate (`.github/workflows/release-gate.yml`).
 It refuses to certify the tag unless every playable lesson is educator-approved,
 unit tests and lint pass, every content gate passes, CI already concluded green
 on the same commit, and the versionCode is higher than the previous tag. The
-gate uploads the verified unsigned APK as an artifact; sign and attach the
-release APK locally with the keystore described above. Build that signed APK
-from the tagged commit only, and record the APK's SHA-256 in the release notes
-so the artifact can be matched to the source it came from.
+gate uploads the verified unsigned APK as an artifact. After that run is green,
+`tools/release-local.sh vX.Y.Z` is the only supported sign-and-publish path. It
+refuses a dirty tree, a HEAD that is not the tag commit, a missing or failed
+gate run, a missing or mismatched signer certificate, and a versionCode that is
+not newer than the served APK. It builds the signed APK from the tagged commit,
+stages it under `releases/vX.Y.Z/` on the content server, atomically repoints
+the OTA symlinks for both served URLs, verifies their SHA-256, and prints the
+release record (tag, source SHA, gate run, certificate, APK SHA-256).
 
 ## Independent educator review
 
