@@ -414,6 +414,24 @@ interface VideoWatchLedgerDao {
     suspend fun getPassedMediaIds(childId: String): List<String>
 
     /**
+     * Raise-only update for a replay pass. [bestQuizScore] and the watch timestamp
+     * only move forward, so a lower replay score can never erase a better one.
+     */
+    @Query("""
+        UPDATE video_watch_ledger
+        SET bestQuizScore = MAX(bestQuizScore, :score),
+            lastWatchedAtEpochMillis = MAX(lastWatchedAtEpochMillis, :watchedAt)
+        WHERE childId = :childId
+          AND mediaId = :mediaId
+    """)
+    suspend fun raiseBestScore(
+        childId: String,
+        mediaId: String,
+        score: Float,
+        watchedAt: Long,
+    ): Int
+
+    /**
      * Monotonic merge of a pulled record into the row identified by (childId, mediaId).
      * One SQL statement, so there is no read-modify-write window in which a local
      * first-pass claim could be overwritten: watch time and scores take the max,

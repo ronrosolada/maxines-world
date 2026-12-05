@@ -5,6 +5,8 @@ import com.maxinesworld.coredatabase.*
 import com.maxinesworld.coremodel.CollectibleBadge
 import com.maxinesworld.coremodel.LocalDateChangeSource
 import com.maxinesworld.corenetwork.AppUpdateManager
+import com.maxinesworld.corenetwork.AppUpdateResult
+import java.io.File
 import com.maxinesworld.corenetwork.VideoPrefetchManager
 import com.maxinesworld.featurerewards.BadgeLoader
 import com.maxinesworld.featureauth.ParentSession
@@ -316,6 +318,27 @@ class ParentDashboardViewModelTest {
             "No update may start without a live session",
             viewModel.state.value.updateStatusMessage?.contains("Unlock") == true
         )
+    }
+
+    // WP5: the download can outlive the session; the installer must not.
+    @Test
+    fun `a download that finishes after revoke does not open the package installer`() = runTest {
+        loadAndWait("child_maxine")
+        val apk = File.createTempFile("update", ".apk").apply { writeText("apk") }
+        coEvery {
+            appUpdateManager.downloadVerifiedApk(any(), isNull(), any(), any())
+        } coAnswers {
+            parentSession.revoke()
+            AppUpdateResult.ReadyToInstall(apk)
+        }
+
+        viewModel.downloadAndInstallUpdate()
+        testDispatcher.scheduler.advanceUntilIdle()
+
+        coVerify(exactly = 0) { appUpdateManager.install(any(), any()) }
+        assertFalse(viewModel.state.value.isUpdatingApp)
+        assertEquals("Unlock again to install.", viewModel.state.value.updateStatusMessage)
+        apk.delete()
     }
 
     // M-AUTH2: a privileged action re-checks the session at the moment it runs.

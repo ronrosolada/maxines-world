@@ -28,6 +28,9 @@ object DatabaseModule {
         return Room.databaseBuilder(context, MaxinesDatabase::class.java, DB_NAME)
             // Fail closed: child progress must never be silently discarded.
             .addMigrations(*MaxinesMigrations.ALL_MIGRATIONS)
+            // Room's default corruption handler deletes the file. Keep it and let
+            // the corruption surface instead (WP2).
+            .openHelperFactory(NonDeletingOpenHelperFactory())
             .build()
     }
 

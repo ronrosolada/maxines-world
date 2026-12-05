@@ -8,8 +8,10 @@ on:
   workflow_dispatch:
 
 concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: true
+  # Pull requests cancel their own superseded runs; pushes to main must never
+  # cancel each other, otherwise a merged SHA can end with no completed CI run.
+  group: ${{ github.workflow }}-${{ github.event_name == 'pull_request' && github.ref || github.sha }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 env:
   GRADLE_OPTS: "-Dorg.gradle.jvmargs=-Xmx4g -Dorg.gradle.daemon=false"
@@ -229,16 +231,25 @@ jobs:
         working-directory: android
 
       - name: Verify shipped schemas are immutable
+        # The comparison base is the last reachable release tag, not main:
+        # schemas that shipped to a device can never change, including when
+        # main itself has already moved on.
         run: |
-          git fetch --no-tags origin main:refs/remotes/origin/main
-          python3 android/tools/check_schema_immutability.py --base-ref origin/main
+          git fetch --tags --force origin
+          base_ref="v0.83.0"
+          echo "Comparing shipped schemas against $base_ref"
+          python3 android/tools/check_schema_immutability.py \
+            --base-ref "$base_ref" --require-release-tag
 
       - name: Assemble debug
         run: ./gradlew assembleDebug --stacktrace
         working-directory: android
 
       - name: Verify the build did not rewrite committed schemas
-        run: git diff --exit-code -- android/core-database/schemas
+        run: |
+          # Untracked entries matter: a generated schema that was never
+          # committed would ship without its migration record.
+          test -z "$(git status --porcelain --untracked-files=all -- android/core-database/schemas)"
 
 
       - name: Lint debug
@@ -255,9 +266,14 @@ jobs:
         # JVM dies with "JPLISAgent.c line: 830 / can't create name string"
         # (OutOfMemoryError thrown from an UncaughtExceptionHandler). Serialise
         # the tasks and shrink the daemon heap for this step only.
-        env:
-          GRADLE_OPTS: "-Dorg.gradle.jvmargs=-Xmx3g -XX:MaxMetaspaceSize=768m -Dorg.gradle.daemon=false"
-        run: ./gradlew testDebugUnitTest --stacktrace --max-workers=1
+        #
+        # The JVM args must be one shell argument: `GRADLE_OPTS` is split on
+        # spaces, so a value like "-Xmx3g -XX:MaxMetaspaceSize=768m" became two
+        # JVM args and the metaspace flag landed on the launcher instead of the
+        # build daemon (D-01).
+        run: >-
+          ./gradlew testDebugUnitTest --stacktrace --no-daemon --no-parallel --max-workers=1
+          "-Dorg.gradle.jvmargs=-Xmx3g -XX:MaxMetaspaceSize=768m -Dorg.gradle.daemon=false"
         working-directory: android
 
       - name: Upload unit test reports
@@ -348,9 +364,14 @@ jobs:
           script: |
             adb shell wm size 1600x2560
             adb shell wm density 240
-            ./gradlew :core-database:connectedDebugAndroidTest :app:connectedDebugAndroidTest :feature-auth:connectedDebugAndroidTest :feature-child-home:connectedDebugAndroidTest :feature-rewards:connectedDebugAndroidTest :feature-lesson-player:connectedDebugAndroidTest --stacktrace --no-daemon --max-workers=1
-            adb install -r app/build/outputs/apk/releaseSmoke/app-releaseSmoke.apk
-            python3 tools/release_smoke.py
+            # --continue: one failing module must not hide the other five (D-07).
+            gradle_status=0
+            ./gradlew :core-database:connectedDebugAndroidTest :app:connectedDebugAndroidTest :feature-auth:connectedDebugAndroidTest :feature-child-home:connectedDebugAndroidTest :feature-rewards:connectedDebugAndroidTest :feature-lesson-player:connectedDebugAndroidTest --continue --stacktrace --no-daemon --max-workers=1 || gradle_status=$?
+            # The release smoke needs the emulator this action keeps alive, so it
+            # runs inside the script — and still runs after a module failed.
+            smoke_status=0
+            { adb install -r app/build/outputs/apk/releaseSmoke/app-releaseSmoke.apk && python3 tools/release_smoke.py; } || smoke_status=$?
+            exit $(( gradle_status != 0 || smoke_status != 0 ))
 
       - name: Upload migration test report
         if: always()

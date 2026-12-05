@@ -26,8 +26,17 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+
+/**
+ * Cancellation is teardown, not a recoverable failure. Swallowing it inside a
+ * suspend lambda leaves the coroutine machinery with a cancelled continuation
+ * it still tries to resume — which is a fatal coroutine error, not a UI error.
+ */
+private inline fun <T> runCatchingCancellable(block: () -> T): Result<T> =
+    runCatching(block).onFailure { if (it is CancellationException) throw it }
 
 data class VideoLibraryItemUi(
     val asset: MediaAsset,
@@ -121,7 +130,7 @@ class VideoLibraryViewModel @Inject constructor(
      */
     private fun loadLocalFirstAndSync() {
         // Fast synchronous attempt from in-memory cache
-        val fastCache = runCatching { mediaLibrary.getCachedCatalog() }.getOrNull()
+        val fastCache = runCatchingCancellable { mediaLibrary.getCachedCatalog() }.getOrNull()
         if (fastCache != null) {
             rawAssets = fastCache.media
             reorganizeItems(_state.value.passedMediaIds)
@@ -130,7 +139,7 @@ class VideoLibraryViewModel @Inject constructor(
 
         viewModelScope.launch {
             if (rawAssets.isEmpty()) {
-                val cached = runCatching { mediaLibrary.getCatalog() }.getOrNull()
+                val cached = runCatchingCancellable { mediaLibrary.getCatalog() }.getOrNull()
                 if (cached != null) {
                     rawAssets = cached.media
                     reorganizeItems(_state.value.passedMediaIds)
@@ -139,7 +148,7 @@ class VideoLibraryViewModel @Inject constructor(
             }
 
             // Background network synchronization (non-blocking and off the UI thread)
-            runCatching { withContext(Dispatchers.IO) { mediaLibrary.refreshCatalog() } }
+            runCatchingCancellable { withContext(Dispatchers.IO) { mediaLibrary.refreshCatalog() } }
                 .onSuccess { freshCatalog ->
                     rawAssets = freshCatalog.media
                     reorganizeItems(_state.value.passedMediaIds)
@@ -162,7 +171,7 @@ class VideoLibraryViewModel @Inject constructor(
     fun refresh() {
         viewModelScope.launch {
             _state.update { it.copy(isLoading = rawAssets.isEmpty(), error = null) }
-            runCatching { withContext(Dispatchers.IO) { mediaLibrary.refreshCatalog() } }
+            runCatchingCancellable { withContext(Dispatchers.IO) { mediaLibrary.refreshCatalog() } }
                 .onSuccess { catalog ->
                     rawAssets = catalog.media
                     reorganizeItems(_state.value.passedMediaIds)
@@ -248,7 +257,7 @@ class VideoLibraryViewModel @Inject constructor(
         updateItemInState(mediaId) { it.copy(isDownloading = true, error = null) }
 
         viewModelScope.launch {
-            runCatching { withContext(Dispatchers.IO) { mediaLibrary.download(mediaId) } }
+            runCatchingCancellable { withContext(Dispatchers.IO) { mediaLibrary.download(mediaId) } }
                 .onSuccess { file ->
                     updateItemInState(mediaId) {
                         it.copy(isDownloading = false, localPath = file.absolutePath)
@@ -295,7 +304,7 @@ class VideoLibraryViewModel @Inject constructor(
             for (item in pendingItems) {
                 val mediaId = item.asset.mediaId
                 updateItemInState(mediaId) { it.copy(isDownloading = true, error = null) }
-                runCatching { withContext(Dispatchers.IO) { mediaLibrary.download(mediaId) } }
+                runCatchingCancellable { withContext(Dispatchers.IO) { mediaLibrary.download(mediaId) } }
                     .onSuccess { file ->
                         completed++
                         _state.update { current ->
@@ -368,6 +377,8 @@ class VideoLibraryViewModel @Inject constructor(
         savedStateHandle[QKEY_PASSED] = quiz.isPassed
         savedStateHandle[QKEY_REWARD] = quiz.rewardGranted
         savedStateHandle[QKEY_ATTEMPT] = quiz.attemptNumber
+        savedStateHandle[QKEY_CLAIM] = quiz.claimState.name
+        savedStateHandle[QKEY_ATTEMPT_ID] = quiz.attemptId
         savedStateHandle[QKEY_ITEM_ORDER] = ArrayList(quiz.itemOrder)
         savedStateHandle[QKEY_OPTION_ORDER] = HashMap(
             quiz.optionOrder.mapValues { (_, options) -> ArrayList(options) }
@@ -400,10 +411,21 @@ class VideoLibraryViewModel @Inject constructor(
             isPassed = savedStateHandle.get<Boolean>(QKEY_PASSED) ?: false,
             rewardGranted = savedStateHandle.get<Boolean>(QKEY_REWARD) ?: false,
             attemptNumber = savedStateHandle.get<Int>(QKEY_ATTEMPT) ?: 1,
+            claimState = runCatchingCancellable {
+                ClaimState.valueOf(savedStateHandle.get<String>(QKEY_CLAIM) ?: ClaimState.NONE.name)
+            }.getOrDefault(ClaimState.NONE),
+            attemptId = savedStateHandle.get<String>(QKEY_ATTEMPT_ID).orEmpty(),
             itemOrder = order.orEmpty().toList(),
             optionOrder = storedOptions?.mapValues { it.value.toList() }.orEmpty(),
         )
         _state.update { it.copy(assessmentQuiz = quiz) }
+        // The claim transaction never committed (process death, crash): finish
+        // it now instead of showing a score that was never saved.
+        if (quiz.finished && quiz.isPassed && quiz.claimState == ClaimState.PENDING) {
+            viewModelScope.launch {
+                recordAssessmentPass(item.asset, quiz.correctCount, assessment.items.size, quiz.attemptId)
+            }
+        }
     }
 
     fun openAssessment(mediaId: String) {
@@ -421,6 +443,7 @@ class VideoLibraryViewModel @Inject constructor(
             mediaId = mediaId,
             isReplay = isAlreadyPassed,
             attemptNumber = 1,
+            attemptId = UUID.randomUUID().toString(),
             itemOrder = order.itemOrder,
             optionOrder = order.optionOrder,
         )
@@ -448,6 +471,9 @@ class VideoLibraryViewModel @Inject constructor(
 
     fun nextAssessmentQuestion() {
         val quiz = _state.value.assessmentQuiz ?: return
+        // A finished quiz is final. A replayed "next" callback (rotation, double
+        // tap, a re-delivered player event) must not claim a second time.
+        if (quiz.finished) return
         val asset = _state.value.allItems.firstOrNull { it.asset.mediaId == quiz.mediaId }?.asset ?: return
         val assessment = asset.assessment ?: return
         val advanced = advanceQuiz(quiz, assessment)
@@ -466,7 +492,11 @@ class VideoLibraryViewModel @Inject constructor(
             total = total,
             authoredPassing = assessment.passingCorrectCount,
         )
-        val finishedQuiz = advanced.copy(isPassed = passed, isReplay = quiz.isReplay)
+        val finishedQuiz = advanced.copy(
+            isPassed = passed,
+            isReplay = quiz.isReplay,
+            claimState = if (passed && !quiz.isReplay) ClaimState.PENDING else ClaimState.NONE,
+        )
         _state.update { current ->
             val currentQuiz = current.assessmentQuiz
             if (currentQuiz == null || currentQuiz.finished) {
@@ -481,7 +511,7 @@ class VideoLibraryViewModel @Inject constructor(
             // their own transaction so a failed write cannot touch the ledger.
             if (!quiz.isReplay) {
                 viewModelScope.launch {
-                    runCatching {
+                    runCatchingCancellable {
                         transactionRunner.run {
                             masteryRecorder.record(
                                 childId = childId.ifBlank { "default_child" },
@@ -490,6 +520,8 @@ class VideoLibraryViewModel @Inject constructor(
                                 activityId = "video_assessment",
                                 eventType = "ASSESSMENT_FAILED",
                                 accuracy = advanced.correctCount.toDouble() / total.toDouble(),
+                                id = "video-failed:${childId.ifBlank { "default_child" }}:" +
+                                    "${asset.mediaId}:${quiz.attemptId}",
                             )
                         }
                     }
@@ -499,7 +531,7 @@ class VideoLibraryViewModel @Inject constructor(
         }
 
         viewModelScope.launch {
-            recordAssessmentPass(asset, advanced.correctCount, total)
+            recordAssessmentPass(asset, advanced.correctCount, total, quiz.attemptId)
         }
     }
 
@@ -507,30 +539,55 @@ class VideoLibraryViewModel @Inject constructor(
      * T2.4: the claim owns the decision. Nothing is unlocked or rewarded until
      * the database write succeeds; a failure is shown and retryable.
      */
-    private suspend fun recordAssessmentPass(asset: MediaAsset, correctCount: Int, itemCount: Int) {
-        val outcome = runCatching { claimAssessmentPass(asset, correctCount, itemCount) }
+    private suspend fun recordAssessmentPass(
+        asset: MediaAsset,
+        correctCount: Int,
+        itemCount: Int,
+        attemptId: String,
+    ) {
+        // Capture the quiz this claim belongs to. The child may close the quiz
+        // or open another video while the database write is in flight; the
+        // result must never be applied to whatever quiz happens to be current.
+        val claimedQuiz = _state.value.assessmentQuiz
+        // helper keeps scope teardown from being reported as a DB failure.
+        val outcome = runCatchingCancellable { claimAssessmentPass(asset, correctCount, itemCount, attemptId) }
         var persisted: MediaAssessmentQuizState? = null
         _state.update { current ->
-            val quiz = current.assessmentQuiz ?: return@update current
-            val updated = outcome.fold(
-                onSuccess = { result ->
-                    quiz.copy(
-                        isReplay = quiz.isReplay || result.replay,
-                        rewardGranted = result.rewardGranted,
-                        error = null,
-                    )
-                },
-                onFailure = {
-                    // The ledger row is unchanged by the rolled-back transaction,
-                    // so the video stays locked and Retry can safely re-run this.
-                    quiz.copy(
-                        error = "Hindi na-save. Subukan ulit. / Couldn't save. Try again.",
-                    )
-                },
-            )
-            persisted = updated
+            val currentQuiz = current.assessmentQuiz
+            val sameQuiz = currentQuiz != null &&
+                currentQuiz.mediaId == asset.mediaId &&
+                currentQuiz.attemptId == attemptId
+            val baseQuiz = currentQuiz ?: claimedQuiz
+            val updated = baseQuiz?.let { quiz ->
+                outcome.fold(
+                    onSuccess = { result ->
+                        quiz.copy(
+                            isReplay = quiz.isReplay || result.replay,
+                            rewardGranted = result.rewardGranted,
+                            claimState = ClaimState.COMMITTED,
+                            error = null,
+                        )
+                    },
+                    onFailure = {
+                        // The ledger row is unchanged by the rolled-back
+                        // transaction, so the video stays locked and Retry can
+                        // safely re-run this.
+                        quiz.copy(
+                            claimState = ClaimState.FAILED,
+                            error = "Hindi na-save. Subukan ulit. / Couldn't save. Try again.",
+                        )
+                    },
+                )
+            }
+            val closedOwnQuiz = currentQuiz == null && claimedQuiz != null &&
+                claimedQuiz.mediaId == asset.mediaId && claimedQuiz.attemptId == attemptId
+            if (sameQuiz || closedOwnQuiz) {
+                // Keep the result for restart even when the child has closed the
+                // quiz; a process death must not lose an in-flight claim.
+                persisted = updated
+            }
             current.copy(
-                assessmentQuiz = updated,
+                assessmentQuiz = if (sameQuiz) updated else currentQuiz,
                 pendingStickerReveals = if (outcome.isSuccess) {
                     current.pendingStickerReveals + outcome.getOrNull()?.badges.orEmpty()
                 } else {
@@ -546,8 +603,14 @@ class VideoLibraryViewModel @Inject constructor(
         val asset = _state.value.allItems.firstOrNull { it.asset.mediaId == quiz.mediaId }?.asset ?: return
         val assessment = asset.assessment ?: return
         if (!quiz.finished || !quiz.isPassed) return
+        // A pending claim is already in flight (possibly resumed after process
+        // death). Touching it again would post the same proof twice.
+        if (quiz.claimState == ClaimState.PENDING) return
+        val pending = quiz.copy(claimState = ClaimState.PENDING, error = null)
+        _state.update { it.copy(assessmentQuiz = pending) }
+        persistAssessmentQuiz(pending)
         viewModelScope.launch {
-            recordAssessmentPass(asset, quiz.correctCount, assessment.items.size)
+            recordAssessmentPass(asset, quiz.correctCount, assessment.items.size, quiz.attemptId)
         }
     }
 
@@ -561,21 +624,16 @@ class VideoLibraryViewModel @Inject constructor(
         asset: MediaAsset,
         correctCount: Int,
         itemCount: Int,
+        attemptId: String,
     ): VideoPassOutcome {
         val score = correctCount.toFloat() / itemCount.toFloat()
         val actualChildId = childId.ifBlank { "default_child" }
         val now = System.currentTimeMillis()
         val existing = videoWatchLedgerDao.getEntry(actualChildId, asset.mediaId)
         if (existing?.quizPassed == true) {
-            // Replay pass: refresh the best score only, never re-award.
-            if (score > existing.bestQuizScore) {
-                videoWatchLedgerDao.insertOrUpdate(
-                    existing.copy(
-                        bestQuizScore = score,
-                        lastWatchedAtEpochMillis = now,
-                    )
-                )
-            }
+            // Replay pass: refresh the best score only, never re-award. The
+            // statement is raise-only, so a lower replay can't erase a better score.
+            videoWatchLedgerDao.raiseBestScore(actualChildId, asset.mediaId, score, now)
             return VideoPassOutcome(emptyList(), rewardGranted = false, replay = true)
         }
 
@@ -591,14 +649,7 @@ class VideoLibraryViewModel @Inject constructor(
             // Re-read inside the transaction: a concurrent completion may have won.
             val current = videoWatchLedgerDao.getEntry(actualChildId, asset.mediaId)
             if (current?.quizPassed == true) {
-                if (score > current.bestQuizScore) {
-                    videoWatchLedgerDao.insertOrUpdate(
-                        current.copy(
-                            bestQuizScore = score,
-                            lastWatchedAtEpochMillis = now,
-                        )
-                    )
-                }
+                videoWatchLedgerDao.raiseBestScore(actualChildId, asset.mediaId, score, now)
                 emptyList()
             } else {
                 // Seed an unpassed row when needed. The unique child/media index
@@ -647,6 +698,8 @@ class VideoLibraryViewModel @Inject constructor(
                         eventType = "ASSESSMENT_PASSED",
                         accuracy = score.toDouble(),
                         timestamp = now,
+                        id = "video-pass:${actualChildId}:${asset.mediaId}:" +
+                            attemptId.ifBlank { "attempt-$now" },
                     )
                     // G-A6: the earned set is read inside the same transaction
                     // as the insert, so a concurrent caregiver award can never
@@ -734,8 +787,12 @@ class VideoLibraryViewModel @Inject constructor(
     }
 
     fun closeAssessment() {
+        val quiz = _state.value.assessmentQuiz
         _state.update { it.copy(assessmentQuiz = null) }
-        persistAssessmentQuiz(null)
+        // A claim that is still writing must keep its persisted quiz so process
+        // death can resume it; clearing the keys here would lose the claim and
+        // let the next launch show a stale/undecided surface.
+        if (quiz?.claimState != ClaimState.PENDING) persistAssessmentQuiz(null)
     }
 
     private companion object {
@@ -749,6 +806,8 @@ class VideoLibraryViewModel @Inject constructor(
         const val QKEY_PASSED = "video_quiz_passed"
         const val QKEY_REWARD = "video_quiz_reward_granted"
         const val QKEY_ATTEMPT = "video_quiz_attempt_number"
+        const val QKEY_CLAIM = "video_quiz_claim_state"
+        const val QKEY_ATTEMPT_ID = "video_quiz_attempt_id"
         const val QKEY_ITEM_ORDER = "video_quiz_item_order"
         const val QKEY_OPTION_ORDER = "video_quiz_option_order"
         const val QKEY_WATCHED = "video_library_watched_ids"
@@ -756,7 +815,7 @@ class VideoLibraryViewModel @Inject constructor(
         val QUIZ_KEYS = listOf(
             QKEY_MEDIA, QKEY_INDEX, QKEY_SELECTED, QKEY_SUBMITTED, QKEY_CORRECT_COUNT,
             QKEY_FINISHED, QKEY_REPLAY, QKEY_PASSED, QKEY_REWARD, QKEY_ATTEMPT,
-            QKEY_ITEM_ORDER, QKEY_OPTION_ORDER,
+            QKEY_CLAIM, QKEY_ATTEMPT_ID, QKEY_ITEM_ORDER, QKEY_OPTION_ORDER,
         )
     }
 }

@@ -36,11 +36,13 @@ class MasteryRecorder @Inject constructor(
         responseTimeMs: Long = 0,
         timestamp: Long = System.currentTimeMillis(),
         zone: ZoneId = ZoneId.systemDefault(),
+        // Callers that retry a claim pass their attempt id so the insert is idempotent.
+        id: String = UUID.randomUUID().toString(),
     ) {
         if (childId.isBlank() || skillId.isBlank()) return
 
         val event = ProgressEventEntity(
-            id = UUID.randomUUID().toString(),
+            id = id,
             childId = childId,
             skillId = skillId,
             lessonId = lessonId,

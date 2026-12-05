@@ -447,15 +447,30 @@ private fun MediaAssessmentQuizCard(
                         color = Ink.copy(alpha = 0.7f)
                     )
                     if (passed) {
-                        if (quiz.isReplay) {
-                            Text(
+                        when {
+                            quiz.isReplay -> Text(
                                 "Practice complete! Great memory review!",
                                 fontWeight = FontWeight.Bold,
                                 color = VillageTeal,
                                 fontSize = 14.sp,
                             )
-                        } else if (quiz.rewardGranted) {
-                            Text(
+                            quiz.claimState == ClaimState.PENDING -> Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            ) {
+                                CircularProgressIndicator(
+                                    modifier = Modifier.size(18.dp),
+                                    strokeWidth = 2.dp,
+                                    color = VillageTeal,
+                                )
+                                Text(
+                                    "Saving your stars\u2026",
+                                    fontWeight = FontWeight.Bold,
+                                    color = VillageTeal,
+                                    fontSize = 14.sp,
+                                )
+                            }
+                            quiz.claimState == ClaimState.COMMITTED && quiz.rewardGranted -> Text(
                                 "5 stars earned. Lesson completed!",
                                 fontWeight = FontWeight.ExtraBold,
                                 color = VillageTeal,
@@ -472,6 +487,7 @@ private fun MediaAssessmentQuizCard(
                         )
                         TextButton(
                             onClick = onRetryClaim,
+                            enabled = quiz.claimState != ClaimState.PENDING,
                             modifier = Modifier.heightIn(min = 48.dp)
                         ) {
                             Text("Retry", color = VillageTeal, fontWeight = FontWeight.Bold, fontSize = 14.sp)

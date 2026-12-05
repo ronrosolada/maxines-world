@@ -17,12 +17,14 @@ class MaxinesWorldApp : Application() {
         super.onCreate()
         cleanupStaleVoiceRecordings()
         scope.launch {
-            try {
+            // Always release the gate, even if the check itself throws: Room
+            // providers block on it, and the app must still start.
+            val outcome = try {
                 DatabaseCorruptionGuard.checkAndQuarantine(this@MaxinesWorldApp)
-            } finally {
-                // Room providers wait for this gate; always release it, even on failure.
-                DatabaseReadyGate.complete()
+            } catch (_: Exception) {
+                DatabaseCorruptionGuard.Outcome.UNKNOWN_ERROR
             }
+            DatabaseReadyGate.complete(outcome)
         }
     }
 
