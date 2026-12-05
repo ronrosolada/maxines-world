@@ -71,6 +71,7 @@ import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
@@ -155,8 +156,6 @@ fun AssessmentArenaScreen(
     subjectArtRes: (String) -> Int? = { null },
     starBalance: Int? = null,
 ) {
-    val effectiveStarBalance = starBalance ?: state.totalStarsEarned
-
     Box(modifier = modifier.fillMaxSize()) {
         if (state.activeQuiz != null) {
             val packMeta = remember(state.packs, state.activeQuiz.packId) {
@@ -166,7 +165,7 @@ fun AssessmentArenaScreen(
                 quiz = state.activeQuiz,
                 packTitleSubject = state.currentPack?.subjectId ?: packMeta?.subjectId ?: state.selectedSubjectId,
                 curriculumName = state.currentPack?.curriculumName ?: packMeta?.curriculumName.orEmpty(),
-                starBalance = effectiveStarBalance,
+                starBalance = starBalance,
                 mascotRes = mascotRes,
                 onSelectOption = onSelectOption,
                 onToggleHint = onToggleHint,
@@ -180,7 +179,7 @@ fun AssessmentArenaScreen(
         } else {
             ArenaHubView(
                 state = state,
-                starBalance = effectiveStarBalance,
+                starBalance = starBalance,
                 mascotRes = mascotRes,
                 subjectArtRes = subjectArtRes,
                 onBack = onBack,
@@ -222,10 +221,13 @@ private data class ArenaSubjectTab(
     val label: String,
 )
 
+internal fun isArenaHubWide(maxWidth: Dp, fontScale: Float): Boolean =
+    maxWidth >= 1100.dp && fontScale < 1.3f
+
 @Composable
 private fun ArenaHubView(
     state: AssessmentArenaUiState,
-    starBalance: Int,
+    starBalance: Int?,
     @DrawableRes mascotRes: Int?,
     subjectArtRes: (String) -> Int?,
     onBack: () -> Unit,
@@ -263,7 +265,7 @@ private fun ArenaHubView(
     ) {
         val fontScale = LocalDensity.current.fontScale
         val isCompact = maxWidth < 600.dp
-        val isWide = maxWidth >= 900.dp && fontScale < 1.3f
+        val isWide = isArenaHubWide(maxWidth = maxWidth, fontScale = fontScale)
         val compactVertical = maxHeight < 740.dp
         val horizontalPad = if (isCompact) 16.dp else 32.dp
         val topPad = when {
@@ -293,11 +295,15 @@ private fun ArenaHubView(
                 eyebrow = stringResource(R.string.arena_eyebrow),
                 onBack = onBack,
                 backContentDescription = stringResource(R.string.lessons_back_description),
-                right = {
-                    StarsPill(
-                        starBalance = starBalance,
-                        label = pluralStringResource(R.plurals.lessons_stars_pill, starBalance, starBalance),
-                    )
+                right = if (starBalance != null) {
+                    {
+                        StarsPill(
+                            starBalance = starBalance,
+                            label = pluralStringResource(R.plurals.lessons_stars_pill, starBalance, starBalance),
+                        )
+                    }
+                } else {
+                    null
                 },
             )
 
@@ -701,7 +707,7 @@ private fun ActiveQuizView(
     quiz: ActiveAssessmentQuizState,
     packTitleSubject: String,
     curriculumName: String,
-    starBalance: Int,
+    starBalance: Int?,
     @DrawableRes mascotRes: Int?,
     onSelectOption: (String) -> Unit,
     onToggleHint: () -> Unit,

@@ -1,7 +1,10 @@
 package com.maxinesworld.featurelessonplayer
 
+import androidx.compose.ui.unit.dp
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class PlayQuizAndLessonHelpersTest {
@@ -44,5 +47,24 @@ class PlayQuizAndLessonHelpersTest {
         val (prompt, sentence) = splitPromptAndSentence("Which planet is closest to the Sun?")
         assertEquals("Which planet is closest to the Sun?", prompt)
         assertNull(sentence)
+    }
+
+    @Test
+    fun isArenaHubWide_usesStackedSingleColumnFor840Through1099Dp() {
+        assertFalse(isArenaHubWide(840.dp, fontScale = 1.0f))
+        assertFalse(isArenaHubWide(900.dp, fontScale = 1.0f))
+        assertFalse(isArenaHubWide(1099.dp, fontScale = 1.0f))
+    }
+
+    @Test
+    fun isArenaHubWide_usesWideLayoutAt1100DpWhenFontScaleBelow13() {
+        assertTrue(isArenaHubWide(1100.dp, fontScale = 1.0f))
+        assertTrue(isArenaHubWide(1100.dp, fontScale = 1.29f))
+    }
+
+    @Test
+    fun isArenaHubWide_fallsBackToSingleColumnAtFontScale13AndAbove() {
+        assertFalse(isArenaHubWide(1100.dp, fontScale = 1.3f))
+        assertFalse(isArenaHubWide(1280.dp, fontScale = 1.3f))
     }
 }
