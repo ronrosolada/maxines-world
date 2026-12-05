@@ -713,6 +713,7 @@ private fun QuickBitsInfoAndControlsRow(
 ) {
     val previousCd = stringResource(R.string.quickbits_previous_cd)
     val downloadCd = stringResource(R.string.quickbits_download_cd)
+    val downloadable = !itemUi.isDownloaded && !itemUi.isDownloading
 
     Row(
         modifier = modifier.fillMaxWidth(),
@@ -720,7 +721,20 @@ private fun QuickBitsInfoAndControlsRow(
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Column(
-            modifier = Modifier.weight(1f),
+            modifier = Modifier
+                .weight(1f)
+                .then(
+                    if (downloadable) {
+                        Modifier
+                            .clickable(role = Role.Button, onClick = onDownloadClick)
+                            .semantics(mergeDescendants = true) {
+                                contentDescription = downloadCd
+                                role = Role.Button
+                            }
+                    } else {
+                        Modifier
+                    },
+                ),
             verticalArrangement = Arrangement.spacedBy(6.dp),
         ) {
             Text(
@@ -774,10 +788,9 @@ private fun QuickBitsInfoAndControlsRow(
                     else -> {
                         Box(
                             modifier = Modifier
-                                .heightIn(min = 56.dp)
-                                .clickable(role = Role.Button, onClick = onDownloadClick)
-                                .semantics { contentDescription = downloadCd }
-                                .padding(horizontal = 8.dp),
+                                .clip(RoundedCornerShape(8.dp))
+                                .background(White.copy(alpha = 0.12f))
+                                .padding(horizontal = 10.dp, vertical = 4.dp),
                             contentAlignment = Alignment.Center,
                         ) {
                             Text(
@@ -938,8 +951,8 @@ private fun QuickBitsUpNextCard(
             ambientColor = WarmCardShadow,
             spotColor = WarmCardShadow,
         ),
-        contentPadding = PaddingValues(horizontal = 14.dp, vertical = 14.dp),
-        verticalArrangement = Arrangement.spacedBy(10.dp),
+        contentPadding = PaddingValues(horizontal = 14.dp, vertical = 10.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         Text(
             text = stringResource(R.string.quickbits_up_next),
@@ -973,7 +986,7 @@ private fun QuickBitsUpNextCard(
                 modifier = Modifier
                     .fillMaxWidth()
                     .then(if (scrollable) Modifier.verticalScroll(rememberScrollState()) else Modifier),
-                verticalArrangement = Arrangement.spacedBy(10.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 upNextItems.forEach { itemUi ->
                     UpNextVideoRow(
