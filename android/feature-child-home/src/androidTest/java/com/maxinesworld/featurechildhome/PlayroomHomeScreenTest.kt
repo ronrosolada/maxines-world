@@ -484,9 +484,9 @@ class PlayroomHomeScreenTest {
         composeRule.onNodeWithTag(PlayroomHomeTestTags.Streak)
             .assertIsDisplayed()
             .assertHasClickAction()
-        composeRule.onNodeWithText("Ranger days this week").assertIsDisplayed()
+        composeRule.onNodeWithText("No learning days yet.", useUnmergedTree = true).assertIsDisplayed()
         composeRule.onNodeWithContentDescription(
-            "Ranger days this week. Finish a daily quest to light up a paw.",
+            "No learning days yet.. Finish a daily quest to light up a paw.",
             useUnmergedTree = true,
         ).assertIsDisplayed()
     }
@@ -498,10 +498,9 @@ class PlayroomHomeScreenTest {
         composeRule.onNodeWithTag(PlayroomHomeTestTags.Streak)
             .assertIsDisplayed()
             .assertHasClickAction()
-        composeRule.onNodeWithText("7 Ranger days this week").assertIsDisplayed()
-        composeRule.onNodeWithText("Finish a daily quest to light up a paw.").assertIsDisplayed()
+        composeRule.onNodeWithText("7 days learning", useUnmergedTree = true).assertIsDisplayed()
         composeRule.onNodeWithContentDescription(
-            "7 Ranger days this week. Finish a daily quest to light up a paw.",
+            "7 days learning. Finish a daily quest to light up a paw.",
             useUnmergedTree = true,
         ).assertIsDisplayed()
     }
@@ -543,7 +542,7 @@ class PlayroomHomeScreenTest {
             }
         }
 
-        composeRule.onNodeWithText("7 Ranger days this week").assertIsDisplayed()
+        composeRule.onNodeWithText("7 days learning", useUnmergedTree = true).assertIsDisplayed()
         composeRule.onNodeWithTag(PlayroomHomeTestTags.Streak).assertHasClickAction()
     }
 

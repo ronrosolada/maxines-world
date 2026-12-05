@@ -299,6 +299,9 @@ class PlayroomHomeInteractionContractTest {
                 composeRule.waitForIdle()
 
                 composeRule.onNodeWithTag(PlayroomHomeTestTags.TodayQuest).assertExists()
+                composeRule.onNodeWithTag(PlayroomHomeTestTags.Streak, useUnmergedTree = true)
+                    .assertExists()
+                    .assertHasClickAction()
                 composeRule.onNodeWithTag(PlayroomHomeTestTags.SelectedNavigation).assertIsSelected()
                 composeRule.onNodeWithTag(PlayroomHomeTestTags.Collection).assertHasClickAction().performClick()
                 composeRule.onNodeWithTag(PlayroomHomeTestTags.Parents).assertHasClickAction().performClick()
@@ -319,16 +322,15 @@ class PlayroomHomeInteractionContractTest {
             .assertExists()
             .assertHasClickAction()
         composeRule.onNodeWithTag(PlayroomHomeTestTags.TodayQuest).assertExists()
-        // G-A5 replaced the always-zero "days learning" streak with Ranger days.
-        composeRule.onNodeWithText("2 Ranger days this week", useUnmergedTree = true).assertExists()
+        composeRule.onNodeWithText("2 days learning", useUnmergedTree = true).assertExists()
         composeRule.onNodeWithContentDescription(
-            "2 Ranger days this week. Finish a daily quest to light up a paw.",
+            "2 days learning. Finish a daily quest to light up a paw.",
             useUnmergedTree = true,
         ).assertExists()
     }
 
     @Test
-    fun todayQuestPrecedesStreakCardInChildHomeSemantics() {
+    fun streakPillSitsInFixedHeaderAboveTodayQuest() {
         setHome()
 
         val todayQuestBounds = composeRule.onNodeWithTag(PlayroomHomeTestTags.TodayQuest)
@@ -339,8 +341,8 @@ class PlayroomHomeInteractionContractTest {
             .boundsInRoot
 
         assertTrue(
-            "Today’s Quest must precede the learning-day streak card",
-            todayQuestBounds.top < streakBounds.top,
+            "Header streak pill must sit above Today’s Quest (DESIGN.md §9)",
+            streakBounds.top < todayQuestBounds.top,
         )
     }
 }

@@ -578,13 +578,15 @@ internal fun WildlifeStickersPreview(
         border = BorderStroke(1.dp, PlaySunshine.copy(alpha = 0.28f)),
     ) {
         Column(Modifier.fillMaxWidth().padding(14.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
                 Text(
                     stringResource(R.string.home_sticker_book),
                     color = PlayInk,
                     fontWeight = FontWeight.Bold,
                     fontSize = 16.sp, lineHeight = 22.sp,
-                    maxLines = 1,
                     modifier = Modifier.weight(1f),
                 )
                 Text(
@@ -592,7 +594,6 @@ internal fun WildlifeStickersPreview(
                     color = PlayMuted,
                     fontWeight = FontWeight.Bold,
                     fontSize = 15.sp, lineHeight = 18.sp,
-                    maxLines = 1,
                 )
             }
             Spacer(Modifier.height(12.dp))
@@ -625,7 +626,7 @@ internal fun WildlifeStickersPreview(
                     }
                 }
                 TextButton(onClick = onOpenCollection) {
-                    Text(stringResource(R.string.home_open_field_guide), maxLines = 1)
+                    Text(stringResource(R.string.home_open_field_guide))
                 }
             }
         }

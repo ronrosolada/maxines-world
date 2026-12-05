@@ -304,148 +304,48 @@ private fun keepsakeIcon(iconKey: String): ImageVector = when (iconKey) {
     else -> Icons.Default.Pets
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun PlayroomHeader(
     childName: String,
     offline: Boolean,
     wide: Boolean,
+    showStreak: Boolean = false,
+    rangerDays: Set<java.time.DayOfWeek> = emptySet(),
     starBalance: Int = 0,
     coinBalance: Int = 0,
     keepsakes: List<KeepsakeUi> = emptyList(),
-) {
-    if (wide) {
-        Row(Modifier.fillMaxWidth().heightIn(min = 96.dp), verticalAlignment = Alignment.CenterVertically) {
-            BrandBlock(Modifier.width(210.dp))
-            GreetingBlock(childName, Modifier.widthIn(min = 250.dp).padding(horizontal = 16.dp))
-            BalanceChips(starBalance, coinBalance, Modifier.weight(1f))
-        }
-    } else {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            BrandBlock(Modifier.weight(1f))
-            BalanceChips(starBalance, coinBalance)
-        }
-        GreetingBlock(childName, Modifier.fillMaxWidth().padding(top = 8.dp))
-    }
-    KeepsakesStrip(keepsakes)
-    if (offline) {
-        Spacer(Modifier.height(8.dp))
-        PlayOfflineChip(text = stringResource(R.string.home_offline_chip))
-    }
-}
-
-/** Child-facing, non-punishing quest-day progress. Missed days are simply unfilled. */
-@Composable
-internal fun LearningStreakCard(
-    rangerDays: Set<java.time.DayOfWeek>,
     modifier: Modifier = Modifier,
 ) {
-    val count = rangerDays.size
-    var showDetails by rememberSaveable { mutableStateOf(false) }
-    val title = if (count > 0) {
-        pluralStringResource(R.plurals.home_ranger_days_title, count, count)
-    } else {
-        stringResource(R.string.home_ranger_days_title_zero)
-    }
-    val explanation = stringResource(R.string.home_ranger_days_explanation)
-    val accessibleLabel = "$title. $explanation"
-    val week = listOf(
-        java.time.DayOfWeek.MONDAY to "Mo",
-        java.time.DayOfWeek.TUESDAY to "Tu",
-        java.time.DayOfWeek.WEDNESDAY to "We",
-        java.time.DayOfWeek.THURSDAY to "Th",
-        java.time.DayOfWeek.FRIDAY to "Fr",
-        java.time.DayOfWeek.SATURDAY to "Sa",
-        java.time.DayOfWeek.SUNDAY to "Su",
-    )
-
-    Surface(
-        modifier = modifier
-            .fillMaxWidth()
-            .heightIn(min = 88.dp, max = 104.dp)
-            .testTag(PlayroomHomeTestTags.Streak)
-            .clickable(
-                role = Role.Button,
-                onClickLabel = stringResource(R.string.home_ranger_days_tap_label),
-                onClick = { showDetails = true },
-            )
-            .semantics(mergeDescendants = true) {
-                contentDescription = accessibleLabel
-            },
-        shape = RoundedCornerShape(16.dp),
-        color = PlayCream,
+    Column(
+        modifier = modifier.fillMaxWidth(),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        Row(
-            modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
-            verticalAlignment = Alignment.CenterVertically,
+        FlowRow(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            Box(
-                modifier = Modifier
-                    .size(44.dp)
-                    .clip(CircleShape)
-                    .background(PlayCoral.copy(alpha = 0.14f)),
-                contentAlignment = Alignment.Center,
-            ) {
-                Icon(
-                    imageVector = Icons.Default.Pets,
-                    contentDescription = null,
-                    tint = PlayCoral,
-                    modifier = Modifier.size(26.dp),
+            BrandBlock(modifier = Modifier.align(Alignment.CenterVertically))
+            if (showStreak) {
+                StreakHeaderPill(
+                    rangerDays = rangerDays,
+                    modifier = Modifier
+                        .align(Alignment.CenterVertically)
+                        .heightIn(min = 56.dp),
                 )
             }
-            Spacer(Modifier.width(12.dp))
-            Column(Modifier.weight(1f)) {
-                Text(
-                    title,
-                    style = PlayType.Label.copy(fontSize = 17.sp, lineHeight = 21.sp),
-                    color = Ink,
-                )
-                Spacer(Modifier.height(1.dp))
-                Text(
-                    explanation,
-                    style = PlayType.BodyS.copy(fontSize = 13.sp, lineHeight = 17.sp),
-                    color = PlayroomColors.Muted,
-                )
-                Spacer(Modifier.height(4.dp))
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                ) {
-                    week.forEach { (day, label) ->
-                        val filled = day in rangerDays
-                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                            Box(
-                                modifier = Modifier
-                                    .size(22.dp)
-                                    .clip(CircleShape)
-                                    .background(if (filled) PlayCoral else PlayCoral.copy(alpha = 0.10f)),
-                                contentAlignment = Alignment.Center,
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Default.Pets,
-                                    contentDescription = null,
-                                    tint = if (filled) PlayCream else PlayMuted.copy(alpha = 0.5f),
-                                    modifier = Modifier.size(13.dp),
-                                )
-                            }
-                            Text(
-                                label,
-                                color = PlayMuted,
-                                fontWeight = FontWeight.SemiBold,
-                                fontSize = 10.sp,
-                                lineHeight = 12.sp,
-                            )
-                        }
-                    }
-                }
-            }
+            BalanceChips(
+                stars = starBalance,
+                coins = coinBalance,
+                modifier = Modifier.align(Alignment.CenterVertically),
+            )
         }
-    }
-
-    if (showDetails) {
-        RangerDaysDialog(
-            count = count,
-            onDismiss = { showDetails = false },
-        )
+        GreetingBlock(childName, Modifier.fillMaxWidth())
+        KeepsakesStrip(keepsakes)
+        if (offline) {
+            PlayOfflineChip(text = stringResource(R.string.home_offline_chip))
+        }
     }
 }
 
@@ -559,7 +459,6 @@ private fun BrandBlock(modifier: Modifier = Modifier) {
                 stringResource(R.string.home_brand),
                 style = PlayType.CardTitleS,
                 color = Ink,
-                maxLines = 1, overflow = TextOverflow.Ellipsis,
             )
             Text(
                 stringResource(R.string.home_playroom_label),
@@ -582,13 +481,11 @@ private fun GreetingBlock(childName: String, modifier: Modifier = Modifier) {
             ),
             style = PlayType.QuizQuestion,
             color = Ink,
-            maxLines = 1, overflow = TextOverflow.Ellipsis,
         )
         Text(
             stringResource(R.string.home_encouragement),
             style = PlayType.LabelS.copy(fontSize = 15.sp, lineHeight = 21.sp),
             color = PlayroomColors.KeepsakeHeading,
-            maxLines = 1, overflow = TextOverflow.Ellipsis,
         )
     }
 }

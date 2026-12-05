@@ -130,28 +130,42 @@ internal object PlayroomHomeTestTags {
     fun subject(id: String): String = "home_subject_$id"
 }
 
-// ─── Width classes (design.md §7.1) ───
-private enum class HomeWidthClass { Wide, Medium, Narrow, Compact }
+// ─── Width classes (DESIGN.md §9 / design.md §7.1) ───
+internal enum class HomeWidthClass { Wide, Medium, Narrow, Compact }
 
-@Composable
-private fun widthClassFor(maxWidth: Dp): HomeWidthClass = when {
+internal fun homeWidthClassFor(maxWidth: Dp): HomeWidthClass = when {
     maxWidth >= 1100.dp -> HomeWidthClass.Wide
     maxWidth >= 840.dp -> HomeWidthClass.Medium
     maxWidth >= 600.dp -> HomeWidthClass.Narrow
     else -> HomeWidthClass.Compact
 }
 
-/** Maximum subject columns given width class + font scale (§7.1, §7.2). */
-@Composable
-private fun maxColumns(widthClass: HomeWidthClass, maxWidth: Dp): Int {
-    val fontScale = LocalDensity.current.fontScale
+/**
+ * Two-column Arena + Quick Bits row (DESIGN.md §9):
+ * - Medium (840–1099 dp) and fontScale < 1.3: two equal columns with 16 dp gap
+ *   (at 840 dp minus 64 dp outer padding and 16 dp gap, each card is 380 dp wide).
+ * - Narrow (< 840 dp), Compact (< 600 dp), or fontScale >= 1.3: stack full width
+ *   so scaled text and trailing actions never clip.
+ */
+internal fun shouldUseTwoColumnFeatureRow(maxWidth: Dp, fontScale: Float): Boolean =
+    homeWidthClassFor(maxWidth) == HomeWidthClass.Medium && fontScale < 1.3f
+
+/**
+ * Maximum subject columns given width class + font scale (DESIGN.md §9, design.md §7.1–7.2):
+ * - fontScale >= 1.8: 1 column everywhere
+ * - fontScale >= 1.3: 2 columns at >= 720 dp, 1 column below 720 dp
+ * - fontScale < 1.3: 3 columns at Medium (840–1099 dp) and Wide fallback,
+ *   2 columns at Narrow (600–839 dp), 1 column at Compact (< 600 dp).
+ */
+internal fun subjectGridColumns(maxWidth: Dp, fontScale: Float): Int {
+    val widthClass = homeWidthClassFor(maxWidth)
     return when {
         fontScale >= 1.8f -> 1
-        fontScale >= 1.3f -> if (widthClass == HomeWidthClass.Compact) 1 else 2
+        fontScale >= 1.3f -> if (maxWidth >= 720.dp) 2 else 1
         else -> when (widthClass) {
             HomeWidthClass.Wide -> 3
-            HomeWidthClass.Medium -> 2
-            HomeWidthClass.Narrow -> if (maxWidth >= 720.dp) 2 else 1
+            HomeWidthClass.Medium -> 3
+            HomeWidthClass.Narrow -> 2
             HomeWidthClass.Compact -> 1
         }
     }
@@ -193,10 +207,10 @@ fun PlayroomHomeScreen(
             )
             .windowInsetsPadding(WindowInsets.safeDrawing),
     ) {
-        val widthClass = widthClassFor(maxWidth)
-        val columns = maxColumns(widthClass, maxWidth)
         val fontScale = LocalDensity.current.fontScale
         val fullWidth = maxWidth
+        val widthClass = homeWidthClassFor(fullWidth)
+        val columns = subjectGridColumns(fullWidth, fontScale)
         val isWide1a = widthClass == HomeWidthClass.Wide && fontScale < 1.3f
 
         if (isWide1a) {
@@ -249,14 +263,28 @@ fun PlayroomHomeScreen(
                 }
             }
         } else {
+            val contentState = state as? PlayroomHomeUiState.Content
+            val twoColumnFeatureRow = shouldUseTwoColumnFeatureRow(fullWidth, fontScale)
             Column(
                 modifier = Modifier
                     .fillMaxSize()
                     .padding(horizontal = if (fullWidth >= 600.dp) 32.dp else 16.dp, vertical = 16.dp),
             ) {
-                // The subject catalogue can be much taller than the viewport (and
-                // becomes taller still with Android text scaling). Keep the nav
-                // outside this scroll region so it remains reachable and visible.
+                PlayroomHeader(
+                    childName = contentState?.childName.orEmpty(),
+                    offline = contentState?.offline == true,
+                    wide = false,
+                    showStreak = contentState != null,
+                    rangerDays = contentState?.rangerDaysThisWeek.orEmpty(),
+                    starBalance = contentState?.starBalance ?: 0,
+                    coinBalance = contentState?.coinBalance ?: 0,
+                    keepsakes = contentState?.ownedKeepsakes.orEmpty(),
+                )
+
+                Spacer(Modifier.height(16.dp))
+
+                // Only the body (quest card through stickers/sanctuary preview)
+                // scrolls; header and bottom navigation stay fixed and reachable.
                 Column(
                     modifier = Modifier
                         .weight(1f)
@@ -264,15 +292,6 @@ fun PlayroomHomeScreen(
                         .verticalScroll(rememberScrollState()),
                     verticalArrangement = Arrangement.spacedBy(16.dp),
                 ) {
-                    PlayroomHeader(
-                        childName = (state as? PlayroomHomeUiState.Content)?.childName.orEmpty(),
-                        offline = (state as? PlayroomHomeUiState.Content)?.offline == true,
-                        wide = widthClass == HomeWidthClass.Wide && fontScale < 1.3f,
-                        starBalance = (state as? PlayroomHomeUiState.Content)?.starBalance ?: 0,
-                        coinBalance = (state as? PlayroomHomeUiState.Content)?.coinBalance ?: 0,
-                        keepsakes = (state as? PlayroomHomeUiState.Content)?.ownedKeepsakes.orEmpty(),
-                    )
-
                     when (state) {
                         is PlayroomHomeUiState.Loading -> LoadingPlaceholders(columns = columns)
                         is PlayroomHomeUiState.Error -> ErrorCard(
@@ -284,6 +303,7 @@ fun PlayroomHomeScreen(
                         is PlayroomHomeUiState.Content -> ContentLayout(
                             content = state,
                             columns = columns,
+                            twoColumnFeatureRow = twoColumnFeatureRow,
                             onSubjectClick = onSubjectClick,
                             onQuestAction = onQuestAction,
                             onQuestTargetClick = onQuestTargetClick,
@@ -413,6 +433,7 @@ private fun WideContentLayout(
 private fun ContentLayout(
     content: PlayroomHomeUiState.Content,
     columns: Int,
+    twoColumnFeatureRow: Boolean,
     onSubjectClick: (String) -> Unit,
     onQuestAction: (QuestAction) -> Unit,
     onQuestTargetClick: (QuestTargetUi) -> Unit,
@@ -457,20 +478,42 @@ private fun ContentLayout(
             modifier = Modifier.fillMaxWidth(),
         )
 
-        Spacer(Modifier.height(32.dp))
-        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            LearningStreakCard(content.rangerDaysThisWeek, Modifier.fillMaxWidth())
-            AssessmentArenaBannerCard(
-                onClick = onAssessmentsClick,
-                modifier = Modifier.fillMaxWidth(),
-            )
-            QuickBitsHomeCard(
-                onClick = onQuickBitsClick,
-                modifier = Modifier.fillMaxWidth(),
-            )
+        Spacer(Modifier.height(20.dp))
+        if (twoColumnFeatureRow) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(IntrinsicSize.Min),
+                horizontalArrangement = Arrangement.spacedBy(16.dp),
+                verticalAlignment = Alignment.Top,
+            ) {
+                AssessmentArenaBannerCard(
+                    onClick = onAssessmentsClick,
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxHeight(),
+                )
+                QuickBitsHomeCard(
+                    onClick = onQuickBitsClick,
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxHeight(),
+                )
+            }
+        } else {
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                AssessmentArenaBannerCard(
+                    onClick = onAssessmentsClick,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                QuickBitsHomeCard(
+                    onClick = onQuickBitsClick,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            }
         }
 
-        Spacer(Modifier.height(40.dp))
+        Spacer(Modifier.height(32.dp))
         Column(
             modifier = Modifier.fillMaxWidth(),
             verticalArrangement = Arrangement.spacedBy(12.dp),
@@ -482,7 +525,6 @@ private fun ContentLayout(
                     .semantics { heading() },
                 style = PlayType.CardTitle,
                 color = Ink,
-                maxLines = 2,
             )
             SubjectGrid(
                 subjects = content.subjects,

@@ -378,6 +378,7 @@ internal fun SubjectGrid(
                         firstFocus = subject.id == firstFocusId,
                         firstFocusRequester = firstFocusRequester,
                         onClick = { onSubjectClick(subject.id) },
+                        compactIllustration = columns >= 3,
                         modifier = Modifier.weight(1f),
                     )
                 }
@@ -396,6 +397,7 @@ private fun SubjectCard(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
     featured: Boolean = false,
+    compactIllustration: Boolean = false,
 ) {
     val accent = subjectAccent(subject.id)
     val pale = subjectPale(subject.id)
@@ -479,16 +481,21 @@ private fun SubjectCard(
                 verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {
                 // Top content row (baseline 132dp): illustration + text
+                val illustrationContainerSize = if (compactIllustration && !featured) 68.dp else 96.dp
+                val illustrationIconSize = if (compactIllustration && !featured) 60.dp else 88.dp
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Box(
-                        Modifier.size(96.dp).clip(RoundedCornerShape(16.dp)).background(pale, RoundedCornerShape(16.dp)),
+                        Modifier
+                            .size(illustrationContainerSize)
+                            .clip(RoundedCornerShape(16.dp))
+                            .background(pale, RoundedCornerShape(16.dp)),
                         contentAlignment = Alignment.Center,
                     ) {
                         Icon(
                             painterResource(subject.illustrationRes),
                             contentDescription = null,
                             tint = Color.Unspecified,
-                            modifier = Modifier.size(88.dp),
+                            modifier = Modifier.size(illustrationIconSize),
                         )
                     }
                     Spacer(Modifier.width(10.dp))
@@ -497,14 +504,12 @@ private fun SubjectCard(
                             subject.formalName,
                             style = PlayType.Label.copy(fontSize = 17.sp, lineHeight = 22.sp),
                             color = Ink,
-                            maxLines = 2, overflow = TextOverflow.Ellipsis, // never ellipsize formal name
                         )
                         Spacer(Modifier.height(2.dp))
                         Text(
                             subject.playfulName,
                             style = PlayType.LabelS.copy(fontSize = 15.sp, lineHeight = 20.sp),
                             color = Ink,
-                            maxLines = 1, overflow = TextOverflow.Ellipsis,
                         )
                     }
                 }
@@ -575,7 +580,6 @@ private fun SubjectCard(
                                 progressLabel,
                                 style = PlayType.LabelS.copy(fontSize = 15.sp),
                                 color = PlayroomColors.Muted,
-                                maxLines = 1,
                             )
                         }
                     }
