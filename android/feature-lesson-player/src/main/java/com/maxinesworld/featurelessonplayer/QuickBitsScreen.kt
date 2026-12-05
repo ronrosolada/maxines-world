@@ -539,11 +539,11 @@ private fun QuickBitsPlayerCard(
                             Brush.verticalGradient(
                                 colors = listOf(
                                     Color.Transparent,
-                                    Ink.copy(alpha = 0.65f),
+                                    Ink.copy(alpha = 0.55f),
                                 ),
                             ),
                         )
-                        .padding(start = 16.dp, end = 16.dp, top = 20.dp, bottom = 14.dp),
+                        .padding(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 14.dp),
                 ) {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
@@ -1007,7 +1007,7 @@ private fun UpNextVideoRow(
     ) {
         Box(
             modifier = Modifier
-                .size(width = 84.dp, height = 48.dp)
+                .size(width = 96.dp, height = 54.dp)
                 .clip(RoundedCornerShape(10.dp))
                 .background(categoryFallbackBrush(itemUi.item.category)),
             contentAlignment = Alignment.Center,
