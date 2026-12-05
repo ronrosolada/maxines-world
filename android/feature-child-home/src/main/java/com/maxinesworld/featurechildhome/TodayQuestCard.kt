@@ -173,172 +173,145 @@ internal fun WideTodayQuestCard(
             PlayType.Display.copy(fontSize = 32.sp, lineHeight = 36.sp)
         }
 
-        Row(
+        Column(
             modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.Bottom,
-            horizontalArrangement = Arrangement.spacedBy(10.dp),
         ) {
-            Column(
-                modifier = Modifier.weight(1f),
+            Text(
+                text = eyebrow,
+                style = PlayType.Eyebrow,
+                color = VillageTeal,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+
+            Spacer(Modifier.height(4.dp))
+            Text(
+                text = questTitle,
+                style = titleStyle,
+                color = Ink,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+            )
+
+            Spacer(Modifier.height(6.dp))
+            Text(
+                text = taskText,
+                style = PlayType.BodyL.copy(fontSize = 16.sp, lineHeight = 22.sp),
+                color = PlayroomColors.Muted,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+            )
+
+            Spacer(Modifier.height(12.dp))
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
+                val totalPaws = quest.pawPrintTotal.coerceAtLeast(1)
+                repeat(totalPaws) { index ->
+                    val isDone = index < quest.pawPrintsCompleted
+                    val isCurrent = index == quest.pawPrintsCompleted && !quest.isComplete
+                    val pawScale by animateFloatAsState(
+                        targetValue = if (isDone) 1f else 0.96f,
+                        animationSpec = if (reduceMotion) snap() else tween(240, easing = FastOutSlowInEasing),
+                        label = "widePawScale$index",
+                    )
+                    val fill = when {
+                        isDone -> SunshineGold
+                        isCurrent -> White
+                        else -> PlayroomColors.StickerLockedStart
+                    }
+                    val ring = when {
+                        isDone -> HeritageGold
+                        isCurrent -> VillageTeal
+                        else -> Color(0xFFE2DCCB)
+                    }
+                    val glyphTint = when {
+                        isDone -> PlayroomColors.KeepsakeHeading
+                        isCurrent -> VillageTeal
+                        else -> Color(0xFFCFC6B0)
+                    }
+                    Box(
+                        modifier = Modifier
+                            .size(34.dp)
+                            .graphicsLayer(scaleX = pawScale, scaleY = pawScale)
+                            .clip(CircleShape)
+                            .background(fill)
+                            .border(2.dp, ring, CircleShape),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        PawGlyph(color = glyphTint, size = 20.dp)
+                    }
+                }
+                Spacer(Modifier.width(4.dp))
                 Text(
-                    text = eyebrow,
-                    style = PlayType.Eyebrow,
-                    color = VillageTeal,
+                    text = if (quest.isComplete && quest.pawPrintTotal > 0) {
+                        stringResource(R.string.home_quest_all_paws_found, quest.pawPrintTotal)
+                    } else {
+                        stringResource(
+                            R.string.home_quest_paws_found,
+                            quest.pawPrintsCompleted,
+                            quest.pawPrintTotal,
+                        )
+                    },
+                    style = PlayType.Label,
+                    color = Ink,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
-
-                Spacer(Modifier.height(4.dp))
-                Text(
-                    text = questTitle,
-                    style = titleStyle,
-                    color = Ink,
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis,
-                )
-
-                Spacer(Modifier.height(6.dp))
-                Text(
-                    text = taskText,
-                    style = PlayType.BodyL.copy(fontSize = 16.sp, lineHeight = 22.sp),
-                    color = PlayroomColors.Muted,
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis,
-                )
-
-                Spacer(Modifier.height(12.dp))
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    val totalPaws = quest.pawPrintTotal.coerceAtLeast(1)
-                    repeat(totalPaws) { index ->
-                        val isDone = index < quest.pawPrintsCompleted
-                        val isCurrent = index == quest.pawPrintsCompleted && !quest.isComplete
-                        val pawScale by animateFloatAsState(
-                            targetValue = if (isDone) 1f else 0.96f,
-                            animationSpec = if (reduceMotion) snap() else tween(240, easing = FastOutSlowInEasing),
-                            label = "widePawScale$index",
-                        )
-                        val fill = when {
-                            isDone -> SunshineGold
-                            isCurrent -> White
-                            else -> PlayroomColors.StickerLockedStart
-                        }
-                        val ring = when {
-                            isDone -> HeritageGold
-                            isCurrent -> VillageTeal
-                            else -> Color(0xFFE2DCCB)
-                        }
-                        val glyphTint = when {
-                            isDone -> PlayroomColors.KeepsakeHeading
-                            isCurrent -> VillageTeal
-                            else -> Color(0xFFCFC6B0)
-                        }
-                        Box(
-                            modifier = Modifier
-                                .size(34.dp)
-                                .graphicsLayer(scaleX = pawScale, scaleY = pawScale)
-                                .clip(CircleShape)
-                                .background(fill)
-                                .border(2.dp, ring, CircleShape),
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            PawGlyph(color = glyphTint, size = 20.dp)
-                        }
-                    }
-                    Spacer(Modifier.width(4.dp))
-                    Text(
-                        text = if (quest.isComplete && quest.pawPrintTotal > 0) {
-                            stringResource(R.string.home_quest_all_paws_found, quest.pawPrintTotal)
-                        } else {
-                            stringResource(
-                                R.string.home_quest_paws_found,
-                                quest.pawPrintsCompleted,
-                                quest.pawPrintTotal,
-                            )
-                        },
-                        style = PlayType.Label,
-                        color = Ink,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                }
-
-                Spacer(Modifier.height(14.dp))
-                QuestActionAndRewardLayout(
-                    modifier = Modifier.fillMaxWidth(),
-                    action = {
-                        if (pendingHomePhrase != null) {
-                            HoldToConfirmButton(
-                                text = stringResource(R.string.home_phrase_hold_confirm),
-                                onConfirm = { onQuestTargetClick(pendingHomePhrase) },
-                                modifier = Modifier.widthIn(min = 180.dp),
-                            )
-                        } else {
-                            PlayPrimaryButton(
-                                text = buttonText,
-                                onClick = { onQuestAction(quest.buttonAction) },
-                            )
-                        }
-                    },
-                    reward = {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        ) {
-                            Image(
-                                painter = painterResource(R.drawable.animal_tamaraw),
-                                contentDescription = null,
-                                contentScale = ContentScale.Fit,
-                                colorFilter = if (rewardEarned) null else grayscaleFilter,
-                                modifier = Modifier
-                                    .size(38.dp)
-                                    .alpha(if (rewardEarned) 1f else 0.5f),
-                            )
-                            Text(
-                                text = rewardText,
-                                style = PlayType.LabelS.copy(lineHeight = 17.sp),
-                                color = PlayroomColors.Muted,
-                                modifier = Modifier.weight(1f, fill = false),
-                            )
-                        }
-                    },
-                )
-
-                if (quest.targets.isNotEmpty()) {
-                    Spacer(Modifier.height(8.dp))
-                    Text(
-                        text = stringResource(R.string.home_quest_see_steps),
-                        style = PlayType.LabelS,
-                        color = VillageTeal,
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(8.dp))
-                            .clickable(role = Role.Button) { showStepsDialog = true }
-                            .padding(vertical = 2.dp),
-                    )
-                }
             }
 
-            Box(
-                modifier = Modifier
-                    .width(200.dp)
-                    .height(216.dp),
-                contentAlignment = Alignment.BottomCenter,
-            ) {
-                Box(
+            Spacer(Modifier.height(14.dp))
+            QuestActionAndRewardLayout(
+                modifier = Modifier.fillMaxWidth(),
+                action = {
+                    if (pendingHomePhrase != null) {
+                        HoldToConfirmButton(
+                            text = stringResource(R.string.home_phrase_hold_confirm),
+                            onConfirm = { onQuestTargetClick(pendingHomePhrase) },
+                            modifier = Modifier.widthIn(min = 180.dp),
+                        )
+                    } else {
+                        PlayPrimaryButton(
+                            text = buttonText,
+                            onClick = { onQuestAction(quest.buttonAction) },
+                        )
+                    }
+                },
+                reward = {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        Image(
+                            painter = painterResource(R.drawable.animal_tamaraw),
+                            contentDescription = null,
+                            contentScale = ContentScale.Fit,
+                            colorFilter = if (rewardEarned) null else grayscaleFilter,
+                            modifier = Modifier
+                                .size(38.dp)
+                                .alpha(if (rewardEarned) 1f else 0.5f),
+                        )
+                        Text(
+                            text = rewardText,
+                            style = PlayType.LabelS.copy(lineHeight = 17.sp),
+                            color = PlayroomColors.Muted,
+                            modifier = Modifier.weight(1f, fill = false),
+                        )
+                    }
+                },
+            )
+
+            if (quest.targets.isNotEmpty()) {
+                Spacer(Modifier.height(8.dp))
+                Text(
+                    text = stringResource(R.string.home_quest_see_steps),
+                    style = PlayType.LabelS,
+                    color = VillageTeal,
                     modifier = Modifier
-                        .padding(bottom = 20.dp)
-                        .size(180.dp)
-                        .clip(CircleShape)
-                        .background(Color(0xFFFFE5A1)),
-                )
-                Image(
-                    painter = painterResource(R.drawable.mw_mascot_guide),
-                    contentDescription = null,
-                    contentScale = ContentScale.Fit,
-                    modifier = Modifier.size(200.dp),
+                        .clip(RoundedCornerShape(8.dp))
+                        .clickable(role = Role.Button) { showStepsDialog = true }
+                        .padding(vertical = 2.dp),
                 )
             }
         }
@@ -736,62 +709,48 @@ internal fun TodayQuestCard(
                 modifier = Modifier.padding(24.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Box(
-                        Modifier.size(56.dp).clip(CircleShape).background(Color.White, CircleShape),
-                        contentAlignment = Alignment.Center,
+                Column(Modifier.fillMaxWidth()) {
+                    Text(
+                        taskText,
+                        color = PlayInk,
+                        fontWeight = FontWeight.SemiBold,
+                        fontSize = 16.sp, lineHeight = 23.sp,
+                        maxLines = 3, overflow = TextOverflow.Ellipsis,
+                    )
+                    Spacer(Modifier.height(6.dp))
+                    // Animated paw bar: each newly-earned paw pops (scale) as pawPrintsCompleted grows.
+                    // Reduced-motion: snap, no pop. Idle twinkle on complete handled below.
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        Icon(
-                            painterResource(R.drawable.mw_mascot_guide),
-                            contentDescription = null,
-                            tint = Color.Unspecified,
-                            modifier = Modifier.size(52.dp),
-                        )
-                    }
-                    Spacer(Modifier.width(12.dp))
-                    Column(Modifier.weight(1f)) {
-                        Text(
-                            taskText,
-                            color = PlayInk,
-                            fontWeight = FontWeight.SemiBold,
-                            fontSize = 16.sp, lineHeight = 23.sp,
-                            maxLines = 3, overflow = TextOverflow.Ellipsis,
-                        )
-                        Spacer(Modifier.height(6.dp))
-                        // Animated paw bar: each newly-earned paw pops (scale) as pawPrintsCompleted grows.
-                        // Reduced-motion: snap, no pop. Idle twinkle on complete handled below.
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                                repeat(quest.pawPrintTotal) { i ->
-                                    val filled = i < quest.pawPrintsCompleted
-                                    val reduceMotionQuest = LocalAnimationsDisabled.current
-                                    val pawScale by animateFloatAsState(
-                                        targetValue = if (filled) 1f else 0.95f,
-                                        animationSpec = if (reduceMotionQuest) snap() else tween(
-                                            durationMillis = 240,
-                                            easing = FastOutSlowInEasing,
-                                        ),
-                                        label = "pawScale$i",
+                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            repeat(quest.pawPrintTotal) { i ->
+                                val filled = i < quest.pawPrintsCompleted
+                                val reduceMotionQuest = LocalAnimationsDisabled.current
+                                val pawScale by animateFloatAsState(
+                                    targetValue = if (filled) 1f else 0.95f,
+                                    animationSpec = if (reduceMotionQuest) snap() else tween(
+                                        durationMillis = 240,
+                                        easing = FastOutSlowInEasing,
+                                    ),
+                                    label = "pawScale$i",
+                                )
+                                // Only pop the paw that just filled: stagger hint via index
+                                Box(Modifier.graphicsLayer(scaleX = if (!reduceMotionQuest && filled) pawScale else 1f, scaleY = if (!reduceMotionQuest && filled) pawScale else 1f)) {
+                                    PawGlyph(
+                                        if (filled) PlayTeal else PlayInk.copy(alpha = 0.18f),
+                                        size = 18.dp,
                                     )
-                                    // Only pop the paw that just filled: stagger hint via index
-                                    Box(Modifier.graphicsLayer(scaleX = if (!reduceMotionQuest && filled) pawScale else 1f, scaleY = if (!reduceMotionQuest && filled) pawScale else 1f)) {
-                                        PawGlyph(
-                                            if (filled) PlayTeal else PlayInk.copy(alpha = 0.18f),
-                                            size = 18.dp,
-                                        )
-                                    }
                                 }
                             }
-                            Spacer(Modifier.width(10.dp))
-                            Text(
-                                "${quest.pawPrintsCompleted} of ${quest.pawPrintTotal}",
-                                color = PlayMuted,
-                                fontWeight = FontWeight.Bold,
-                                fontSize = 15.sp, lineHeight = 18.sp,
-                            )
                         }
+                        Spacer(Modifier.width(10.dp))
+                        Text(
+                            "${quest.pawPrintsCompleted} of ${quest.pawPrintTotal}",
+                            color = PlayMuted,
+                            fontWeight = FontWeight.Bold,
+                            fontSize = 15.sp, lineHeight = 18.sp,
+                        )
                     }
                 }
 
@@ -811,7 +770,7 @@ internal fun TodayQuestCard(
                             contentDescription = if (quest.godModeEnabled) {
                                 "Parent mode: Playground and all rewards unlocked"
                             } else if (quest.sanctuaryComplete) {
-                                "Reward: five minute play break; Milo's home is complete"
+                                "Reward: five minute play break; your sanctuary is complete"
                             } else if (quest.isComplete) {
                                 "Reward earned: sanctuary piece and five minute play break"
                             } else if (quest.task == QuestTaskCopy.Unavailable) {

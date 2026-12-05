@@ -15,7 +15,7 @@ object SanctuaryCatalog {
         SanctuaryPiece(
             id = "sanctuary-meadow",
             name = "Sunny Meadow",
-            description = "A bright place for Milo's friends to rest.",
+            description = "A bright place for wildlife friends to rest.",
             iconKey = "meadow",
             residentWildlife = listOf("Tamaraw", "Calamian Deer", "Visayan Spotted Deer"),
             funFact = "The sunny meadow is open and warm, giving grazing animals plenty of fresh grass!",

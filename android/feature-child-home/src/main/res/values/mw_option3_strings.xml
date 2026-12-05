@@ -28,7 +28,7 @@
     <string name="home_choose_subject">Choose a subject</string>
     <string name="home_explore_subjects">Explore subjects</string>
     <string name="home_quest_task_parent">Parent mode: the Playground and all rewards are unlocked!</string>
-    <string name="home_quest_task_complete">Today’s mission is complete — Milo’s sanctuary is growing!</string>
+    <string name="home_quest_task_complete">Today’s mission is complete — your sanctuary is growing!</string>
     <string name="home_quest_task_incomplete">Complete %1$d learning adventures today.</string>
     <string name="home_quest_unavailable">Today’s video mission is not ready yet. Try again when the video list is available.</string>
     <string name="home_quest_open_playground">Open Playground</string>
@@ -39,22 +39,22 @@
     <string name="home_quest_reward_earned">Reward earned: a sanctuary piece + 5-minute play break</string>
     <string name="home_quest_reward_pending">Reward after all %1$d adventures: a sanctuary piece + 5-minute play break</string>
     <string name="home_quest_reward_unavailable">Video mission reward details will appear when the video list is ready.</string>
-    <string name="home_quest_reward_sanctuary_complete">Reward: a 5-minute play break — Milo’s home is complete!</string>
+    <string name="home_quest_reward_sanctuary_complete">Reward: a 5-minute play break — your sanctuary is complete!</string>
     <string name="home_video_lessons">Video Lessons</string>
     <string name="home_video_lessons_description">Download and watch optional lessons offline</string>
     <string name="home_open">Open</string>
-    <string name="home_milo_decorations">Milo’s decorations</string>
+    <string name="home_milo_decorations">Today’s decorations</string>
     <string name="home_sticker_book">Wildlife Stickers</string>
     <string name="home_open_field_guide">Open Field Guide</string>
     <string name="home_collected">%1$d / %2$d collected</string>
-    <string name="home_sanctuary_title">Milo’s Wildlife Sanctuary</string>
+    <string name="home_sanctuary_title">Wildlife Sanctuary</string>
     <string name="home_sanctuary_piece_count">%1$d / %2$d places added</string>
-    <string name="home_sanctuary_subtitle">Build Milo’s home by finishing today’s %1$d lessons.</string>
-    <string name="home_sanctuary_board_title">Milo’s home</string>
+    <string name="home_sanctuary_subtitle">Build your sanctuary by finishing today’s %1$d lessons.</string>
+    <string name="home_sanctuary_board_title">Sanctuary board</string>
     <string name="home_sanctuary_next_reward">Next place to add</string>
     <string name="home_sanctuary_locked_place">Locked</string>
     <string name="home_sanctuary_earn_hint">Finish all %1$d lessons in Today’s mission to add this place.</string>
-    <string name="home_sanctuary_complete">Milo’s home is complete! You built every place.</string>
+    <string name="home_sanctuary_complete">Your sanctuary is complete! You built every place.</string>
     <string name="home_sanctuary_workshop">Sanctuary Workshop</string>
     <string name="home_not_started">Not started</string>
     <string name="home_complete">Complete</string>
@@ -75,7 +75,7 @@
     <string name="home_mystery_sticker">Mystery sticker, locked</string>
     <string name="home_no_stickers">No stickers yet</string>
     <string name="home_loading">Loading your adventures…</string>
-    <string name="home_loading_hint">Milo is getting your adventures ready.</string>
+    <string name="home_loading_hint">Getting your adventures ready.</string>
     <string name="home_opening">Opening</string>
     <string name="home_offline_chip">Offline</string>
     <string name="home_playroom_label">PLAYROOM</string>
@@ -130,7 +130,7 @@
         <item quantity="other">%d stars</item>
     </plurals>
     <string name="nav_sanctuary">Sanctuary</string>
-    <string name="nav_sanctuary_description">Milo’s Sanctuary</string>
+    <string name="nav_sanctuary_description">Wildlife Sanctuary</string>
     <string name="home_greeting_morning">Good morning, %1$s</string>
     <string name="home_greeting_morning_fallback">Good morning</string>
     <string name="home_greeting_afternoon">Good afternoon, %1$s</string>
@@ -151,9 +151,9 @@
     <string name="state_offline_chip">You’re offline. Saved lessons still work</string>
     <string name="state_coming_soon">Coming soon</string>
 
-    <!-- Milo's Sanctuary (mockup 2e, DESIGN.md §8 & Appendix A) -->
-    <string name="sanctuary_title">Milo’s Sanctuary</string>
-    <string name="sanctuary_title_filipino">Tahanan ni Milo</string>
+    <!-- Wildlife Sanctuary (mockup 2e, DESIGN.md §8 & Appendix A) -->
+    <string name="sanctuary_title">Wildlife Sanctuary</string>
+    <string name="sanctuary_title_filipino">Santuwaryo ng Kalikasan</string>
     <plurals name="sanctuary_friends_visiting">
         <item quantity="one">%d wildlife friend visiting</item>
         <item quantity="other">%d wildlife friends visiting</item>
@@ -173,7 +173,6 @@
     <string name="sanctuary_care_prompt_filipino">Pumili ng pagkain, saka i-tap ang hayop</string>
     <string name="sanctuary_treat_ready">%1$s ready! Now tap a wildlife friend.</string>
     <string name="sanctuary_treat_ready_filipino">Handa na ang %1$s! I-tap ang isang kaibigang hayop.</string>
-    <string name="sanctuary_milo_description">Milo. Tap to talk or gently swipe over his head to pet him.</string>
     <string name="sanctuary_milo_welcome_empty">Keep learning and wildlife friends will visit!</string>
     <string name="sanctuary_milo_welcome_empty_filipino">Magpatuloy sa pag-aaral at bibisita ang mga kaibigang hayop!</string>
     <plurals name="sanctuary_milo_welcome_visiting">
@@ -181,12 +180,10 @@
         <item quantity="other">We have %d wildlife friends visiting today!</item>
     </plurals>
     <string name="sanctuary_milo_welcome_visiting_filipino">May %d tayong kaibigang hayop na bumibisita ngayon!</string>
-    <string name="sanctuary_milo_pet_english">Prrrr! Thank you for the pets!</string>
-    <string name="sanctuary_milo_pet_filipino">Prrrr! Salamat sa lambing!</string>
-    <string name="sanctuary_decorations_heading">Milo’s decorations</string>
-    <string name="sanctuary_decorations_heading_filipino">Mga palamuti ni Milo</string>
-    <string name="sanctuary_decoration_description">Milo’s decoration: %1$s</string>
-    <string name="sanctuary_decoration_description_filipino">Palamuti ni Milo: %1$s</string>
+    <string name="sanctuary_decorations_heading">Sanctuary decorations</string>
+    <string name="sanctuary_decorations_heading_filipino">Mga palamuti sa santuwaryo</string>
+    <string name="sanctuary_decoration_description">Sanctuary decoration: %1$s</string>
+    <string name="sanctuary_decoration_description_filipino">Palamuti sa santuwaryo: %1$s</string>
     <string name="sanctuary_listen">Listen</string>
     <string name="sanctuary_listen_filipino">Pakinggan</string>
     <string name="sanctuary_close">Close</string>

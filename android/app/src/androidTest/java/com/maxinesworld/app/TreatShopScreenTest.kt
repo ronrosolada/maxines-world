@@ -33,7 +33,7 @@ class TreatShopScreenTest {
         }
         composeRule.waitForIdle()
 
-        composeRule.onNodeWithText("Milo's Sanctuary Workshop").assertIsDisplayed()
+        composeRule.onNodeWithText("Sanctuary Workshop").assertIsDisplayed()
         composeRule.onNodeWithText("10 sanctuary tokens").assertIsDisplayed()
         composeRule.onNodeWithText("Fish Treat Basket").assertIsDisplayed()
         composeRule.onNodeWithText("5 tokens").assertIsDisplayed()
@@ -55,7 +55,7 @@ class TreatShopScreenTest {
         composeRule.waitForIdle()
 
         // Every item exposes its own accessible, non-emoji artwork.
-        listOf("Fish Treat Basket", "Cozy Milo Cushion", "Starry Food Bowl").forEach { item ->
+        listOf("Fish Treat Basket", "Cozy Cushion", "Starry Food Bowl").forEach { item ->
             composeRule.onNode(hasScrollAction()).performScrollToNode(hasContentDescription(item))
             composeRule.onNodeWithContentDescription(item).assertIsDisplayed()
         }
@@ -68,7 +68,7 @@ class TreatShopScreenTest {
                 TreatShopContent(
                     state = TreatShopUiState(
                         coins = 10,
-                        message = "Fish Treat Basket is now part of Milo's sanctuary.",
+                        message = "Fish Treat Basket is now part of your sanctuary.",
                     ),
                     onBack = {},
                     onPurchase = {},
@@ -77,7 +77,7 @@ class TreatShopScreenTest {
         }
         composeRule.waitForIdle()
 
-        composeRule.onNodeWithText("Fish Treat Basket is now part of Milo's sanctuary.")
+        composeRule.onNodeWithText("Fish Treat Basket is now part of your sanctuary.")
             .assertIsDisplayed()
     }
 }

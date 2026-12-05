@@ -26,18 +26,18 @@ object TreatShopCatalog {
         TreatShopItem(
             id = "fish-treat-basket",
             name = "Fish Treat Basket",
-            description = "A cheerful basket for Milo's sanctuary.",
+            description = "A cheerful basket for the sanctuary.",
             cost = 5,
             iconKey = "basket",
-            perk = "Cosmetic decoration for Milo's home",
+            perk = "Cosmetic decoration for the sanctuary",
         ),
         TreatShopItem(
             id = "cozy-milo-cushion",
-            name = "Cozy Milo Cushion",
-            description = "A soft place for Milo to nap after exploring.",
+            name = "Cozy Cushion",
+            description = "A soft place to rest after exploring.",
             cost = 8,
             iconKey = "cushion",
-            perk = "Cosmetic decoration for Milo's home",
+            perk = "Cosmetic decoration for the sanctuary",
         ),
         TreatShopItem(
             id = "starry-food-bowl",
@@ -45,7 +45,7 @@ object TreatShopCatalog {
             description = "A shiny bowl for a thoughtful animal friend.",
             cost = 12,
             iconKey = "bowl",
-            perk = "Cosmetic decoration for Milo's home",
+            perk = "Cosmetic decoration for the sanctuary",
         ),
     )
 

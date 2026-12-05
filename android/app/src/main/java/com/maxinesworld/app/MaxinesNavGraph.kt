@@ -425,7 +425,6 @@ fun MaxinesNavGraph(navController: NavHostController) {
             AssessmentArenaRoute(
                 onBack = { navController.popBackStack() },
                 viewModel = arenaViewModel,
-                mascotRes = com.maxinesworld.featurechildhome.R.drawable.mw_mascot_guide,
                 subjectArtRes = { subjectKey ->
                     when (subjectKey.trim().lowercase()) {
                         "mathematics", "math" -> com.maxinesworld.featurechildhome.R.drawable.mw_subject_math_number_fun
@@ -497,7 +496,6 @@ fun MaxinesNavGraph(navController: NavHostController) {
                     navController.navigate(Routes.wildlifeFieldGuide(childId, badgeId))
                 },
                 subjectArtRes = subjectArtRes,
-                mascotRes = com.maxinesworld.featurechildhome.R.drawable.mw_mascot_guide,
                 starBalance = starBalance,
             )
         }

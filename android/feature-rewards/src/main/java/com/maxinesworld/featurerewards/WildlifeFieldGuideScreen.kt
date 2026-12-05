@@ -532,7 +532,7 @@ fun BadgeRevealScreen(
                             Text("You finished your very first lesson!", fontSize = 18.sp,
                                 color = Ink.copy(alpha = 0.7f), textAlign = TextAlign.Center)
                             Spacer(Modifier.height(8.dp))
-                            Text("Milo is cheering for you!", fontSize = 16.sp,
+                            Text("Great job getting started!", fontSize = 16.sp,
                                 color = VillageTeal, textAlign = TextAlign.Center)
                         } else {
                             Text("Wildlife Expedition Complete!", fontWeight = FontWeight.Bold, fontSize = 26.sp, color = VillageTeal, textAlign = TextAlign.Center)
@@ -565,24 +565,30 @@ fun BadgeRevealScreen(
                         Text("Discovering...", fontSize = 18.sp, color = accent, fontWeight = FontWeight.Medium)
                     }
                     2 -> {
-                        // MiloCelebration exposes only isMilestone and owns its fixed six-sparkle
-                        // overlay; the outer confetti above is reduced for light badge reveals.
-                        MiloCelebration(
-                            badgeBiomeColor = accent,
-                            isMilestone = isMilestone,
-                            modifier = Modifier.size(220.dp),
-                        )
-                        Spacer(Modifier.height(10.dp))
-                        // Bouncy pop-in sticker token (kept beneath Milo for taxonomy)
-                        Box(Modifier.size(112.dp)
-                            .graphicsLayer { scaleX = popScale; scaleY = popScale }
-                            .clip(CircleShape).background(accent.copy(alpha = 0.12f)),
-                            contentAlignment = Alignment.Center) {
-                            BadgeArtwork(
-                                badge = badge,
-                                modifier = Modifier.size(84.dp),
-                                fallbackTint = accent,
+                        // Neutral celebration ring + orbiting sparkles framing the revealed sticker.
+                        Box(
+                            modifier = Modifier.size(200.dp),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            MiloCelebration(
+                                badgeBiomeColor = accent,
+                                isMilestone = isMilestone,
+                                modifier = Modifier.fillMaxSize(),
                             )
+                            Box(
+                                Modifier
+                                    .size(112.dp)
+                                    .graphicsLayer { scaleX = popScale; scaleY = popScale }
+                                    .clip(CircleShape)
+                                    .background(accent.copy(alpha = 0.12f)),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                BadgeArtwork(
+                                    badge = badge,
+                                    modifier = Modifier.size(84.dp),
+                                    fallbackTint = accent,
+                                )
+                            }
                         }
                         Spacer(Modifier.height(16.dp))
                         Text(badge.title, style = PlayType.CardTitle, color = Ink, textAlign = TextAlign.Center)

@@ -11,9 +11,9 @@ class ArenaExperiencePolicyTest {
             val copy = arenaCopy(language)
             assertTrue(copy.isFilipino)
             assertEquals("Tama! Napakagaling!", copy.correctHeader)
-            assertEquals("Pahiwatig ni Milo:", copy.clueHeader)
+            assertEquals("Pahiwatig:", copy.clueHeader)
             assertEquals("Tama! ", copy.correctTtsPrefix)
-            assertEquals("Pahiwatig ni Milo: ", copy.clueTtsPrefix)
+            assertEquals("Pahiwatig: ", copy.clueTtsPrefix)
             assertEquals("Tingnan ang Sagot", copy.checkAnswer)
             assertEquals("Susunod na tanong", copy.nextQuestion)
             assertEquals("Tapusin ang pagsusulit", copy.finishQuiz)
@@ -32,7 +32,7 @@ class ArenaExperiencePolicyTest {
             val copy = arenaCopy(language)
             assertFalse(copy.isFilipino)
             assertEquals("Correct! Awesome job!", copy.correctHeader)
-            assertEquals("Milo's learning clue:", copy.clueHeader)
+            assertEquals("Learning clue:", copy.clueHeader)
             assertEquals("Check Answer", copy.checkAnswer)
             assertEquals("en-US", copy.ttsLanguage)
             assertEquals("Listen", copy.listen)
@@ -80,10 +80,10 @@ class ArenaExperiencePolicyTest {
     @Test fun `Sanctuary copy localizes descriptions`() {
         assertEquals("Mga token ng santuwaryo", sanctuaryTokensDescription("filipino"))
         assertEquals(
-            "Nagkaroon ng bagong gamit ang santuwaryo ni Milo: Puno",
+            "Nagkaroon ng bagong gamit ang santuwaryo: Puno",
             sanctuaryGainedDescription("fil-PH", "Puno"),
         )
         assertEquals("Sanctuary tokens", sanctuaryTokensDescription("english"))
-        assertEquals("Milo's sanctuary gained: Tree", sanctuaryGainedDescription("english", "Tree"))
+        assertEquals("Sanctuary gained: Tree", sanctuaryGainedDescription("english", "Tree"))
     }
 }

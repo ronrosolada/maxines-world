@@ -136,27 +136,16 @@ internal object SanctuarySceneColors {
     val next = Color(0xFF9FB8AD)
 }
 
-/** Milo's spot in the scene — drawn on top of the meadow, front-left. */
-internal val miloSanctuarySlot = SanctuarySlot(
-    pieceId = "milo",
-    xFraction = 0.17f,
-    yFraction = 0.55f,
-    sizeFraction = 0.34f,
-    tint = Color(0xFFFFB84D),
-)
-
 /**
- * A living scene for Milo's Wildlife Sanctuary (design.md §2).
+ * A living scene for the Wildlife Sanctuary (design.md §2).
  *
- * The daily quest promise — "grow Milo's sanctuary" — finally becomes
- * something the child can see: each earned piece is placed in the meadow,
- * the next piece previews in an outline slot, and Milo stands guard.
+ * Each earned piece is placed in the meadow and the next piece previews
+ * in an outline slot.
  */
 @Composable
 fun SanctuaryScene(
     sanctuary: SanctuaryUi,
     onPieceClick: (SanctuaryPieceUi) -> Unit = {},
-    onMiloClick: () -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     val earnedIds = earnedSlotIds(sanctuary.visiblePieces)
@@ -165,8 +154,6 @@ fun SanctuaryScene(
     val nextSlot = nextSanctuarySlot()
     val showNext = sanctuary.nextPiece != null && earnedIds.size < sanctuary.totalPieces
     val reduceMotion = LocalAnimationsDisabled.current
-    var miloBounced by remember { mutableStateOf(false) }
-    var miloSpeechBubble by remember { mutableStateOf<String?>(null) }
     // Sanctuary arrival: fly-in bouncy pop for the most-recently earned piece (last in visiblePieces = newest).
     // Pure composition-local gated; re-triggers when visiblePieces grows.
     val arrivalId = sanctuary.visiblePieces.lastOrNull()?.id
@@ -196,23 +183,8 @@ fun SanctuaryScene(
         }
     }
 
-    val miloScale by animateFloatAsState(
-        targetValue = if (miloBounced) 1.25f else 1.0f,
-        animationSpec = if (reduceMotion) snap() else tween(180),
-        label = "miloBounce",
-    )
-
-    val miloQuotes = remember {
-        listOf(
-            "Salamat sa pag-aaral! Milo loves our sanctuary!",
-            "Look how peaceful our nature home is!",
-            "Great job today! Every lesson helps our wildlife friends!",
-            "Milo is happy to protect Philippine animals with you!",
-        )
-    }
-
     val sceneDescription = buildString {
-        append("Milo's Wildlife Sanctuary. ")
+        append("Wildlife Sanctuary. ")
         if (earnedIds.isNotEmpty()) {
             append("Placed: ")
             append(sanctuary.visiblePieces.joinToString { it.name })
@@ -292,20 +264,8 @@ fun SanctuaryScene(
             }
         }
 
-        // Milo, drawn last so he stands in front of the meadow. P1 fix: continuous infinite bob/twinkle
-        // replaced by static idle (arrival pop covers delight); respects reducedMotion and avoids motion sickness on home.
-        val reduceMotionSanctuary = LocalAnimationsDisabled.current
-        val idleOffset = 0f
         // Next-piece: static 1f; the slot itself uses arrivalScale when newly earned, otherwise still.
         val nextPulse = 1f
-        val bounceScale by animateFloatAsState(
-            targetValue = if (miloBounced) 1.22f else 1.0f,
-            animationSpec = if (reduceMotionSanctuary) snap() else spring(
-                dampingRatio = Spring.DampingRatioMediumBouncy,
-                stiffness = Spring.StiffnessMediumLow
-            ),
-            label = "MiloBounce"
-        )
 
         if (showNext && sanctuary.nextPiece != null) {
             Box(
@@ -339,70 +299,6 @@ fun SanctuaryScene(
                             .padding(4.dp),
                     )
                 }
-            }
-        }
-
-        Box(
-            Modifier
-                .size(slotSize(miloSanctuarySlot))
-                .offset(
-                    x = (sceneWidth * miloSanctuarySlot.xFraction - slotSize(miloSanctuarySlot) / 2)
-                        .coerceIn(0.dp, sceneWidth),
-                    y = (sceneHeight * miloSanctuarySlot.yFraction - slotSize(miloSanctuarySlot) / 2 + idleOffset.dp)
-                        .coerceIn(0.dp, sceneHeight),
-                )
-                .graphicsLayer {
-                    scaleX = bounceScale
-                    scaleY = bounceScale
-                }
-                .clip(CircleShape)
-                .background(Color.White)
-                .border(3.dp, Color.White, CircleShape)
-                .clickable {
-                    miloBounced = true
-                    miloSpeechBubble = miloQuotes.random()
-                    onMiloClick()
-                }
-                .semantics {
-                    role = androidx.compose.ui.semantics.Role.Button
-                    contentDescription = "Milo, the sanctuary cat. Tap for an encouraging word."
-                },
-            contentAlignment = Alignment.Center,
-        ) {
-            Image(
-                painter = painterResource(R.drawable.mw_mascot_guide),
-                contentDescription = "Milo, the sanctuary cat",
-                contentScale = ContentScale.Crop,
-                modifier = Modifier
-                    .fillMaxSize()
-                    .clip(CircleShape),
-            )
-        }
-
-        // Milo Speech Bubble Overlay when tapped
-        miloSpeechBubble?.let { quote ->
-            LaunchedEffect(quote) {
-                kotlinx.coroutines.delay(300)
-                miloBounced = false
-                kotlinx.coroutines.delay(2700)
-                miloSpeechBubble = null
-            }
-            androidx.compose.material3.Surface(
-                shape = androidx.compose.foundation.shape.RoundedCornerShape(12.dp),
-                color = Color.White.copy(alpha = 0.95f),
-                border = androidx.compose.foundation.BorderStroke(1.dp, Color(0xFF087F83)),
-                modifier = Modifier
-                    .offset(x = 12.dp, y = 8.dp)
-                    .widthIn(max = 240.dp)
-                    .padding(4.dp)
-            ) {
-                Text(
-                    text = "🐾 \"$quote\"",
-                    style = MaterialTheme.typography.labelSmall,
-                    fontWeight = FontWeight.Bold,
-                    color = Color(0xFF183B4A),
-                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 6.dp)
-                )
             }
         }
     }

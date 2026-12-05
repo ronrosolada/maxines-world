@@ -29,14 +29,14 @@ internal fun isFilipinoArena(language: String?): Boolean {
 internal fun arenaCopy(language: String?): ArenaCopy {
     val filipino = isFilipinoArena(language)
     return if (filipino) ArenaCopy(
-        true, "Tama! Napakagaling!", "Pahiwatig ni Milo:", "Tama! ", "Pahiwatig ni Milo: ",
+        true, "Tama! Napakagaling!", "Pahiwatig:", "Tama! ", "Pahiwatig: ",
         "Basahing mabuti ang bawat pagpipilian at alisin ang mga hindi tumutugma sa tanong.",
         "Tingnan ang Sagot", "Susunod na tanong", "Tapusin ang pagsusulit", "Muling subukan",
         "Balikan ang mga pahiwatig", "fil-PH", "Sagot", "Pakinggan", "Basahin ang Paliwanag",
         "Pahiwatig", "Itago ang Pahiwatig",
         "Walang boses na naka-install para sa Filipino. Basahin natin nang sabay!",
     ) else ArenaCopy(
-        false, "Correct! Awesome job!", "Milo's learning clue:", "Correct! ", "Milo's Learning Clue: ",
+        false, "Correct! Awesome job!", "Learning clue:", "Correct! ", "Learning clue: ",
         "Read each choice carefully and eliminate options that do not match the question requirements!",
         "Check Answer", "Next question", "Finish quiz", "Try Again", "Review clues", "en-US", "Option", "Listen",
         "Read Explanation", "Hint", "Hide Hint",
@@ -73,5 +73,5 @@ internal fun sanctuaryTokensDescription(language: String?) =
     if (isFilipinoArena(language)) "Mga token ng santuwaryo" else "Sanctuary tokens"
 
 internal fun sanctuaryGainedDescription(language: String?, piece: String) =
-    if (isFilipinoArena(language)) "Nagkaroon ng bagong gamit ang santuwaryo ni Milo: $piece"
-    else "Milo's sanctuary gained: $piece"
+    if (isFilipinoArena(language)) "Nagkaroon ng bagong gamit ang santuwaryo: $piece"
+    else "Sanctuary gained: $piece"

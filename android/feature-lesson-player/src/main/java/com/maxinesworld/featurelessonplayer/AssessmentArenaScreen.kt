@@ -306,9 +306,6 @@ private fun ArenaHubView(
                 totalCount = totalChallenges,
                 passingCount = passingCount,
                 questionCount = questionCount,
-                mascotRes = mascotRes,
-                showMascot = !isCompact && mascotRes != null,
-                compactVertical = compactVertical,
             )
 
             if (isWide) {
@@ -442,77 +439,49 @@ private fun ArenaSummaryBanner(
     totalCount: Int,
     passingCount: Int,
     questionCount: Int,
-    @DrawableRes mascotRes: Int?,
-    showMascot: Boolean,
-    compactVertical: Boolean,
     modifier: Modifier = Modifier,
 ) {
-    val minBannerHeight = when {
-        !showMascot -> 84.dp
-        compactVertical -> 112.dp
-        else -> 124.dp
-    }
-    Box(modifier = modifier.fillMaxWidth()) {
-        WhiteCard(
+    val minBannerHeight = 84.dp
+    WhiteCard(
+        modifier = modifier
+            .fillMaxWidth()
+            .heightIn(min = minBannerHeight),
+        contentPadding = PaddingValues(
+            start = 18.dp,
+            top = 12.dp,
+            bottom = 12.dp,
+            end = 18.dp,
+        ),
+    ) {
+        Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(bottom = if (showMascot) 8.dp else 0.dp)
-                .heightIn(min = minBannerHeight),
-            contentPadding = PaddingValues(
-                start = 18.dp,
-                top = 12.dp,
-                bottom = 12.dp,
-                end = if (showMascot) 200.dp else 18.dp,
-            ),
+                .heightIn(min = minBannerHeight - 24.dp),
+            contentAlignment = Alignment.CenterStart,
         ) {
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .heightIn(min = minBannerHeight - 24.dp),
-                contentAlignment = Alignment.CenterStart,
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(16.dp),
             ) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(16.dp),
-                ) {
-                    IconTile(
-                        background = SunshineGold,
-                        tint = PlayroomColors.KeepsakeHeading,
-                        icon = Icons.Outlined.EmojiEvents,
-                        contentDescription = null,
-                        size = 56.dp,
-                    )
-                    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                        Text(
-                            text = stringResource(R.string.arena_summary, passedCount, totalCount),
-                            style = PlayType.Label.copy(fontSize = 19.sp, lineHeight = 26.sp),
-                            color = Ink,
-                        )
-                        Text(
-                            text = stringResource(R.string.arena_summary_body, passingCount, questionCount),
-                            style = PlayType.Body.copy(fontSize = 15.sp, lineHeight = 20.sp),
-                            color = PlayroomColors.Muted,
-                        )
-                    }
-                }
-            }
-        }
-
-        if (showMascot && mascotRes != null) {
-            Box(
-                modifier = Modifier.matchParentSize(),
-                contentAlignment = Alignment.BottomEnd,
-            ) {
-                Image(
-                    painter = painterResource(mascotRes),
+                IconTile(
+                    background = SunshineGold,
+                    tint = PlayroomColors.KeepsakeHeading,
+                    icon = Icons.Outlined.EmojiEvents,
                     contentDescription = null,
-                    contentScale = ContentScale.Fit,
-                    modifier = Modifier
-                        .padding(end = 26.dp)
-                        .offset(y = 8.dp)
-                        .wrapContentSize(align = Alignment.BottomEnd, unbounded = true)
-                        .size(150.dp),
+                    size = 56.dp,
                 )
+                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Text(
+                        text = stringResource(R.string.arena_summary, passedCount, totalCount),
+                        style = PlayType.Label.copy(fontSize = 19.sp, lineHeight = 26.sp),
+                        color = Ink,
+                    )
+                    Text(
+                        text = stringResource(R.string.arena_summary_body, passingCount, questionCount),
+                        style = PlayType.Body.copy(fontSize = 15.sp, lineHeight = 20.sp),
+                        color = PlayroomColors.Muted,
+                    )
+                }
             }
         }
     }
