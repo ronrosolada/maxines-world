@@ -309,7 +309,7 @@ fun ParentGateScreen(
                     PinDots(length = state.pinInput.length)
                     Spacer(Modifier.height(14.dp))
 
-                    PinPad(enabled = !locked) { digit -> viewModel.onPinDigit(digit) }
+                    PinPad(enabled = !locked, buttonSize = 64.dp) { digit -> viewModel.onPinDigit(digit) }
                     Spacer(Modifier.height(10.dp))
 
                     PlaySecondaryButton(

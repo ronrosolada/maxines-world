@@ -38,6 +38,7 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.sp
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.verticalScroll
@@ -564,6 +565,7 @@ fun PinDots(length: Int, maxLength: Int = 6) {
 fun PinPad(
     enabled: Boolean = true,
     onInteraction: () -> Unit = {},
+    buttonSize: Dp = 72.dp,
     onDigit: (String) -> Unit,
 ) {
     val digits = listOf(
@@ -578,11 +580,11 @@ fun PinPad(
             Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
                 row.forEach { digit ->
                     if (digit.isEmpty()) {
-                        Spacer(Modifier.size(72.dp))
+                        Spacer(Modifier.size(buttonSize))
                     } else {
                         Box(
                             Modifier
-                                .size(72.dp)
+                                .size(buttonSize)
                                 .clip(CircleShape)
                                 .background(PlayroomColors.TealTint)
                                 .clickable(enabled = enabled, role = Role.Button) {
