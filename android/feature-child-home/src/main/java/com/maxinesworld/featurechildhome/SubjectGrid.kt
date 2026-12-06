@@ -57,6 +57,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
@@ -241,14 +242,32 @@ private fun WideSubjectCard(
                 onClickLabel = "Open ${subject.formalName}",
                 onClick = onClick,
             )
+            .then(
+                // V11: a 2 dp subject-coloured base once the child has started.
+                if (progressFraction > 0f && !isLocked) {
+                    Modifier.drawWithContent {
+                        drawContent()
+                        val stroke = 2.dp.toPx()
+                        drawRect(
+                            color = accent,
+                            topLeft = Offset(0f, size.height - stroke),
+                            size = androidx.compose.ui.geometry.Size(size.width, stroke),
+                        )
+                    }
+                } else {
+                    Modifier
+                },
+            )
             .padding(start = 10.dp, end = 10.dp, top = 10.dp, bottom = 12.dp),
-        verticalArrangement = Arrangement.spacedBy(6.dp),
+        verticalArrangement = Arrangement.spacedBy(4.dp),
     ) {
-        // Illustration tile: 86 dp tall, corner 14 dp, pale fill (locked -> #F3EFE2 + greyscale + lock circle)
+        // Illustration tile: 56 dp tall (L08: was 86 dp; the six-card row must
+        // clear the taskbar at 720 dp height), corner 14 dp, pale fill
+        // (locked -> #F3EFE2 + greyscale + lock circle)
         Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(86.dp)
+                .height(56.dp)
                 .clip(RoundedCornerShape(14.dp))
                 .background(if (isLocked) PlayroomColors.StickerLockedStart else pale),
             contentAlignment = Alignment.Center,
@@ -259,7 +278,7 @@ private fun WideSubjectCard(
                 contentScale = ContentScale.Fit,
                 colorFilter = if (isLocked) grayscaleFilter else null,
                 modifier = Modifier
-                    .size(78.dp)
+                    .size(50.dp)
                     .alpha(if (isLocked) 0.45f else 1f),
             )
             if (isLocked) {
@@ -298,7 +317,8 @@ private fun WideSubjectCard(
             )
         }
 
-        // Progress bar + state text, or locked status line
+        // Progress bar stacked above a 13 sp caption, or locked status line.
+        // The old side-by-side row crushed the bar to a stub beside the label.
         if (isLocked) {
             Text(
                 text = subject.lockReason?.takeIf { it.isNotBlank() }
@@ -310,24 +330,24 @@ private fun WideSubjectCard(
                 modifier = Modifier.padding(horizontal = 4.dp),
             )
         } else {
-            Row(
+            Column(
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(horizontal = 4.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(4.dp),
             ) {
                 PlayProgressBar(
                     progress = progressFraction,
                     accent = accent,
                     height = 6.dp,
-                    modifier = Modifier.weight(1f),
+                    modifier = Modifier.fillMaxWidth(),
                 )
                 Text(
                     text = compactProgressText,
-                    style = PlayType.LabelXS,
+                    style = PlayType.LabelXS.copy(fontSize = 13.sp, lineHeight = 16.sp),
                     color = PlayroomColors.Muted,
                     maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
                 )
             }
         }
