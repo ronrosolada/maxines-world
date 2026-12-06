@@ -30,7 +30,9 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.*
 import com.maxinesworld.coremodel.BadgeBiome
 import com.maxinesworld.coremodel.CollectibleBadge
+import com.maxinesworld.coredesignsystem.WindowProfile
 import com.maxinesworld.coredesignsystem.components.*
+import com.maxinesworld.coredesignsystem.windowProfileForWidth
 import com.maxinesworld.coredesignsystem.theme.*
 
 private sealed interface FieldGuideItem {
@@ -52,6 +54,20 @@ private sealed interface FieldGuideItem {
         override val key: String = "spacer_${biome.name.lowercase()}"
     }
 }
+
+/**
+ * L14: sticker columns follow the shared width ladder instead of a fixed five,
+ * so tiles stay a readable size from a 411 dp phone to a 1158 dp tablet.
+ */
+internal fun fieldGuideColumnsFor(profile: WindowProfile): Int = when (profile) {
+    WindowProfile.COMPACT -> 3
+    WindowProfile.NARROW, WindowProfile.MEDIUM -> 5
+    WindowProfile.EXPANDED, WindowProfile.LARGE_TABLET -> 7
+}
+
+/** L14: artwork scales with its tile instead of a fixed 56/64 dp. */
+private const val COLLECTED_ART_FRACTION = 0.62f
+private const val NEXT_ART_FRACTION = 0.58f
 
 internal fun orderBiomesWithCollectedFirst(
     allBadges: List<CollectibleBadge>,
@@ -94,12 +110,15 @@ fun WildlifeFieldGuideScreen(
     // Build the same keyed item list that LazyColumn emits. Scroll targets are
     // resolved from this list instead of duplicating the row-count arithmetic
     // used by the layout.
-    val fieldGuideItems = remember(allBadges, biomeOrder) {
+    val columns = fieldGuideColumnsFor(
+        windowProfileForWidth(LocalConfiguration.current.screenWidthDp.dp),
+    )
+    val fieldGuideItems = remember(allBadges, biomeOrder, columns) {
         buildList<FieldGuideItem> {
             biomeOrder.forEach { biome ->
                 val badges = allBadges.filter { it.biome == biome.name.lowercase() }
                 add(FieldGuideItem.Header(biome))
-                badges.chunked(5).forEachIndexed { rowIndex, row ->
+                badges.chunked(columns).forEachIndexed { rowIndex, row ->
                     add(FieldGuideItem.BadgeRow(biome, rowIndex, row))
                 }
                 add(FieldGuideItem.Spacer(biome))
@@ -232,7 +251,7 @@ fun WildlifeFieldGuideScreen(
                                     selectedBadge = badge
                                 }
                             }
-                            repeat(5 - item.badges.size) { Spacer(Modifier.weight(1f)) }
+                            repeat(columns - item.badges.size) { Spacer(Modifier.weight(1f)) }
                         }
                     }
                     is FieldGuideItem.Spacer -> Spacer(Modifier.height(8.dp))
@@ -390,7 +409,8 @@ private fun PokemonStyleBadgeSlot(
                 } else {
                     Modifier
                         .clip(shape)
-                        .background(PlayroomColors.StickerLockedStart)
+                        // L14: an 8% biome tint lifts the flat locked fill off the backdrop.
+                        .background(accent.copy(alpha = 0.08f).compositeOver(PlayroomColors.StickerLockedStart))
                         .drawBehind {
                             val strokePx = 1.5.dp.toPx()
                             val halfStroke = strokePx / 2f
@@ -428,7 +448,7 @@ private fun PokemonStyleBadgeSlot(
             badge.isCollected -> {
                 BadgeArtwork(
                     badge = badge,
-                    modifier = Modifier.size(64.dp),
+                    modifier = Modifier.fillMaxSize(COLLECTED_ART_FRACTION),
                     fallbackTint = accent,
                 )
                 Icon(
@@ -439,9 +459,39 @@ private fun PokemonStyleBadgeSlot(
                 )
             }
             isNextToEarn -> {
+                // L14: next-to-earn reads as a silhouette inside a radial ring in the
+                // biome accent — tints and geometry only, no new drawables.
+                val silhouette = PlayroomColors.StickerLockedText.copy(alpha = 0.55f)
+                Box(
+                    Modifier
+                        .fillMaxSize()
+                        .drawBehind {
+                            val radius = size.minDimension * 0.42f
+                            drawCircle(
+                                brush = Brush.radialGradient(
+                                    0f to accent.copy(alpha = 0.22f),
+                                    1f to accent.copy(alpha = 0f),
+                                    center = center,
+                                    radius = radius,
+                                ),
+                                radius = radius,
+                            )
+                            drawCircle(
+                                color = accent.copy(alpha = 0.55f),
+                                radius = radius,
+                                style = Stroke(width = 2.dp.toPx()),
+                            )
+                        },
+                )
                 BadgeArtwork(
                     badge = badge,
-                    modifier = Modifier.size(56.dp).alpha(0.28f),
+                    modifier = Modifier
+                        .fillMaxSize(NEXT_ART_FRACTION)
+                        .graphicsLayer(compositingStrategy = CompositingStrategy.Offscreen)
+                        .drawWithContent {
+                            drawContent()
+                            drawRect(color = silhouette, blendMode = BlendMode.SrcIn)
+                        },
                     fallbackTint = PlayroomColors.StickerLockedText,
                 )
                 Icon(
