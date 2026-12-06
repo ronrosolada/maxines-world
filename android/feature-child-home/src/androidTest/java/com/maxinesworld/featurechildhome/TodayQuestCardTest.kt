@@ -173,6 +173,24 @@ class TodayQuestCardTest {
         }
     }
 
+    @Test
+    fun parentPreviewRetainsItsRewardAnnouncementAndAction() {
+        setCard(quest = quest().copy(task = QuestTaskCopy.ParentMode, godModeEnabled = true))
+        composeRule.onNodeWithContentDescription(
+            "Parent mode: Playground and all rewards unlocked", useUnmergedTree = true,
+        ).assertExists()
+    }
+
+    @Test
+    fun unavailableRetainsRetryAndItsRewardAnnouncement() {
+        setCard(quest = quest(buttonLabel = QuestButtonLabel.Retry,
+            buttonAction = QuestAction.RetryMission).copy(task = QuestTaskCopy.Unavailable))
+        composeRule.onNodeWithContentDescription(
+            "Video mission unavailable until the video catalog is ready", useUnmergedTree = true,
+        ).assertExists()
+        composeRule.onNodeWithText("Try again").assertHasClickAction()
+    }
+
     private fun setCard(
         quest: QuestUi = quest(),
         targets: List<QuestTargetUi> = quest.targets,
@@ -185,6 +203,10 @@ class TodayQuestCardTest {
                 onQuestAction = onQuestAction,
                 onQuestTargetClick = onQuestTargetClick,
             )
+        }
+        // Target rows now live in See steps; retain all original row assertions.
+        if (targets.isNotEmpty() && targets.none { it.type == QuestTargetType.HOME_PRACTICE }) {
+            composeRule.onNodeWithText("See steps").performClick()
         }
     }
 

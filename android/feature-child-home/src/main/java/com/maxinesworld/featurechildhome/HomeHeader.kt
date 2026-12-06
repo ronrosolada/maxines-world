@@ -483,7 +483,15 @@ private fun BrandBlock(modifier: Modifier = Modifier) {
             Modifier.size(44.dp).clip(RoundedCornerShape(14.dp)).background(Color.White),
             contentAlignment = Alignment.Center,
         ) {
-            PawGlyph(PlayHeritageGold)
+            Text(
+                text = "M",
+                style = MaterialTheme.typography.displayLarge.copy(
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 28.sp,
+                    lineHeight = 32.sp,
+                ),
+                color = SunshineGold,
+            )
         }
         Spacer(Modifier.width(10.dp))
         Column {
