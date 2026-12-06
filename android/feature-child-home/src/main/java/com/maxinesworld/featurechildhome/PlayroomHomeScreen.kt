@@ -154,14 +154,16 @@ internal fun homeWidthClassFor(maxWidth: Dp): HomeWidthClass = when (windowProfi
 }
 
 /**
- * Two-column Arena + Quick Bits row (DESIGN.md §9):
- * - Medium (840–1099 dp) and fontScale < 1.3: two equal columns with 16 dp gap
- *   (at 840 dp minus 64 dp outer padding and 16 dp gap, each card is 380 dp wide).
- * - Narrow (< 840 dp), Compact (< 600 dp), or fontScale >= 1.3: stack full width
- *   so scaled text and trailing actions never clip.
+ * Two-column Arena + Quick Bits row (DESIGN.md §9, L11/F30):
+ * - `>= 680 dp` and fontScale < 1.3: two equal columns with 16 dp gap. 680 dp is
+ *   Home's own threshold inside Narrow, not a fifth band (T02): at 725 dp
+ *   portrait (Class B) the stacked row pushed every subject card below the fold.
+ * - `>= 840 dp` (Medium) keeps the same row; 1099 dp is still two-up.
+ * - Narrow below 680 dp, Compact (< 600 dp), or fontScale >= 1.3: stack full
+ *   width so scaled text and trailing actions never clip.
  */
 internal fun shouldUseTwoColumnFeatureRow(maxWidth: Dp, fontScale: Float): Boolean =
-    homeWidthClassFor(maxWidth) == HomeWidthClass.Medium && fontScale < 1.3f
+    maxWidth >= 680.dp && fontScale < 1.3f
 
 /**
  * Maximum subject columns given width class + font scale (DESIGN.md §9, design.md §7.1–7.2):
@@ -315,6 +317,7 @@ fun PlayroomHomeScreen(
                                 columns = subjectGridColumns(railContentWidth, fontScale),
                                 twoColumnFeatureRow = shouldUseTwoColumnFeatureRow(railContentWidth, fontScale),
                                 compactRail = true,
+                                sanctuaryBoardColumns = sanctuaryBoardColumnsFor(fullWidth),
                                 onSubjectClick = onSubjectClick,
                                 onQuestAction = onQuestAction,
                                 onQuestTargetClick = onQuestTargetClick,
@@ -371,6 +374,7 @@ fun PlayroomHomeScreen(
                         content = state,
                         columns = columns,
                         twoColumnFeatureRow = twoColumnFeatureRow,
+                        sanctuaryBoardColumns = sanctuaryBoardColumnsFor(fullWidth),
                         onSubjectClick = onSubjectClick,
                         onQuestAction = onQuestAction,
                         onQuestTargetClick = onQuestTargetClick,
@@ -496,7 +500,8 @@ private fun WideContentLayout(
         }
     }
 
-    Spacer(Modifier.height(16.dp))
+    // L08: 12 + 8 dp (was 16 + 10) so the subject row clears the taskbar at 720 dp.
+    Spacer(Modifier.height(12.dp))
 
     Text(
         text = stringResource(R.string.home_explore_subjects),
@@ -508,7 +513,7 @@ private fun WideContentLayout(
             .semantics { heading() },
     )
 
-    Spacer(Modifier.height(10.dp))
+    Spacer(Modifier.height(8.dp))
 
     WideSubjectGrid(
         subjects = content.subjects,
@@ -536,6 +541,7 @@ private fun ContentLayout(
     onAssessmentsClick: () -> Unit = {},
     onQuickBitsClick: () -> Unit,
     compactRail: Boolean = false,
+    sanctuaryBoardColumns: Int = 3,
 ) {
     // “Choose a subject” moves focus to the first available card (§11.4)
     val firstAvailableId = content.subjects.firstOrNull { it.isAvailable }?.id
@@ -655,7 +661,7 @@ private fun ContentLayout(
             onVisitSanctuary = onVisitSanctuary,
             onOpenJournal = onOpenJournal,
             modifier = Modifier.fillMaxWidth(),
-            boardColumns = if (compactRail) 4 else 3,
+            boardColumns = sanctuaryBoardColumns,
         )
     }
 }
