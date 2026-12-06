@@ -103,6 +103,7 @@ import com.maxinesworld.coredesignsystem.components.PlayPrimaryButton
 import com.maxinesworld.coredesignsystem.components.PlaySecondaryButton
 import com.maxinesworld.coredesignsystem.theme.LocalAnimationsDisabled
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.delay
 import com.maxinesworld.coredesignsystem.theme.*
 import com.maxinesworld.featurerewards.SanctuaryCatalog
 import kotlin.math.roundToInt
@@ -743,37 +744,61 @@ internal fun TodayQuestCard(
  * T3.9: a grown-up confirms home practice by holding, not by a stray tap.
  *
  * A quick tap never calls [onConfirm]; the pointer must stay down for 1.5 s
- * while the progress bar fills. TalkBack users get an explicit "Confirm"
+ * while the button face fills. TalkBack users get an explicit "Confirm"
  * action so the gate does not become a motor-access barrier.
  */
 @Composable
-private fun HoldToConfirmButton(
+internal fun HoldToConfirmButton(
     text: String,
     onConfirm: () -> Unit,
     modifier: Modifier = Modifier,
     holdMillis: Int = 1500,
 ) {
     val progress = remember { Animatable(0f) }
+    val animationsDisabled = LocalAnimationsDisabled.current
+    val currentConfirm by rememberUpdatedState(onConfirm)
     val scope = rememberCoroutineScope()
+    var confirmed by remember { mutableStateOf(false) }
+    val popScale by animateFloatAsState(
+        targetValue = if (confirmed && !animationsDisabled) 1.04f else 1f,
+        animationSpec = if (animationsDisabled) snap() else tween(DelightMotion.CheckPopMs / 2),
+        label = "holdConfirmPop",
+    )
+    val confirm = {
+        currentConfirm()
+        scope.launch {
+            confirmed = true
+            delay((DelightMotion.CheckPopMs / 2).toLong())
+            confirmed = false
+        }
+        Unit
+    }
     val shape = RoundedCornerShape(18.dp)
     Box(
         modifier = modifier
             .heightIn(min = 65.dp)
+            .graphicsLayer { scaleX = popScale; scaleY = popScale }
             .clip(shape)
             .background(PlayroomColors.TealPressed)
             .semantics(mergeDescendants = true) {
                 role = Role.Button
                 contentDescription = text
-                onClick(label = text) {
-                    onConfirm()
+                onClick(label = "Confirm") {
+                    confirm()
                     true
                 }
             }
-            .pointerInput(text, holdMillis) {
+            .pointerInput(text, holdMillis, animationsDisabled) {
                 detectTapGestures(onPress = {
                     val animation = scope.launch {
-                        progress.animateTo(1f, tween(holdMillis, easing = LinearEasing))
-                        onConfirm()
+                        if (animationsDisabled) {
+                            // Motion is optional; the safety interval never is.
+                            delay(holdMillis.toLong())
+                            progress.animateTo(1f, snap())
+                        } else {
+                            progress.animateTo(1f, tween(holdMillis, easing = LinearEasing))
+                        }
+                        confirm()
                     }
                     tryAwaitRelease()
                     animation.cancel()
@@ -789,6 +814,16 @@ private fun HoldToConfirmButton(
                 .clip(shape)
                 .background(VillageTeal),
         )
+        // The fill is clipped to the same raised face, beneath the readable label.
+        Box(Modifier.matchParentSize().padding(bottom = 5.dp).clip(shape)) {
+            Box(
+                Modifier.align(Alignment.CenterStart)
+                    .fillMaxWidth(progress.value)
+                    .fillMaxHeight()
+                    .background(SunshineGold.copy(alpha = 0.35f))
+                    .testTag("holdFaceFill"),
+            )
+        }
         Text(
             text = text,
             style = PlayType.ButtonS,
@@ -798,16 +833,5 @@ private fun HoldToConfirmButton(
                 .padding(bottom = 5.dp)
                 .padding(horizontal = 20.dp, vertical = 12.dp),
         )
-        if (progress.value > 0f) {
-            LinearProgressIndicator(
-                progress = { progress.value },
-                modifier = Modifier
-                    .align(Alignment.BottomCenter)
-                    .fillMaxWidth()
-                    .height(6.dp),
-                color = SunshineGold,
-                trackColor = PlayroomColors.TealPressed,
-            )
-        }
     }
 }
