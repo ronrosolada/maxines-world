@@ -83,12 +83,17 @@ class NavRailDepthTest {
         assertEquals("C-land rail is 104 dp wide", 273, railPx)
 
         val pixels = composeRule.onRoot().captureToImage().toPixelMap()
-        val midY = pixels.height / 2
-        // 1 dp is 2.625 px: the divider covers [270.375, 273), so x = 271 is fully
-        // covered and x = 264 is still bare rail.
-        assertPixel(pixels, railPx - 2, midY, overCream(Color(0x185C2E00)), "1 dp right divider")
-        assertPixel(pixels, railPx - 8, midY, Triple(255, 247, 232), "rail body stays Cream")
-        assertTrue("divider sits inside the rail only", pixels.width > railPx + 2)
+        // Derive the rail's right edge from the selected item instead of absolute
+        // coordinates, so ambient device rotation cannot shift the sample: items are
+        // 76 dp centred in the 104 dp rail, so 14 dp of Cream sit inboard of them and
+        // the last dp of the rail (item.left + 89..90 dp) is the divider.
+        val itemLeft = bounds.left
+        val dividerX = (itemLeft + (104 - 14 - 0.5f) * density).roundToInt()
+        val bodyX = (itemLeft - 1 * density).roundToInt() // 1 dp inboard of the item: bare rail
+        val sampleY = bounds.center.y.roundToInt()
+        assertPixel(pixels, dividerX, sampleY, overCream(Color(0x185C2E00)), "1 dp right divider")
+        assertPixel(pixels, bodyX, sampleY, Triple(255, 247, 232), "rail body stays Cream")
+        assertTrue("divider sits inside the rail only", pixels.width > dividerX)
 
         // The selected pill carries a 2 dp teal lip hanging below it.
         val lipPx = (2 * density).roundToInt()
