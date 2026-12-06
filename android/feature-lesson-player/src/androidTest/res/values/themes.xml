@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!--
+      T14: the Compose test host must be a bare container the size of the window
+      under test. With the default app theme the host kept a 56 dp action bar and
+      the system bars, so `requiredSize(1158.dp, 725.dp)` was laid out inside a
+      605 dp box, shifted up and clipped — every "fully visible" claim was then
+      measured against a window the device never has.
+
+      Fullscreen + no action bar makes the host exactly the display, and the test
+      supplies the real status/gesture bars as explicit 24 dp padding after
+      consuming WindowInsets.safeDrawing.
+    -->
+    <style name="Theme.LessonsTestHost" parent="android:Theme.Material.NoActionBar.Fullscreen">
+        <item name="android:windowNoTitle">true</item>
+        <item name="android:windowFullscreen">true</item>
+        <item name="android:windowContentTransitions">false</item>
+        <item name="android:windowLayoutInDisplayCutoutMode">shortEdges</item>
+        <item name="android:statusBarColor">@android:color/transparent</item>
+        <item name="android:navigationBarColor">@android:color/transparent</item>
+    </style>
+</resources>
