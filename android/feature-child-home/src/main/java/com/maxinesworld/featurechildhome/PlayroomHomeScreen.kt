@@ -416,6 +416,7 @@ fun PlayroomHomeScreen(
                 PlayroomBottomNav(
                     onHomeClick = onHomeClick,
                     onCollectionClick = onCollectionClick,
+                    onVisitSanctuary = onVisitSanctuary,
                     onParentsClick = onParentsClick,
                     compact = widthClass == HomeWidthClass.Compact || fontScale >= 1.3f,
                 )
