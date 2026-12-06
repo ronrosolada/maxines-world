@@ -67,4 +67,29 @@ class PlayQuizAndLessonHelpersTest {
         assertFalse(isArenaHubWide(1100.dp, fontScale = 1.3f))
         assertFalse(isArenaHubWide(1280.dp, fontScale = 1.3f))
     }
+
+    /** L13 (F07): 600–1099 dp takes the two-column hub, not the scrollable strip. */
+    @Test
+    fun isArenaHubTwoColumn_startsAtTheSixHundredDpNarrowFloor() {
+        assertFalse(isArenaHubTwoColumn(599.dp, fontScale = 1.0f))
+        assertTrue(isArenaHubTwoColumn(600.dp, fontScale = 1.0f))
+        assertTrue(isArenaHubTwoColumn(731.dp, fontScale = 1.0f))
+        assertTrue(isArenaHubTwoColumn(840.dp, fontScale = 1.0f))
+        assertTrue(isArenaHubTwoColumn(1099.dp, fontScale = 1.0f))
+    }
+
+    /** Wide keeps its own 3-column layout, so the two-column branch stops there. */
+    @Test
+    fun isArenaHubTwoColumn_stopsWhereWideStarts() {
+        assertFalse(isArenaHubTwoColumn(1100.dp, fontScale = 1.0f))
+        assertFalse(isArenaHubTwoColumn(1158.dp, fontScale = 1.0f))
+        assertTrue(isArenaHubWide(1158.dp, fontScale = 1.0f))
+    }
+
+    /** A large font scale already goes two-column at 1100 dp, so it keeps the strip. */
+    @Test
+    fun isArenaHubTwoColumn_yieldsToTheStripAtFontScale13() {
+        assertFalse(isArenaHubTwoColumn(731.dp, fontScale = 1.3f))
+        assertFalse(isArenaHubTwoColumn(1158.dp, fontScale = 1.4f))
+    }
 }
