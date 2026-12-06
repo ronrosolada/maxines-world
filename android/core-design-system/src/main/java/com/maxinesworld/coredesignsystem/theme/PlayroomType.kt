@@ -31,6 +31,18 @@ object PlayType {
             lineHeight = 42.sp,
         )
 
+    /**
+     * L16 (F28): [ScreenTitle] below 600 dp window width. At 34 sp the top bar
+     * broke "Assessment Arena" mid-word at 411 dp. Width only — never swapped
+     * in for a large font scale.
+     */
+    val ScreenTitleCompact: TextStyle
+        @Composable get() = MaterialTheme.typography.displayLarge.copy(
+            fontWeight = FontWeight.Bold,
+            fontSize = 26.sp,
+            lineHeight = 32.sp,
+        )
+
     val QuizQuestion: TextStyle
         @Composable get() = MaterialTheme.typography.displayLarge.copy(
             fontWeight = FontWeight.Bold,

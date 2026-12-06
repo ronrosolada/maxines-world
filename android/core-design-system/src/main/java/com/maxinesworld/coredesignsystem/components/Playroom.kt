@@ -35,7 +35,9 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -55,6 +57,8 @@ import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.progressBarRangeInfo
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -255,11 +259,31 @@ fun PlayTopBar(
                 style = PlayType.Eyebrow,
                 color = PlayroomColors.BrandLabel,
             )
+            // L16: the compact token keys on window width only, never on font scale.
+            val windowWidthDp = LocalConfiguration.current.screenWidthDp
+            val compactWidth = windowWidthDp < 600
+            // Two lines is the floor; a longer (e.g. Filipino) title drops whole
+            // words and ends in "…" rather than ellipsizing mid-word.
+            var shownTitle by remember(title, windowWidthDp) { mutableStateOf(title) }
             Text(
-                text = title,
-                style = PlayType.ScreenTitle,
+                text = shownTitle,
+                style = if (compactWidth) PlayType.ScreenTitleCompact else PlayType.ScreenTitle,
                 color = Ink,
-                modifier = Modifier.semantics { heading() },
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+                onTextLayout = { layout ->
+                    if (layout.hasVisualOverflow) {
+                        val base = shownTitle.removeSuffix("\u2026").trimEnd()
+                        val cut = base.lastIndexOf(' ')
+                        if (cut > 0) {
+                            shownTitle = base.substring(0, cut).trimEnd(' ', '\u00B7') + "\u2026"
+                        }
+                    }
+                },
+                modifier = Modifier.semantics {
+                    heading()
+                    if (shownTitle != title) contentDescription = title
+                },
             )
         }
         right?.invoke()
