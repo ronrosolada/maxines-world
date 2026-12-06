@@ -137,6 +137,7 @@ fun WildlifeFieldGuideScreen(
         Column(
             Modifier
                 .fillMaxSize()
+                .windowInsetsPadding(WindowInsets.safeDrawing)
                 .padding(start = 32.dp, end = 32.dp, top = 24.dp, bottom = 16.dp),
         ) {
             PlayTopBar(

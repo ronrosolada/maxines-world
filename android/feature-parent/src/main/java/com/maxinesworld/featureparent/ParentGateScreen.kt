@@ -264,6 +264,7 @@ fun ParentGateScreen(
         modifier = Modifier
             .fillMaxSize()
             .background(Cream)
+            .windowInsetsPadding(WindowInsets.safeDrawing)
             .padding(start = 32.dp, end = 32.dp, top = 24.dp, bottom = 24.dp),
     ) {
         PlayTopBar(
