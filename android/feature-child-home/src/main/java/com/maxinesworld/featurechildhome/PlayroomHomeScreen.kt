@@ -217,7 +217,7 @@ fun PlayroomHomeScreen(
                 Brush.verticalGradient(
                     0f to PlayroomColors.GoldTop,
                     0.4f to PlayroomColors.GoldMid,
-                    1f to Coral,
+                    1f to PlayroomColors.SunsetBottom,
                 ),
             )
             .windowInsetsPadding(WindowInsets.safeDrawing),

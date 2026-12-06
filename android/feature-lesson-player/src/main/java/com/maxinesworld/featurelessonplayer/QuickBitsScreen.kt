@@ -92,7 +92,6 @@ import com.maxinesworld.coredesignsystem.components.PlayTopBar
 import com.maxinesworld.coredesignsystem.components.StatusChip
 import com.maxinesworld.coredesignsystem.components.StatusChipKind
 import com.maxinesworld.coredesignsystem.components.bottomLip
-import com.maxinesworld.coredesignsystem.theme.Coral
 import com.maxinesworld.coredesignsystem.theme.Cream
 import com.maxinesworld.coredesignsystem.theme.Ink
 import com.maxinesworld.coredesignsystem.theme.LeafGreen
@@ -168,7 +167,7 @@ fun QuickBitsScreen(
                 Brush.verticalGradient(
                     0f to PlayroomColors.GoldTop,
                     0.4f to PlayroomColors.GoldMid,
-                    1f to Coral,
+                    1f to PlayroomColors.SunsetBottom,
                 ),
             )
             .windowInsetsPadding(WindowInsets.safeDrawing),

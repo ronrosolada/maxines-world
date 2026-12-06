@@ -85,7 +85,6 @@ import com.maxinesworld.coredesignsystem.components.PlayPrimaryButton
 import com.maxinesworld.coredesignsystem.components.PlaySecondaryButton
 import com.maxinesworld.coredesignsystem.components.StarsPill
 import com.maxinesworld.coredesignsystem.components.bottomLip
-import com.maxinesworld.coredesignsystem.theme.Coral
 import com.maxinesworld.coredesignsystem.theme.Cream
 import com.maxinesworld.coredesignsystem.theme.Ink
 import com.maxinesworld.coredesignsystem.theme.LocalAnimationsDisabled
@@ -1203,7 +1202,7 @@ private val ResultsTrophyVector: ImageVector by lazy {
 internal fun playroomBackdropBrush(): Brush = Brush.verticalGradient(
     0f to PlayroomColors.GoldTop,
     0.4f to PlayroomColors.GoldMid,
-    1f to Coral,
+    1f to PlayroomColors.SunsetBottom,
 )
 
 /**

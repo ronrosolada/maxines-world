@@ -48,6 +48,14 @@ object PlayroomColors {
     val StickerLockedBorder = Color(0xFFD9C48F)
     val StickerLockedText = Color(0xFF8A6A3A)
 
+    /**
+     * L31/T26: soft apricot-peach 1.0f stop for the vertical Playroom backdrops. The gradient
+     * used to end on [Coral], which is also the brand accent (text, focus rings, badges,
+     * confetti) and cannot be shifted globally; at full strength it burned salmon behind the
+     * beige sticker tiles. This token is backdrop-only.
+     */
+    val SunsetBottom = Color(0xFFF6A88A)
+
     // R01 tokens from DESIGN.md §2.1
     val NavSelected = Color(0xFFDFF0E4)
     val TealTint = Color(0xFFE6F4F4)
