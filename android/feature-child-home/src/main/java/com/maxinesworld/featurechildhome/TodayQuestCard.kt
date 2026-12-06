@@ -6,13 +6,11 @@ import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
-import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.snap
-import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.ui.graphics.graphicsLayer
@@ -37,7 +35,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Lock
-import androidx.compose.material.icons.filled.CardGiftcard
 import androidx.compose.material.icons.filled.Park
 import androidx.compose.material.icons.filled.Pets
 import androidx.compose.material.icons.filled.PlayCircle
@@ -91,7 +88,6 @@ import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Constraints
@@ -102,8 +98,6 @@ import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.ColorMatrix
 import com.maxinesworld.coredesignsystem.components.HeroCard
-import com.maxinesworld.coredesignsystem.components.MaxinesQuestCardHeader
-import com.maxinesworld.coredesignsystem.components.MaxinesQuestCardSurface
 import com.maxinesworld.coredesignsystem.components.MaxinesSpacing
 import com.maxinesworld.coredesignsystem.components.PlayPrimaryButton
 import com.maxinesworld.coredesignsystem.components.PlaySecondaryButton
@@ -124,6 +118,7 @@ internal fun WideTodayQuestCard(
     onQuestTargetClick: (QuestTargetUi) -> Unit,
     modifier: Modifier = Modifier,
     compactHeight: Boolean = false,
+    preservePortraitRewardCopy: Boolean = false,
 ) {
     var showStepsDialog by rememberSaveable { mutableStateOf(false) }
     val activeTarget = quest.targets.firstOrNull { !it.isCompleted } ?: quest.targets.firstOrNull()
@@ -144,9 +139,10 @@ internal fun WideTodayQuestCard(
     val rewardText = when {
         quest.godModeEnabled -> stringResource(R.string.home_quest_reward_parent)
         quest.sanctuaryComplete -> stringResource(R.string.home_quest_reward_sanctuary_complete)
+        quest.isComplete && preservePortraitRewardCopy -> stringResource(R.string.home_quest_reward_earned)
         quest.isComplete -> stringResource(R.string.home_quest_reward_sticker_earned, "Tamaraw")
         quest.task == QuestTaskCopy.Unavailable -> stringResource(R.string.home_quest_reward_unavailable)
-        compactHeight -> stringResource(R.string.home_quest_reward_pending, quest.pawPrintTotal)
+        compactHeight || preservePortraitRewardCopy -> stringResource(R.string.home_quest_reward_pending, quest.pawPrintTotal)
         else -> stringResource(R.string.home_quest_reward_sticker_pending, "Tamaraw")
     }
     val rewardEarned = quest.isComplete || quest.godModeEnabled
@@ -312,6 +308,15 @@ internal fun WideTodayQuestCard(
                 },
                 reward = {
                     Row(
+                        modifier = if (preservePortraitRewardCopy) Modifier.semantics {
+                            contentDescription = when {
+                                quest.godModeEnabled -> "Parent mode: Playground and all rewards unlocked"
+                                quest.sanctuaryComplete -> "Reward: five minute play break; your sanctuary is complete"
+                                quest.isComplete -> "Reward earned: sanctuary piece and five minute play break"
+                                quest.task == QuestTaskCopy.Unavailable -> "Video mission unavailable until the video catalog is ready"
+                                else -> "Quest reward: one sanctuary piece and five minute play break"
+                            }
+                        } else Modifier,
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
@@ -704,177 +709,14 @@ internal fun TodayQuestCard(
     onQuestTargetClick: (QuestTargetUi) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val taskText = questTaskCopy(quest)
-    val buttonText = questButtonCopy(quest)
-    val pendingHomePhrase = quest.targets.firstOrNull {
-        !it.isCompleted && it.type == QuestTargetType.HOME_PRACTICE
-    }
-    MaxinesQuestCardSurface(
-        modifier = modifier
-            .fillMaxWidth()
-            .testTag(PlayroomHomeTestTags.TodayQuest)
-            .clickable(
-                enabled = pendingHomePhrase == null,
-                role = Role.Button,
-                onClickLabel = "Open today's mission",
-                onClick = { onQuestAction(quest.buttonAction) },
-            )
-            .semantics {
-                contentDescription = "Today's mission. ${quest.pawPrintsCompleted} of ${quest.pawPrintTotal} complete"
-                stateDescription = "${quest.pawPrintsCompleted} of ${quest.pawPrintTotal} complete"
-            },
-    ) {
-        Column(Modifier.fillMaxWidth()) {
-            MaxinesQuestCardHeader(
-                title = stringResource(R.string.home_today_quest),
-                leadingContent = { PawGlyph(PlayroomColors.LockedSurfaceText, size = 20.dp) },
-            )
-
-            Column(
-                modifier = Modifier.padding(24.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp),
-            ) {
-                Column(Modifier.fillMaxWidth()) {
-                    Text(
-                        taskText,
-                        color = PlayInk,
-                        fontWeight = FontWeight.SemiBold,
-                        fontSize = 16.sp, lineHeight = 23.sp,
-                    )
-                    Spacer(Modifier.height(6.dp))
-                    // Animated paw bar: each newly-earned paw pops (scale) as pawPrintsCompleted grows.
-                    // Reduced-motion: snap, no pop. Idle twinkle on complete handled below.
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                            repeat(quest.pawPrintTotal) { i ->
-                                val filled = i < quest.pawPrintsCompleted
-                                val reduceMotionQuest = LocalAnimationsDisabled.current
-                                val pawScale by animateFloatAsState(
-                                    targetValue = if (filled) 1f else 0.95f,
-                                    animationSpec = if (reduceMotionQuest) snap() else tween(
-                                        durationMillis = 240,
-                                        easing = FastOutSlowInEasing,
-                                    ),
-                                    label = "pawScale$i",
-                                )
-                                // Only pop the paw that just filled: stagger hint via index
-                                Box(Modifier.graphicsLayer(scaleX = if (!reduceMotionQuest && filled) pawScale else 1f, scaleY = if (!reduceMotionQuest && filled) pawScale else 1f)) {
-                                    PawGlyph(
-                                        if (filled) PlayTeal else PlayInk.copy(alpha = 0.18f),
-                                        size = 18.dp,
-                                    )
-                                }
-                            }
-                        }
-                        Spacer(Modifier.width(10.dp))
-                        Text(
-                            "${quest.pawPrintsCompleted} of ${quest.pawPrintTotal}",
-                            color = PlayMuted,
-                            fontWeight = FontWeight.Bold,
-                            fontSize = 15.sp, lineHeight = 18.sp,
-                        )
-                    }
-                }
-
-                // P1 fix: quest banner no longer infinite pulse; single gentle pop on complete, then still (avoids motion sickness on home).
-                val bannerReduce = LocalAnimationsDisabled.current
-                val bannerScale by animateFloatAsState(
-                    targetValue = 1f,
-                    animationSpec = if (bannerReduce) snap() else spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = Spring.StiffnessMediumLow),
-                    label = "questBanner",
-                )
-                Surface(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .graphicsLayer(scaleX = bannerScale, scaleY = bannerScale)
-                        .clip(RoundedCornerShape(14.dp))
-                        .semantics {
-                            contentDescription = if (quest.godModeEnabled) {
-                                "Parent mode: Playground and all rewards unlocked"
-                            } else if (quest.sanctuaryComplete) {
-                                "Reward: five minute play break; your sanctuary is complete"
-                            } else if (quest.isComplete) {
-                                "Reward earned: sanctuary piece and five minute play break"
-                            } else if (quest.task == QuestTaskCopy.Unavailable) {
-                                "Video mission unavailable until the video catalog is ready"
-                            } else {
-                                "Quest reward: one sanctuary piece and five minute play break"
-                            }
-                        },
-                    color = if (quest.godModeEnabled || quest.isComplete) PlaySunshine.copy(alpha = 0.28f) else PlayTeal.copy(alpha = 0.08f),
-                ) {
-                    Row(
-                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 9.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        // P2 fix: gift pop now keyed to isComplete so it fires once on completion
-                        val questCompleteReduce = LocalAnimationsDisabled.current
-                        val giftScaleState = remember(quest.isComplete) { androidx.compose.animation.core.Animatable(if (quest.isComplete && !questCompleteReduce) 0.92f else 1f) }
-                        LaunchedEffect(quest.isComplete) {
-                            if (!questCompleteReduce && quest.isComplete) {
-                                giftScaleState.snapTo(0.92f)
-                                giftScaleState.animateTo(1f, spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = 600f))
-                            } else giftScaleState.snapTo(1f)
-                        }
-                        Box(Modifier.graphicsLayer(scaleX = giftScaleState.value, scaleY = giftScaleState.value)) {
-                            Icon(
-                                Icons.Default.CardGiftcard,
-                                contentDescription = null,
-                                tint = if (quest.godModeEnabled || quest.isComplete) PlayInkDark else PlayTeal,
-                                modifier = Modifier.size(22.dp),
-                            )
-                        }
-                        Spacer(Modifier.width(8.dp))
-                        Text(
-                            when {
-                                quest.godModeEnabled -> stringResource(R.string.home_quest_reward_parent)
-                                quest.sanctuaryComplete -> stringResource(R.string.home_quest_reward_sanctuary_complete)
-                                quest.isComplete -> stringResource(R.string.home_quest_reward_earned)
-                                quest.task == QuestTaskCopy.Unavailable -> stringResource(R.string.home_quest_reward_unavailable)
-                                else -> stringResource(
-                                    R.string.home_quest_reward_pending,
-                                    quest.pawPrintTotal,
-                                )
-                            },
-                            color = PlayInk,
-                            fontWeight = FontWeight.Bold,
-                            fontSize = 15.sp,
-                            lineHeight = 20.sp,
-                        )
-                    }
-                }
-
-                if (quest.targets.isNotEmpty()) {
-                    Spacer(Modifier.height(4.dp))
-                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        quest.targets.forEach { target ->
-                            QuestTargetRow(
-                                target = target,
-                                onQuestTargetClick = onQuestTargetClick,
-                            )
-                        }
-                    }
-                    Spacer(Modifier.height(14.dp))
-                }
-
-                if (pendingHomePhrase != null) {
-                    HoldToConfirmButton(
-                        text = stringResource(R.string.home_phrase_hold_confirm),
-                        onConfirm = { onQuestTargetClick(pendingHomePhrase) },
-                        modifier = Modifier.fillMaxWidth(),
-                    )
-                } else {
-                    PlayPrimaryButton(
-                        onClick = { onQuestAction(quest.buttonAction) },
-                        text = buttonText,
-                        modifier = Modifier.fillMaxWidth(),
-                    )
-                }
-            }
-        }
-    }
+    // Target rows and their semantics remain available in the See steps dialog.
+    WideTodayQuestCard(
+        quest = quest,
+        onQuestAction = onQuestAction,
+        onQuestTargetClick = onQuestTargetClick,
+        modifier = modifier,
+        preservePortraitRewardCopy = true,
+    )
 }
 
 /**
