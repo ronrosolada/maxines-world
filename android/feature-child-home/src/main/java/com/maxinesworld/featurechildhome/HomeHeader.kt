@@ -156,9 +156,11 @@ internal fun WidePlayroomHeader(
                     text = greeting,
                     style = PlayType.CardTitle,
                     color = Ink,
+                    modifier = Modifier.align(Alignment.CenterVertically),
                 )
                 if (showPills) {
                     FlowRow(
+                        modifier = Modifier.align(Alignment.CenterVertically),
                         horizontalArrangement = Arrangement.spacedBy(10.dp),
                         verticalArrangement = Arrangement.spacedBy(8.dp),
                     ) {

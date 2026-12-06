@@ -269,6 +269,7 @@ fun PlayroomHomeScreen(
                     onCollectionClick = onCollectionClick,
                     onVisitSanctuary = onVisitSanctuary,
                     onParentsClick = onParentsClick,
+                    compactHeight = compactHeight,
                 )
                 Column(
                     modifier = Modifier
@@ -307,11 +308,12 @@ fun PlayroomHomeScreen(
                             // Short window: keep the portrait reading order inside
                             // the recovered viewport instead of the wide hero row,
                             // which is a landscape-with-height layout (T10).
+                            val railContentWidth = (fullWidth - 104.dp).coerceAtLeast(0.dp)
                             Spacer(Modifier.height(12.dp))
                             ContentLayout(
                                 content = state,
-                                columns = columns,
-                                twoColumnFeatureRow = shouldUseTwoColumnFeatureRow(fullWidth, fontScale),
+                                columns = subjectGridColumns(railContentWidth, fontScale),
+                                twoColumnFeatureRow = shouldUseTwoColumnFeatureRow(railContentWidth, fontScale),
                                 compactRail = true,
                                 onSubjectClick = onSubjectClick,
                                 onQuestAction = onQuestAction,

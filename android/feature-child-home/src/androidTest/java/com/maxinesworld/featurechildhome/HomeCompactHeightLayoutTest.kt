@@ -1,35 +1,31 @@
 package com.maxinesworld.featurechildhome
 
-import android.graphics.Bitmap
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.test.assertCountEquals
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.getUnclippedBoundsInRoot
+import androidx.compose.ui.test.hasAnyDescendant
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasContentDescription
-import androidx.compose.ui.test.hasText
-import androidx.compose.ui.test.onNodeWithContentDescription
-import androidx.compose.ui.test.performClick
-import androidx.compose.ui.test.assertIsDisplayed
-import androidx.compose.ui.test.captureToImage
-import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.hasScrollAction
+import androidx.compose.ui.test.hasTestTag
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
-import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.unit.Density
-import androidx.compose.ui.unit.DpRect
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.DpRect
 import androidx.compose.ui.unit.dp
-import androidx.test.platform.app.InstrumentationRegistry
 import com.maxinesworld.coredesignsystem.theme.MaxinesWorldTheme
-import java.io.File
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -116,7 +112,9 @@ class HomeCompactHeightLayoutTest {
         composeRule.waitForIdle()
     }
 
-    private fun bodyBounds() = composeRule.onNode(hasScrollAction()).getUnclippedBoundsInRoot()
+    private fun bodyBounds() = composeRule
+        .onNode(hasScrollAction() and !hasAnyDescendant(hasTestTag(PlayroomHomeTestTags.SelectedNavigation)))
+        .getUnclippedBoundsInRoot()
 
     @Test
     fun shortLandscapeBodyKeepsMostOfTheViewport() {
@@ -141,8 +139,8 @@ class HomeCompactHeightLayoutTest {
     fun shortLandscapeUsesNavRailWithoutPinnedHeaderOrBottomBar() {
         setHome(width = 731.dp, height = 411.dp)
 
-        // The selected-navigation tag exists only on the rail item; the bottom
-        // bar has no selected item and no Sanctuary destination.
+        // Home is tagged SelectedNavigation in both the rail and the bottom bar;
+        // only the rail includes the Sanctuary destination.
         composeRule.onNodeWithTag(PlayroomHomeTestTags.SelectedNavigation).assertIsDisplayed()
         composeRule.onAllNodesWithTag(PlayroomHomeTestTags.Sanctuary).assertCountEquals(1)
 
@@ -253,7 +251,6 @@ class HomeCompactHeightLayoutTest {
             cell.assertIsDisplayed()
             cell.getUnclippedBoundsInRoot().also { assertInside(it, bounds, piece.name) }
         }.groupBy { it.top }.values.map { row -> row.map { it.left }.distinct().size }
-        capture("t03-landscape-board", 731.dp, 411.dp)
         assertTrue("Expected three rows of four distinct columns, found $rows", rows == listOf(4, 4, 4))
     }
 
@@ -299,41 +296,19 @@ class HomeCompactHeightLayoutTest {
     }
 
     @Test
-    fun landscapeContentCapture() {
-        setHome(width = 731.dp, height = 411.dp)
-        capture("t03-landscape-content", 731.dp, 411.dp)
-    }
+    fun shortPostInsetLandscapeRailFitsAllFourDestinationsWithinBounds() {
+        setHome(width = 731.dp, height = 360.dp)
 
-    @Test
-    fun landscapeLoadingCapture() {
-        setHome(width = 731.dp, height = 411.dp, state = PlayroomHomeUiState.Loading)
-        capture("t03-landscape-loading", 731.dp, 411.dp)
-    }
-
-    @Test
-    fun portraitContentCapture() {
-        setHome(width = 725.dp, height = 1158.dp)
-        capture("t03-portrait-content", 725.dp, 1158.dp)
-    }
-
-    @Test
-    fun phonePortraitCapture() {
-        setHome(width = 411.dp, height = 731.dp)
-        capture("t03-phone-portrait", 411.dp, 731.dp)
-    }
-
-    private fun capture(name: String, width: Dp, height: Dp) {
-        val image = composeRule.onRoot().captureToImage().asAndroidBitmap()
-        assertTrue(
-            "$name is ${image.width}x${image.height} px, expected ${width.value}x${height.value}",
-            image.width == width.value.toInt() && image.height == height.value.toInt(),
-        )
-        val dir = InstrumentationRegistry.getInstrumentation()
-            .targetContext
-            .getExternalFilesDir(null)
-            ?: File("/sdcard")
-        val out = File(dir, "$name.png")
-        out.outputStream().use { image.compress(Bitmap.CompressFormat.PNG, 100, it) }
-        println("T03_SCREENSHOT=${out.absolutePath}")
+        val viewport = DpRect(left = 0.dp, top = 0.dp, right = 731.dp, bottom = 360.dp)
+        listOf(
+            PlayroomHomeTestTags.SelectedNavigation,
+            PlayroomHomeTestTags.Collection,
+            PlayroomHomeTestTags.Sanctuary,
+            PlayroomHomeTestTags.Parents,
+        ).forEach { tag ->
+            val item = composeRule.onNodeWithTag(tag)
+            item.assertIsDisplayed()
+            assertInside(item.getUnclippedBoundsInRoot(), viewport, "Rail item $tag")
+        }
     }
 }
