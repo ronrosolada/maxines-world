@@ -273,6 +273,7 @@ private fun NavRailItem(
 internal fun PlayroomBottomNav(
     onHomeClick: () -> Unit,
     onCollectionClick: () -> Unit,
+    onVisitSanctuary: () -> Unit,
     onParentsClick: () -> Unit,
     compact: Boolean,
 ) {
@@ -299,6 +300,15 @@ internal fun PlayroomBottomNav(
             compact = compact,
             testTag = PlayroomHomeTestTags.Collection,
             icon = Icons.Rounded.CollectionsBookmark,
+        )
+        NavItem(
+            label = stringResource(R.string.nav_sanctuary),
+            isSelected = false,
+            onClick = onVisitSanctuary,
+            compact = compact,
+            testTag = PlayroomHomeTestTags.Sanctuary,
+            accessibilityLabel = stringResource(R.string.nav_sanctuary_description),
+            icon = Icons.Outlined.Spa,
         )
         NavItem(
             stringResource(R.string.nav_parents),

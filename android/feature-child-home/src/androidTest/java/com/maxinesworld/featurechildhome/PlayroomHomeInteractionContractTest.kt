@@ -252,6 +252,100 @@ class PlayroomHomeInteractionContractTest {
     }
 
     @Test
+    fun bottomNavAndRailExposeTheSameFourDestinationsInOrder() {
+        val rail = mutableStateOf(false)
+        composeRule.setContent {
+            if (rail.value) {
+                PlayroomNavRail({}, {}, {}, {})
+            } else {
+                PlayroomBottomNav({}, {}, {}, {}, compact = true)
+            }
+        }
+        val expectedTags = listOf(
+            PlayroomHomeTestTags.SelectedNavigation,
+            PlayroomHomeTestTags.Collection,
+            PlayroomHomeTestTags.Sanctuary,
+            PlayroomHomeTestTags.Parents,
+        )
+        val expectedLabels = listOf("Home", "Collection", "Sanctuary", "Parents")
+        var bottomDescriptions: List<List<String>>? = null
+        listOf(false, true).forEach { showRail ->
+            composeRule.runOnIdle { rail.value = showRail }
+            val nodes = composeRule.onAllNodes(SemanticsMatcher("selectable destination") {
+                it.config.contains(SemanticsProperties.Selected)
+            }).fetchSemanticsNodes()
+            assertEquals("Four destinations, Parents last (rail=$showRail)", expectedTags,
+                nodes.map { it.config[SemanticsProperties.TestTag] })
+            assertEquals(expectedLabels, nodes.map {
+                it.config[SemanticsProperties.Text].single().text
+            })
+            val descriptions = nodes.map { it.config[SemanticsProperties.ContentDescription] }
+            if (!showRail) bottomDescriptions = descriptions
+            else assertEquals(bottomDescriptions, descriptions)
+            expectedTags.forEach { composeRule.onNodeWithTag(it).assertHasClickAction() }
+        }
+    }
+
+    @Test
+    fun bottomNavAt411dpKeepsFourTouchTargetsAndUntruncatedLabelsAtLargeFont() {
+        val scale = mutableFloatStateOf(1f)
+        var sanctuaryClicks = 0
+        composeRule.setContent {
+            val density = LocalDensity.current.density
+            CompositionLocalProvider(LocalDensity provides Density(density, scale.floatValue)) {
+                com.maxinesworld.coredesignsystem.theme.MaxinesWorldTheme {
+                    PlayroomHomeScreen(
+                        state = stateForContract(),
+                        onSubjectClick = {}, onQuestAction = {}, onQuestTargetClick = {},
+                        onHomeClick = {}, onCollectionClick = {}, onParentsClick = {},
+                        onVisitSanctuary = { sanctuaryClicks++ },
+                    )
+                }
+            }
+        }
+        val tags = listOf(PlayroomHomeTestTags.SelectedNavigation, PlayroomHomeTestTags.Collection,
+            PlayroomHomeTestTags.Sanctuary, PlayroomHomeTestTags.Parents)
+        listOf(1f, 1.3f).forEach { fontScale ->
+            composeRule.runOnIdle { scale.floatValue = fontScale }
+            composeRule.waitForIdle()
+            val density = androidx.test.platform.app.InstrumentationRegistry.getInstrumentation()
+                .targetContext.resources.displayMetrics.density
+            tags.forEach { tag ->
+                val node = composeRule.onNodeWithTag(tag).assertHasClickAction().fetchSemanticsNode()
+                assertTrue("$tag width >= 48dp: ${node.boundsInRoot}", node.boundsInRoot.width / density >= 48f)
+                assertTrue("$tag height >= 48dp: ${node.boundsInRoot}", node.boundsInRoot.height / density >= 48f)
+            }
+            listOf("Home", "Collection", "Sanctuary", "Parents").forEach { label ->
+                val results = mutableListOf<androidx.compose.ui.text.TextLayoutResult>()
+                composeRule.onNode(
+                    androidx.compose.ui.test.hasText(label) and !androidx.compose.ui.test.hasClickAction(),
+                    useUnmergedTree = true,
+                ).fetchSemanticsNode().config[androidx.compose.ui.semantics.SemanticsActions.GetTextLayoutResult]
+                    .action?.invoke(results)
+                assertEquals(1, results.size)
+                val layout = results.single()
+                // Paragraph width is fractional while TextLayoutResult.size is rounded
+                // to integer pixels; allow that rounding, but no clipping/ellipsis.
+                assertTrue("$label height overflow at $fontScale", !layout.didOverflowHeight)
+                repeat(layout.lineCount) { line ->
+                    assertTrue("$label ellipsized at $fontScale", !layout.isLineEllipsized(line))
+                    assertTrue("$label clipped at $fontScale", layout.getLineRight(line) - layout.getLineLeft(line) <= layout.size.width + 1f)
+                }
+            }
+            composeRule.onNodeWithTag(PlayroomHomeTestTags.Sanctuary).performClick()
+            composeRule.runOnIdle { assertEquals(if (fontScale == 1f) 1 else 2, sanctuaryClicks) }
+            val instrumentation = androidx.test.platform.app.InstrumentationRegistry.getInstrumentation()
+            val name = "t19-home-${fontScale}"
+            val dir = instrumentation.targetContext.getExternalFilesDir(null)!!
+            instrumentation.uiAutomation.takeScreenshot()?.let { bitmap ->
+                java.io.File(dir, "$name.png").outputStream().use {
+                    bitmap.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it)
+                }
+            }
+        }
+    }
+
+    @Test
     fun selectedNavigationDestinationIsAnnounced() {
         setHome()
 
