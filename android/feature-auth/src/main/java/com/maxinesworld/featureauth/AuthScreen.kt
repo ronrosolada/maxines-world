@@ -23,8 +23,10 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
@@ -50,7 +52,18 @@ import com.maxinesworld.coredesignsystem.components.PlayLoadingPanel
 import com.maxinesworld.coredesignsystem.components.PlayPrimaryButton
 import com.maxinesworld.coredesignsystem.components.PlaySecondaryButton
 import com.maxinesworld.coredesignsystem.components.WhiteCard
+import com.maxinesworld.coredesignsystem.isWide
+import com.maxinesworld.coredesignsystem.windowProfileForWidth
 import com.maxinesworld.coredesignsystem.theme.*
+
+/**
+ * Test hooks only: stable identifiers for the instrumented layout tests.
+ * They carry no behaviour and no semantics; drawing is unchanged.
+ */
+internal object AuthScreenTestTags {
+    const val CreateChildCard = "auth_create_child_card"
+    const val CreateChildIconTile = "auth_create_child_icon_tile"
+}
 
 @Composable
 fun ParentAuthScreen(
@@ -459,8 +472,26 @@ private fun ChildSelectScreen(
 
 @Composable
 private fun CreateChildScreen(state: AuthUiState, viewModel: ParentAuthViewModel) {
+    CreateChildContent(
+        state = state,
+        onUpdateNewChildName = viewModel::onUpdateNewChildName,
+        onCreateChild = { viewModel.onCreateChild(state.newChildName) },
+    )
+}
+
+/**
+ * Stateless create-child form, so layout tests can render it without a ViewModel
+ * (same split as [PinSetupScreen]/[PinSetupContent]).
+ */
+@Composable
+internal fun CreateChildContent(
+    state: AuthUiState,
+    onUpdateNewChildName: (String) -> Unit,
+    onCreateChild: () -> Unit,
+) {
     val focusManager = LocalFocusManager.current
     val keyboardController = LocalSoftwareKeyboardController.current
+    val isWide = windowProfileForWidth(LocalConfiguration.current.screenWidthDp.dp).isWide
     Column(
         modifier = Modifier
             .fillMaxSize()
@@ -471,7 +502,10 @@ private fun CreateChildScreen(state: AuthUiState, viewModel: ParentAuthViewModel
         verticalArrangement = Arrangement.Center
     ) {
         HeroCard(
-            modifier = Modifier.widthIn(max = 520.dp).fillMaxWidth(),
+            modifier = Modifier
+                .widthIn(max = if (isWide) 640.dp else 520.dp)
+                .fillMaxWidth()
+                .testTag(AuthScreenTestTags.CreateChildCard),
             contentPadding = PaddingValues(28.dp),
         ) {
             Column(
@@ -479,10 +513,11 @@ private fun CreateChildScreen(state: AuthUiState, viewModel: ParentAuthViewModel
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
                 IconTile(
-                    background = PlayroomColors.GoldChip,
-                    tint = HeritageGold,
-                    icon = Icons.Default.Lock,
+                    background = PlayroomColors.TealTile,
+                    tint = VillageTeal,
+                    icon = Icons.Default.Person,
                     contentDescription = null,
+                    modifier = Modifier.testTag(AuthScreenTestTags.CreateChildIconTile),
                     size = 56.dp,
                 )
                 Spacer(Modifier.height(16.dp))
@@ -495,7 +530,7 @@ private fun CreateChildScreen(state: AuthUiState, viewModel: ParentAuthViewModel
 
                 OutlinedTextField(
                     value = state.newChildName,
-                    onValueChange = viewModel::onUpdateNewChildName,
+                    onValueChange = onUpdateNewChildName,
                     label = { Text("Child's name (required)", style = PlayType.BodyS) },
                     placeholder = { Text("Type your child's name", style = PlayType.Body) },
                     isError = state.childNameError != null,
@@ -522,7 +557,7 @@ private fun CreateChildScreen(state: AuthUiState, viewModel: ParentAuthViewModel
 
                 PlayPrimaryButton(
                     text = "Start Learning!",
-                    onClick = { viewModel.onCreateChild(state.newChildName) },
+                    onClick = onCreateChild,
                     enabled = state.newChildName.isNotBlank(),
                     modifier = Modifier.fillMaxWidth(),
                 )
