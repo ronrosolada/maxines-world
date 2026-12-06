@@ -227,6 +227,8 @@ fun LivingSanctuaryScreen(
         BoxWithConstraints(Modifier.fillMaxSize()) {
             val compactHeight = maxHeight < 520.dp
             val compactWidth = maxWidth < 900.dp
+            val twoRowTopBar = maxWidth < 600.dp
+            val topBarExtra = if (twoRowTopBar) TwoRowTopBarExtra else 0.dp
 
             scene.residents.sortedBy { it.anchor.zIndex }.forEach { resident ->
                 val awake = SanctuaryCareEngine.isAwake(resident.species.activityPeriod, timePeriod)
@@ -235,7 +237,7 @@ fun LivingSanctuaryScreen(
                     width = maxWidth,
                     height = maxHeight,
                     careBarHeight = careBarHeight,
-                    topBarHeight = 96.dp + safeTopInset,
+                    topBarHeight = 96.dp + topBarExtra + safeTopInset,
                     careBarBottomPadding = careBarBottomPadding,
                 )
                 ResidentAnimal(
@@ -283,6 +285,7 @@ fun LivingSanctuaryScreen(
                 totalPieces = totalPieces,
                 filipino = filipino,
                 compactWidth = compactWidth,
+                twoRows = twoRowTopBar,
                 onBack = onBack,
                 onSelectLanguage = { isFilipino -> filipino = isFilipino },
                 onTreatShopClick = onTreatShopClick,
@@ -310,7 +313,7 @@ fun LivingSanctuaryScreen(
                     modifier = Modifier
                         .align(Alignment.TopEnd)
                         .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal))
-                        .padding(top = 92.dp, end = 24.dp),
+                        .padding(top = 92.dp + topBarExtra, end = 24.dp),
                 )
             }
 
@@ -371,6 +374,7 @@ private fun SanctuaryTopBar(
     totalPieces: Int,
     filipino: Boolean,
     compactWidth: Boolean,
+    twoRows: Boolean,
     onBack: () -> Unit,
     onSelectLanguage: (Boolean) -> Unit,
     onTreatShopClick: () -> Unit,
@@ -399,12 +403,7 @@ private fun SanctuaryTopBar(
     val treatShopLabel = stringResource(R.string.sanctuary_treat_shop)
     val rangerJournalLabel = stringResource(R.string.sanctuary_ranger_journal)
 
-    Row(
-        modifier = modifier,
-        horizontalArrangement = Arrangement.spacedBy(14.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        // 1. Back button
+    val backButton: @Composable () -> Unit = {
         Box(
             modifier = Modifier
                 .size(56.dp)
@@ -422,10 +421,10 @@ private fun SanctuaryTopBar(
                 modifier = Modifier.size(28.dp),
             )
         }
-
-        // 2. Title pill
+    }
+    val titlePill: @Composable (Modifier, Int) -> Unit = { pillModifier, titleSp ->
         Column(
-            modifier = Modifier
+            modifier = pillModifier
                 .bottomLip(20.dp, 3.dp, SanctuaryOverlayLip)
                 .clip(RoundedCornerShape(20.dp))
                 .background(SanctuaryOverlayCream)
@@ -435,8 +434,8 @@ private fun SanctuaryTopBar(
                 text = title,
                 style = MaterialTheme.typography.displayLarge.copy(
                     fontWeight = FontWeight.Bold,
-                    fontSize = 26.sp,
-                    lineHeight = 32.sp,
+                    fontSize = titleSp.sp,
+                    lineHeight = (titleSp + 6).sp,
                 ),
                 color = Ink,
                 maxLines = 1,
@@ -451,10 +450,8 @@ private fun SanctuaryTopBar(
                 overflow = TextOverflow.Ellipsis,
             )
         }
-
-        Spacer(Modifier.weight(1f))
-
-        // 4. Language segmented control
+    }
+    val languageToggle: @Composable () -> Unit = {
         Row(
             modifier = Modifier
                 .bottomLip(18.dp, 3.dp, SanctuaryOverlayLip)
@@ -476,8 +473,8 @@ private fun SanctuaryTopBar(
                 onClick = { onSelectLanguage(true) },
             )
         }
-
-        // 5. Treat Shop button
+    }
+    val treatShopButton: @Composable () -> Unit = {
         SanctuaryTopBarActionButton(
             icon = Icons.Outlined.ShoppingBag,
             label = treatShopLabel,
@@ -485,8 +482,8 @@ private fun SanctuaryTopBar(
             contentDescription = if (compactWidth) treatShopLabel else null,
             onClick = onTreatShopClick,
         )
-
-        // 6. Ranger Journal button
+    }
+    val journalButton: @Composable () -> Unit = {
         SanctuaryTopBarActionButton(
             icon = Icons.Outlined.PhotoCamera,
             label = rangerJournalLabel,
@@ -495,7 +492,57 @@ private fun SanctuaryTopBar(
             onClick = onOpenJournal,
         )
     }
+
+    if (twoRows) {
+        // F27 / L07: below 600 dp a single row squeezed the language toggle unreadable
+        // and pushed Treat Shop and Ranger Journal out of the window.
+        Column(
+            modifier = modifier,
+            verticalArrangement = Arrangement.spacedBy(TopBarRowGap),
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                backButton()
+                titlePill(Modifier.weight(1f), 20)
+                treatShopButton()
+                journalButton()
+            }
+            Box(Modifier.align(Alignment.End)) { languageToggle() }
+        }
+        return
+    }
+
+    Row(
+        modifier = modifier,
+        horizontalArrangement = Arrangement.spacedBy(14.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        // 1. Back button
+        backButton()
+
+        // 2. Title pill
+        titlePill(Modifier, 26)
+
+        Spacer(Modifier.weight(1f))
+
+        // 4. Language segmented control
+        languageToggle()
+
+        // 5. Treat Shop button
+        treatShopButton()
+
+        // 6. Ranger Journal button
+        journalButton()
+    }
 }
+
+private val TopBarRowGap = 8.dp
+
+/** Extra height of the two-row top bar: the 56 dp language row plus the row gap. */
+private val TwoRowTopBarExtra = 56.dp + TopBarRowGap
 
 @Composable
 private fun LanguageSegmentButton(
