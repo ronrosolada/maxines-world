@@ -45,7 +45,6 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import java.io.File
 import kotlin.math.abs
-import kotlin.math.roundToInt
 
 /**
  * L31 (V1, T26) — the five Playroom backdrops (Home, Collection, Lessons, Arena, Auth) ended
