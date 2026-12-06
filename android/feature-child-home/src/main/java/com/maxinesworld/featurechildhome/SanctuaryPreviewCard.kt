@@ -107,6 +107,7 @@ internal fun SanctuaryPreview(
     onVisitSanctuary: () -> Unit = {},
     onOpenJournal: () -> Unit = {},
     modifier: Modifier = Modifier,
+    boardColumns: Int = 3,
 ) {
     var selectedPieceForInspect by remember { mutableStateOf<SanctuaryPieceUi?>(null) }
     val progress = if (sanctuary.totalPieces > 0) {
@@ -207,7 +208,7 @@ internal fun SanctuaryPreview(
                             fontSize = 12.sp,
                         )
                     }
-                    boardCells.chunked(3).forEach { rowCells ->
+                    boardCells.chunked(boardColumns).forEach { rowCells ->
                         Row(
                             Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -222,7 +223,7 @@ internal fun SanctuaryPreview(
                                     }
                                 )
                             }
-                            repeat(3 - rowCells.size) { Spacer(Modifier.weight(1f)) }
+                            repeat(boardColumns - rowCells.size) { Spacer(Modifier.weight(1f)) }
                         }
                     }
                 }

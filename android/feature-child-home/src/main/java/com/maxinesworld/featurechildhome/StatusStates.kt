@@ -20,6 +20,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.liveRegion
@@ -39,6 +40,51 @@ import com.maxinesworld.coredesignsystem.theme.PlayroomColors
 import com.maxinesworld.coredesignsystem.theme.VillageTeal
 
 // ─── Loading / error (DESIGN.md §3.10) ───────────────────────────────
+
+/**
+ * F01/L03: in a short window the two-card loading stack overflows the viewport,
+ * so keep just the spinner card and its status copy.
+ */
+@Composable
+internal fun CompactLoadingPlaceholder() {
+    WhiteCard(
+        modifier = Modifier.fillMaxWidth().testTag(PlayroomHomeTestTags.LoadingCard),
+        contentPadding = PaddingValues(16.dp),
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(48.dp)
+                    .clip(CircleShape)
+                    .background(Cream),
+                contentAlignment = Alignment.Center,
+            ) {
+                CircularProgressIndicator(
+                    modifier = Modifier.size(24.dp),
+                    color = VillageTeal,
+                    strokeWidth = 3.dp,
+                )
+            }
+            Spacer(Modifier.width(12.dp))
+            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text(
+                    text = stringResource(R.string.home_loading),
+                    style = PlayType.CardTitleS,
+                    color = Ink,
+                    modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
+                )
+                Text(
+                    text = stringResource(R.string.home_loading_hint),
+                    style = PlayType.BodyS,
+                    color = PlayroomColors.Muted,
+                )
+            }
+        }
+    }
+}
 
 @Composable
 internal fun LoadingPlaceholders(

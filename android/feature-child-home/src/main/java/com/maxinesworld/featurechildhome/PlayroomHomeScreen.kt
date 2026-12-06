@@ -96,6 +96,7 @@ import com.maxinesworld.coredesignsystem.components.PlayPreviewModeBanner
 import com.maxinesworld.coredesignsystem.components.PlayStaleBanner
 import com.maxinesworld.coredesignsystem.theme.LocalAnimationsDisabled
 import com.maxinesworld.coredesignsystem.theme.*
+import com.maxinesworld.coredesignsystem.windowProfileFor
 import com.maxinesworld.coredesignsystem.windowProfileForWidth
 import com.maxinesworld.featurerewards.SanctuaryCatalog
 import kotlin.math.roundToInt
@@ -123,6 +124,7 @@ internal val SubjectPale = PlayroomColors.SubjectPale
 
 /** Stable semantics hooks for child-home interaction and accessibility tests. */
 internal object PlayroomHomeTestTags {
+    const val LoadingCard = "home_loading_card"
     const val TodayQuest = "home_today_quest"
     const val Streak = "home_streak"
     const val Collection = "home_collection"
@@ -220,9 +222,16 @@ fun PlayroomHomeScreen(
     ) {
         val fontScale = LocalDensity.current.fontScale
         val fullWidth = maxWidth
+        val windowLayout = windowProfileFor(fullWidth, maxHeight)
         val widthClass = homeWidthClassFor(fullWidth)
         val columns = subjectGridColumns(fullWidth, fontScale)
         val isWide1a = widthClass == HomeWidthClass.Wide && fontScale < 1.3f
+        // F01/L03: a landscape phone (731x411 dp) or split window cannot afford a
+        // pinned header plus a pinned bottom bar. From 600 dp up the nav rail
+        // replaces the bottom bar and the header scrolls inline; below 600 dp the
+        // bar stays and only the header unpins.
+        val compactHeight = windowLayout.isCompactHeight
+        val useRail = isWide1a || (windowLayout.profile != WindowProfile.COMPACT && compactHeight)
 
         val context = LocalContext.current
         val networkOnline by produceState(initialValue = isOnline(context)) {
@@ -252,7 +261,7 @@ fun PlayroomHomeScreen(
         }
         val isOffline = !networkOnline
 
-        if (isWide1a) {
+        if (useRail) {
             val contentState = state as? PlayroomHomeUiState.Content
             Row(modifier = Modifier.fillMaxSize()) {
                 PlayroomNavRail(
@@ -276,12 +285,17 @@ fun PlayroomHomeScreen(
                         starBalance = contentState?.starBalance ?: 0,
                         coinBalance = contentState?.coinBalance ?: 0,
                         keepsakes = contentState?.ownedKeepsakes.orEmpty(),
+                        compactHeight = compactHeight,
                     )
 
                     when (state) {
                         is PlayroomHomeUiState.Loading -> {
-                            Spacer(Modifier.height(24.dp))
-                            LoadingPlaceholders(columns = 6)
+                            Spacer(Modifier.height(if (compactHeight) 16.dp else 24.dp))
+                            if (compactHeight) {
+                                CompactLoadingPlaceholder()
+                            } else {
+                                LoadingPlaceholders(columns = 6)
+                            }
                         }
                         is PlayroomHomeUiState.Error -> ErrorCard(
                             message = state.message,
@@ -289,26 +303,44 @@ fun PlayroomHomeScreen(
                             onRetry = onRetry,
                             onBack = onBack,
                         )
-                        is PlayroomHomeUiState.Content -> WideContentLayout(
-                            content = state,
-                            onSubjectClick = onSubjectClick,
-                            onQuestAction = onQuestAction,
-                            onQuestTargetClick = onQuestTargetClick,
-                            onOpenCollection = onOpenCollection,
-                            onAssessmentsClick = onAssessmentsClick,
-                            onQuickBitsClick = onQuickBitsClick,
-                        )
+                        is PlayroomHomeUiState.Content -> if (compactHeight) {
+                            // Short window: keep the portrait reading order inside
+                            // the recovered viewport instead of the wide hero row,
+                            // which is a landscape-with-height layout (T10).
+                            Spacer(Modifier.height(12.dp))
+                            ContentLayout(
+                                content = state,
+                                columns = columns,
+                                twoColumnFeatureRow = shouldUseTwoColumnFeatureRow(fullWidth, fontScale),
+                                compactRail = true,
+                                onSubjectClick = onSubjectClick,
+                                onQuestAction = onQuestAction,
+                                onQuestTargetClick = onQuestTargetClick,
+                                onOpenCollection = onOpenCollection,
+                                onVisitSanctuary = onVisitSanctuary,
+                                onOpenJournal = onOpenJournal,
+                                onTreatShopClick = onTreatShopClick,
+                                onAssessmentsClick = onAssessmentsClick,
+                                onQuickBitsClick = onQuickBitsClick,
+                            )
+                        } else {
+                            WideContentLayout(
+                                content = state,
+                                onSubjectClick = onSubjectClick,
+                                onQuestAction = onQuestAction,
+                                onQuestTargetClick = onQuestTargetClick,
+                                onOpenCollection = onOpenCollection,
+                                onAssessmentsClick = onAssessmentsClick,
+                                onQuickBitsClick = onQuickBitsClick,
+                            )
+                        }
                     }
                 }
             }
         } else {
             val contentState = state as? PlayroomHomeUiState.Content
             val twoColumnFeatureRow = shouldUseTwoColumnFeatureRow(fullWidth, fontScale)
-            Column(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .padding(horizontal = if (fullWidth >= 600.dp) 32.dp else 16.dp, vertical = 16.dp),
-            ) {
+            val header: @Composable () -> Unit = {
                 PlayroomHeader(
                     childName = contentState?.childName.orEmpty(),
                     offline = contentState?.offline == true || isOffline,
@@ -319,11 +351,48 @@ fun PlayroomHomeScreen(
                     coinBalance = contentState?.coinBalance ?: 0,
                     keepsakes = contentState?.ownedKeepsakes.orEmpty(),
                 )
+            }
+            val body: @Composable () -> Unit = {
+                when (state) {
+                    is PlayroomHomeUiState.Loading -> if (compactHeight) {
+                        CompactLoadingPlaceholder()
+                    } else {
+                        LoadingPlaceholders(columns = columns)
+                    }
+                    is PlayroomHomeUiState.Error -> ErrorCard(
+                        message = state.message,
+                        canRetry = state.canRetry,
+                        onRetry = onRetry,
+                        onBack = onBack,
+                    )
+                    is PlayroomHomeUiState.Content -> ContentLayout(
+                        content = state,
+                        columns = columns,
+                        twoColumnFeatureRow = twoColumnFeatureRow,
+                        onSubjectClick = onSubjectClick,
+                        onQuestAction = onQuestAction,
+                        onQuestTargetClick = onQuestTargetClick,
+                        onOpenCollection = onOpenCollection,
+                        onVisitSanctuary = onVisitSanctuary,
+                        onOpenJournal = onOpenJournal,
+                        onTreatShopClick = onTreatShopClick,
+                        onAssessmentsClick = onAssessmentsClick,
+                        onQuickBitsClick = onQuickBitsClick,
+                    )
+                }
+            }
+            Column(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(horizontal = if (fullWidth >= 600.dp) 32.dp else 16.dp, vertical = 16.dp),
+            ) {
+                if (!compactHeight) {
+                    header()
+                    Spacer(Modifier.height(16.dp))
+                }
 
-                Spacer(Modifier.height(16.dp))
-
-                // Only the body (quest card through stickers/sanctuary preview)
-                // scrolls; header and bottom navigation stay fixed and reachable.
+                // Only the body (and, in a short window, the header) scrolls; the
+                // bottom navigation stays fixed and reachable.
                 Column(
                     modifier = Modifier
                         .weight(1f)
@@ -331,29 +400,10 @@ fun PlayroomHomeScreen(
                         .verticalScroll(rememberScrollState()),
                     verticalArrangement = Arrangement.spacedBy(16.dp),
                 ) {
-                    when (state) {
-                        is PlayroomHomeUiState.Loading -> LoadingPlaceholders(columns = columns)
-                        is PlayroomHomeUiState.Error -> ErrorCard(
-                            message = state.message,
-                            canRetry = state.canRetry,
-                            onRetry = onRetry,
-                            onBack = onBack,
-                        )
-                        is PlayroomHomeUiState.Content -> ContentLayout(
-                            content = state,
-                            columns = columns,
-                            twoColumnFeatureRow = twoColumnFeatureRow,
-                            onSubjectClick = onSubjectClick,
-                            onQuestAction = onQuestAction,
-                            onQuestTargetClick = onQuestTargetClick,
-                            onOpenCollection = onOpenCollection,
-                            onVisitSanctuary = onVisitSanctuary,
-                            onOpenJournal = onOpenJournal,
-                            onTreatShopClick = onTreatShopClick,
-                            onAssessmentsClick = onAssessmentsClick,
-                            onQuickBitsClick = onQuickBitsClick,
-                        )
+                    if (compactHeight) {
+                        header()
                     }
+                    body()
                 }
 
                 Spacer(Modifier.height(16.dp))
@@ -482,6 +532,7 @@ private fun ContentLayout(
     onTreatShopClick: () -> Unit,
     onAssessmentsClick: () -> Unit = {},
     onQuickBitsClick: () -> Unit,
+    compactRail: Boolean = false,
 ) {
     // “Choose a subject” moves focus to the first available card (§11.4)
     val firstAvailableId = content.subjects.firstOrNull { it.isAvailable }?.id
@@ -510,12 +561,23 @@ private fun ContentLayout(
     }
 
     Column {
-        TodayQuestCard(
-            quest = content.quest,
-            onQuestAction = questAction,
-            onQuestTargetClick = onQuestTargetClick,
-            modifier = Modifier.fillMaxWidth(),
-        )
+        if (compactRail) {
+            // Use the existing mission summary and steps dialog instead of putting all
+            // assigned adventures between the heading and the action in a short window.
+            WideTodayQuestCard(
+                quest = content.quest,
+                onQuestAction = questAction,
+                onQuestTargetClick = onQuestTargetClick,
+                compactHeight = true,
+            )
+        } else {
+            TodayQuestCard(
+                quest = content.quest,
+                onQuestAction = questAction,
+                onQuestTargetClick = onQuestTargetClick,
+                modifier = Modifier.fillMaxWidth(),
+            )
+        }
 
         Spacer(Modifier.height(20.dp))
         if (twoColumnFeatureRow) {
@@ -590,6 +652,7 @@ private fun ContentLayout(
             onVisitSanctuary = onVisitSanctuary,
             onOpenJournal = onOpenJournal,
             modifier = Modifier.fillMaxWidth(),
+            boardColumns = if (compactRail) 4 else 3,
         )
     }
 }

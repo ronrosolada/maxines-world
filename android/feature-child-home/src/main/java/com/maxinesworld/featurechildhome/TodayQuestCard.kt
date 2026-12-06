@@ -104,6 +104,7 @@ import androidx.compose.ui.graphics.ColorMatrix
 import com.maxinesworld.coredesignsystem.components.HeroCard
 import com.maxinesworld.coredesignsystem.components.MaxinesQuestCardHeader
 import com.maxinesworld.coredesignsystem.components.MaxinesQuestCardSurface
+import com.maxinesworld.coredesignsystem.components.MaxinesSpacing
 import com.maxinesworld.coredesignsystem.components.PlayPrimaryButton
 import com.maxinesworld.coredesignsystem.components.PlaySecondaryButton
 import com.maxinesworld.coredesignsystem.theme.LocalAnimationsDisabled
@@ -115,12 +116,14 @@ import kotlin.math.roundToInt
 
 // ─── Wide 1a Today's Quest (DESIGN.md §4.2) ─────────────────────────
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun WideTodayQuestCard(
     quest: QuestUi,
     onQuestAction: (QuestAction) -> Unit,
     onQuestTargetClick: (QuestTargetUi) -> Unit,
     modifier: Modifier = Modifier,
+    compactHeight: Boolean = false,
 ) {
     var showStepsDialog by rememberSaveable { mutableStateOf(false) }
     val activeTarget = quest.targets.firstOrNull { !it.isCompleted } ?: quest.targets.firstOrNull()
@@ -138,7 +141,9 @@ internal fun WideTodayQuestCard(
         ?: stringResource(R.string.home_today_quest)
     val taskText = questTaskCopy(quest)
     val buttonText = questButtonCopy(quest)
-    val rewardText = when {
+    val rewardText = if (compactHeight && quest.task == QuestTaskCopy.IncompleteToday && !quest.isComplete) {
+        stringResource(R.string.home_quest_reward_pending, quest.pawPrintTotal)
+    } else when {
         quest.godModeEnabled -> stringResource(R.string.home_quest_reward_parent)
         quest.sanctuaryComplete -> stringResource(R.string.home_quest_reward_sanctuary_complete)
         quest.isComplete -> stringResource(R.string.home_quest_reward_sticker_earned, "Tamaraw")
@@ -150,6 +155,20 @@ internal fun WideTodayQuestCard(
         ColorFilter.colorMatrix(ColorMatrix().apply { setToSaturation(0f) })
     }
     val reduceMotion = LocalAnimationsDisabled.current
+
+    val stepsLink: @Composable () -> Unit = {
+        Text(
+            text = stringResource(R.string.home_quest_see_steps),
+            style = PlayType.LabelS,
+            color = VillageTeal,
+            modifier = Modifier
+                .clip(RoundedCornerShape(8.dp))
+                .clickable(role = Role.Button) { showStepsDialog = true }
+                .then(if (compactHeight) Modifier.sizeIn(minWidth = 56.dp, minHeight = 56.dp)
+                    .wrapContentSize() else Modifier)
+                .padding(vertical = 2.dp),
+        )
+    }
 
     HeroCard(
         modifier = modifier
@@ -165,9 +184,10 @@ internal fun WideTodayQuestCard(
                 contentDescription = "Today's mission. ${quest.pawPrintsCompleted} of ${quest.pawPrintTotal} complete"
                 stateDescription = "${quest.pawPrintsCompleted} of ${quest.pawPrintTotal} complete"
             },
-        contentPadding = PaddingValues(horizontal = 24.dp, vertical = 20.dp),
+        contentPadding = if (compactHeight) PaddingValues(MaxinesSpacing.Medium)
+        else PaddingValues(horizontal = 24.dp, vertical = 20.dp),
     ) {
-        val titleStyle = if (questTitle.length > 24) {
+        val titleStyle = if (compactHeight) PlayType.CardTitle else if (questTitle.length > 24) {
             PlayType.CardTitleL.copy(fontSize = 26.sp, lineHeight = 31.sp)
         } else {
             PlayType.Display.copy(fontSize = 32.sp, lineHeight = 36.sp)
@@ -203,62 +223,74 @@ internal fun WideTodayQuestCard(
             )
 
             Spacer(Modifier.height(12.dp))
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                val totalPaws = quest.pawPrintTotal.coerceAtLeast(1)
-                repeat(totalPaws) { index ->
-                    val isDone = index < quest.pawPrintsCompleted
-                    val isCurrent = index == quest.pawPrintsCompleted && !quest.isComplete
-                    val pawScale by animateFloatAsState(
-                        targetValue = if (isDone) 1f else 0.96f,
-                        animationSpec = if (reduceMotion) snap() else tween(240, easing = FastOutSlowInEasing),
-                        label = "widePawScale$index",
-                    )
-                    val fill = when {
-                        isDone -> SunshineGold
-                        isCurrent -> White
-                        else -> PlayroomColors.StickerLockedStart
-                    }
-                    val ring = when {
-                        isDone -> HeritageGold
-                        isCurrent -> VillageTeal
-                        else -> Color(0xFFE2DCCB)
-                    }
-                    val glyphTint = when {
-                        isDone -> PlayroomColors.KeepsakeHeading
-                        isCurrent -> VillageTeal
-                        else -> Color(0xFFCFC6B0)
-                    }
-                    Box(
-                        modifier = Modifier
-                            .size(34.dp)
-                            .graphicsLayer(scaleX = pawScale, scaleY = pawScale)
-                            .clip(CircleShape)
-                            .background(fill)
-                            .border(2.dp, ring, CircleShape),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        PawGlyph(color = glyphTint, size = 20.dp)
-                    }
-                }
-                Spacer(Modifier.width(4.dp))
-                Text(
-                    text = if (quest.isComplete && quest.pawPrintTotal > 0) {
-                        stringResource(R.string.home_quest_all_paws_found, quest.pawPrintTotal)
-                    } else {
-                        stringResource(
-                            R.string.home_quest_paws_found,
-                            quest.pawPrintsCompleted,
-                            quest.pawPrintTotal,
+            val progress: @Composable () -> Unit = {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    val totalPaws = quest.pawPrintTotal.coerceAtLeast(1)
+                    repeat(totalPaws) { index ->
+                        val isDone = index < quest.pawPrintsCompleted
+                        val isCurrent = index == quest.pawPrintsCompleted && !quest.isComplete
+                        val pawScale by animateFloatAsState(
+                            targetValue = if (isDone) 1f else 0.96f,
+                            animationSpec = if (reduceMotion) snap() else tween(240, easing = FastOutSlowInEasing),
+                            label = "widePawScale$index",
                         )
-                    },
-                    style = PlayType.Label,
-                    color = Ink,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
+                        val fill = when {
+                            isDone -> SunshineGold
+                            isCurrent -> White
+                            else -> PlayroomColors.StickerLockedStart
+                        }
+                        val ring = when {
+                            isDone -> HeritageGold
+                            isCurrent -> VillageTeal
+                            else -> Color(0xFFE2DCCB)
+                        }
+                        val glyphTint = when {
+                            isDone -> PlayroomColors.KeepsakeHeading
+                            isCurrent -> VillageTeal
+                            else -> Color(0xFFCFC6B0)
+                        }
+                        Box(
+                            modifier = Modifier
+                                .size(34.dp)
+                                .graphicsLayer(scaleX = pawScale, scaleY = pawScale)
+                                .clip(CircleShape)
+                                .background(fill)
+                                .border(2.dp, ring, CircleShape),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            PawGlyph(color = glyphTint, size = 20.dp)
+                        }
+                    }
+                    Spacer(Modifier.width(4.dp))
+                    Text(
+                        text = if (quest.isComplete && quest.pawPrintTotal > 0) {
+                            stringResource(R.string.home_quest_all_paws_found, quest.pawPrintTotal)
+                        } else {
+                            stringResource(
+                                R.string.home_quest_paws_found,
+                                quest.pawPrintsCompleted,
+                                quest.pawPrintTotal,
+                            )
+                        },
+                        style = PlayType.Label,
+                        color = Ink,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+            }
+            if (compactHeight && quest.targets.isNotEmpty()) {
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(MaxinesSpacing.Medium),
+                ) {
+                    progress()
+                    stepsLink()
+                }
+            } else {
+                progress()
             }
 
             Spacer(Modifier.height(14.dp))
@@ -302,17 +334,9 @@ internal fun WideTodayQuestCard(
                 },
             )
 
-            if (quest.targets.isNotEmpty()) {
+            if (!compactHeight && quest.targets.isNotEmpty()) {
                 Spacer(Modifier.height(8.dp))
-                Text(
-                    text = stringResource(R.string.home_quest_see_steps),
-                    style = PlayType.LabelS,
-                    color = VillageTeal,
-                    modifier = Modifier
-                        .clip(RoundedCornerShape(8.dp))
-                        .clickable(role = Role.Button) { showStepsDialog = true }
-                        .padding(vertical = 2.dp),
-                )
+                stepsLink()
             }
         }
     }
@@ -504,7 +528,10 @@ private fun QuestStepsDialog(
             )
         },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Column(
+                modifier = Modifier.verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
                 targets.forEach { target ->
                     QuestTargetRow(
                         target = target,

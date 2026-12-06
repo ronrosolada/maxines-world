@@ -108,6 +108,7 @@ import kotlin.math.roundToInt
 // ─── Wide 1a Header (DESIGN.md §4.2, §4.3) ──────────────────────────
 
 @Composable
+@OptIn(ExperimentalLayoutApi::class)
 internal fun WidePlayroomHeader(
     childName: String,
     offline: Boolean,
@@ -117,6 +118,7 @@ internal fun WidePlayroomHeader(
     coinBalance: Int,
     keepsakes: List<KeepsakeUi>,
     modifier: Modifier = Modifier,
+    compactHeight: Boolean = false,
 ) {
     val weekday = remember {
         LocalDate.now()
@@ -126,45 +128,73 @@ internal fun WidePlayroomHeader(
     }
     val greeting = wideGreetingText(childName)
 
+    val starsLabel = pluralStringResource(R.plurals.home_stars_count, starBalance, starBalance)
+    val pills: @Composable () -> Unit = {
+        StreakHeaderPill(rangerDays = rangerDays)
+        StarsPill(
+            starBalance = starBalance,
+            label = starsLabel,
+            modifier = Modifier.semantics(mergeDescendants = true) {
+                contentDescription = starsLabel
+            },
+        )
+        if (coinBalance > 0) {
+            CoinHeaderPill(coinBalance = coinBalance)
+        }
+    }
+
     Column(modifier = modifier.fillMaxWidth()) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = weekday,
-                    style = PlayType.Eyebrow,
-                    color = PlayroomColors.BrandLabel,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
+        if (compactHeight) {
+            // Keep the greeting and indicators on one line when they fit; wrap
+            // at larger font scales or with longer names and balances.
+            FlowRow(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
                 Text(
                     text = greeting,
-                    style = PlayType.Display.copy(lineHeight = 40.sp),
+                    style = PlayType.CardTitle,
                     color = Ink,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
                 )
+                if (showPills) {
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        pills()
+                    }
+                }
             }
-            if (showPills) {
-                val starsLabel = pluralStringResource(R.plurals.home_stars_count, starBalance, starBalance)
-                Spacer(Modifier.width(16.dp))
-                Row(
-                    horizontalArrangement = Arrangement.spacedBy(10.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    StreakHeaderPill(rangerDays = rangerDays)
-                    StarsPill(
-                        starBalance = starBalance,
-                        label = starsLabel,
-                        modifier = Modifier.semantics(mergeDescendants = true) {
-                            contentDescription = starsLabel
-                        },
+        } else {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = weekday,
+                        style = PlayType.Eyebrow,
+                        color = PlayroomColors.BrandLabel,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
                     )
-                    if (coinBalance > 0) {
-                        CoinHeaderPill(coinBalance = coinBalance)
+                    Text(
+                        text = greeting,
+                        style = PlayType.Display.copy(lineHeight = 40.sp),
+                        color = Ink,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+                if (showPills) {
+                    Spacer(Modifier.width(16.dp))
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        pills()
                     }
                 }
             }
