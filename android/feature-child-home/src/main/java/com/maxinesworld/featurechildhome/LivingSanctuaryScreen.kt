@@ -70,6 +70,8 @@ import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -1024,6 +1026,62 @@ private fun CareBar(
     }
 }
 
+/** Static Canvas art: no motion even when LocalAnimationsDisabled is true. */
+@Composable
+private fun TreatGlyph(treat: SanctuaryTreat) {
+    val compact = LocalDensity.current.fontScale >= 1.3f
+    val ink = treatDotColor(treat)
+    Canvas(Modifier.size(if (compact) 24.dp else 32.dp).testTag("treat-glyph-${treat.name}")) {
+        drawCircle(ink.copy(alpha = .16f))
+        val u = size.width / 32f
+        fun point(x: Float, y: Float) = Offset(x * u, y * u)
+        fun path(block: Path.() -> Unit) = Path().apply(block)
+        when (treat) {
+            SanctuaryTreat.WILD_FIGS -> {
+                drawPath(path {
+                    moveTo(16*u, 6*u)
+                    cubicTo(13*u, 13*u, 7*u, 13*u, 8*u, 21*u)
+                    cubicTo(9*u, 29*u, 24*u, 29*u, 24*u, 20*u)
+                    cubicTo(24*u, 13*u, 18*u, 12*u, 16*u, 6*u)
+                    close()
+                }, ink)
+                drawOval(White.copy(alpha = .8f), point(13f, 15f), Size(6*u, 10*u))
+                drawLine(ink, point(16f, 18f), point(16f, 23f), 1.5f*u)
+            }
+            SanctuaryTreat.SWEET_NECTAR -> {
+                drawPath(path {
+                    moveTo(16*u, 5*u)
+                    cubicTo(14*u, 11*u, 8*u, 16*u, 8*u, 21*u)
+                    cubicTo(8*u, 30*u, 24*u, 30*u, 24*u, 21*u)
+                    cubicTo(24*u, 16*u, 18*u, 11*u, 16*u, 5*u)
+                    close()
+                }, ink)
+                drawLine(White.copy(alpha = .85f), point(12f, 19f), point(12f, 23f), 3*u)
+            }
+            SanctuaryTreat.RIVER_MINNOW -> {
+                drawPath(path {
+                    moveTo(11*u, 16*u); lineTo(5*u, 10*u); lineTo(5*u, 22*u); close()
+                }, ink)
+                drawOval(ink, point(9f, 10f), Size(18*u, 12*u))
+                drawPath(path {
+                    moveTo(13*u, 16*u); lineTo(18*u, 12*u); lineTo(18*u, 20*u); close()
+                }, White.copy(alpha = .8f))
+                drawCircle(Ink, 1.3f*u, point(23f, 15f))
+            }
+            SanctuaryTreat.FRESH_LEAVES -> {
+                drawPath(path {
+                    moveTo(6*u, 26*u)
+                    cubicTo(4*u, 10*u, 15*u, 5*u, 27*u, 6*u)
+                    cubicTo(27*u, 20*u, 20*u, 28*u, 6*u, 26*u)
+                    close()
+                }, ink)
+                drawLine(White.copy(alpha = .85f), point(8f, 24f), point(23f, 10f), 2*u)
+                drawLine(White.copy(alpha = .85f), point(15f, 17f), point(15f, 11f), 1.5f*u)
+            }
+        }
+    }
+}
+
 @Composable
 private fun TreatButton(
     treat: SanctuaryTreat,
@@ -1059,12 +1117,7 @@ private fun TreatButton(
         horizontalArrangement = Arrangement.Center,
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Box(
-            modifier = Modifier
-                .size(26.dp)
-                .clip(CircleShape)
-                .background(treatDotColor(treat)),
-        )
+        TreatGlyph(treat)
         Spacer(Modifier.width(8.dp))
         Text(
             text = label,
