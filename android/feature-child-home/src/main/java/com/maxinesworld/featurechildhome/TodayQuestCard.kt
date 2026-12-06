@@ -96,7 +96,6 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.graphics.ColorFilter
-import androidx.compose.ui.graphics.ColorMatrix
 import com.maxinesworld.coredesignsystem.components.HeroCard
 import com.maxinesworld.coredesignsystem.components.MaxinesSpacing
 import com.maxinesworld.coredesignsystem.components.PlayPrimaryButton
@@ -108,6 +107,43 @@ import com.maxinesworld.coredesignsystem.theme.*
 import com.maxinesworld.featurerewards.SanctuaryCatalog
 import kotlin.math.roundToInt
 
+
+// Static in both motion modes: the dashed frame, not colour alone, marks a pending prize.
+@Composable
+internal fun QuestPrizeSticker(earned: Boolean) {
+    val description = if (earned) "Tamaraw sticker: earned" else "Tamaraw sticker: not yet earned"
+    val ringColor = PlayroomColors.StickerLockedBorder
+    Box(
+        modifier = Modifier
+            .testTag("quest-prize-sticker")
+            .semantics { contentDescription = description }
+            .then(if (earned) Modifier.size(38.dp) else Modifier
+                .size(48.dp)
+                .background(PlayroomColors.StickerWonStart, CircleShape)
+                .drawBehind {
+                    val stroke = 1.5.dp.toPx()
+                    drawCircle(
+                        color = ringColor,
+                        radius = size.minDimension / 2f - stroke / 2f,
+                        style = androidx.compose.ui.graphics.drawscope.Stroke(
+                            width = stroke,
+                            pathEffect = androidx.compose.ui.graphics.PathEffect.dashPathEffect(
+                                floatArrayOf(4.dp.toPx(), 3.dp.toPx()),
+                            ),
+                        ),
+                    )
+                }),
+        contentAlignment = Alignment.Center,
+    ) {
+        Image(
+            painter = painterResource(R.drawable.animal_tamaraw),
+            contentDescription = null,
+            contentScale = ContentScale.Fit,
+            colorFilter = if (earned) null else ColorFilter.tint(PlayroomColors.StickerLockedText),
+            modifier = Modifier.size(38.dp).alpha(if (earned) 1f else 0.75f),
+        )
+    }
+}
 
 // ─── Wide 1a Today's Quest (DESIGN.md §4.2) ─────────────────────────
 
@@ -148,9 +184,6 @@ internal fun WideTodayQuestCard(
         else -> stringResource(R.string.home_quest_reward_sticker_pending, "Tamaraw")
     }
     val rewardEarned = quest.isComplete || quest.godModeEnabled
-    val grayscaleFilter = remember {
-        ColorFilter.colorMatrix(ColorMatrix().apply { setToSaturation(0f) })
-    }
     val reduceMotion = LocalAnimationsDisabled.current
 
     val primaryAction: () -> Unit = {
@@ -327,15 +360,7 @@ internal fun WideTodayQuestCard(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
-                        Image(
-                            painter = painterResource(R.drawable.animal_tamaraw),
-                            contentDescription = null,
-                            contentScale = ContentScale.Fit,
-                            colorFilter = if (rewardEarned) null else grayscaleFilter,
-                            modifier = Modifier
-                                .size(38.dp)
-                                .alpha(if (rewardEarned) 1f else 0.5f),
-                        )
+                        QuestPrizeSticker(earned = rewardEarned)
                         Text(
                             text = rewardText,
                             style = PlayType.LabelS.copy(lineHeight = 17.sp),
