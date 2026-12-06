@@ -121,7 +121,8 @@ internal fun WideTodayQuestCard(
     preservePortraitRewardCopy: Boolean = false,
 ) {
     var showStepsDialog by rememberSaveable { mutableStateOf(false) }
-    val activeTarget = quest.targets.firstOrNull { !it.isCompleted } ?: quest.targets.firstOrNull()
+    val childTarget = quest.targets.firstOrNull { !it.isCompleted && it.type != QuestTargetType.HOME_PRACTICE }
+    val activeTarget = childTarget ?: quest.targets.firstOrNull { !it.isCompleted } ?: quest.targets.firstOrNull()
     val pendingHomePhrase = quest.targets.firstOrNull {
         !it.isCompleted && it.type == QuestTargetType.HOME_PRACTICE
     }
@@ -151,18 +152,27 @@ internal fun WideTodayQuestCard(
     }
     val reduceMotion = LocalAnimationsDisabled.current
 
+    val primaryAction: () -> Unit = {
+        if (pendingHomePhrase != null && childTarget != null) onQuestTargetClick(childTarget)
+        else onQuestAction(quest.buttonAction)
+    }
     val stepsLink: @Composable (Modifier) -> Unit = { linkModifier ->
-        Text(
-            text = stringResource(R.string.home_quest_see_steps),
-            style = PlayType.LabelS,
-            color = VillageTeal,
+        Box(
             modifier = linkModifier
                 .clip(RoundedCornerShape(8.dp))
                 .clickable(role = Role.Button) { showStepsDialog = true }
+                .heightIn(min = 48.dp)
                 .then(if (compactHeight) Modifier.sizeIn(minWidth = 56.dp, minHeight = 56.dp)
-                    .wrapContentSize() else Modifier)
-                .padding(vertical = 2.dp),
-        )
+                    else Modifier),
+            contentAlignment = Alignment.Center,
+        ) {
+            Text(
+                text = stringResource(R.string.home_quest_see_steps),
+                style = PlayType.LabelS,
+                color = VillageTeal,
+                modifier = Modifier.padding(vertical = 2.dp),
+            )
+        }
     }
 
     HeroCard(
@@ -170,10 +180,10 @@ internal fun WideTodayQuestCard(
             .fillMaxWidth()
             .testTag(PlayroomHomeTestTags.TodayQuest)
             .clickable(
-                enabled = pendingHomePhrase == null,
+                enabled = pendingHomePhrase == null || childTarget != null,
                 role = Role.Button,
                 onClickLabel = "Open today's mission",
-                onClick = { onQuestAction(quest.buttonAction) },
+                onClick = primaryAction,
             )
             .semantics {
                 contentDescription = "Today's mission. ${quest.pawPrintsCompleted} of ${quest.pawPrintTotal} complete"
@@ -293,17 +303,13 @@ internal fun WideTodayQuestCard(
             QuestActionAndRewardLayout(
                 modifier = Modifier.fillMaxWidth(),
                 action = {
-                    if (pendingHomePhrase != null) {
-                        HoldToConfirmButton(
-                            text = stringResource(R.string.home_phrase_hold_confirm),
-                            onConfirm = { onQuestTargetClick(pendingHomePhrase) },
-                            modifier = Modifier.widthIn(min = 180.dp),
-                        )
-                    } else {
+                    if (childTarget != null || pendingHomePhrase == null) {
                         PlayPrimaryButton(
                             text = buttonText,
-                            onClick = { onQuestAction(quest.buttonAction) },
+                            onClick = primaryAction,
                         )
+                    } else {
+                        Spacer(Modifier.size(0.dp))
                     }
                 },
                 reward = {
@@ -338,6 +344,20 @@ internal fun WideTodayQuestCard(
                     }
                 },
             )
+
+            if (pendingHomePhrase != null) {
+                Spacer(Modifier.height(8.dp))
+                Text(
+                    text = pendingHomePhrase.title,
+                    style = PlayType.LabelS,
+                    color = PlayroomColors.Muted,
+                )
+                HoldToConfirmButton(
+                    text = stringResource(R.string.home_phrase_hold_confirm),
+                    onConfirm = { onQuestTargetClick(pendingHomePhrase) },
+                    modifier = Modifier.widthIn(min = 180.dp),
+                )
+            }
 
             if (!compactHeight && quest.targets.isNotEmpty()) {
                 Spacer(Modifier.height(8.dp))

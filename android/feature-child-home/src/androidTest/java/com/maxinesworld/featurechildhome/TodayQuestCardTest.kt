@@ -1,12 +1,17 @@
 package com.maxinesworld.featurechildhome
 
+import androidx.compose.ui.test.assertHeightIsAtLeast
+import androidx.compose.ui.test.assertIsEnabled
+import androidx.compose.ui.unit.dp
 import androidx.compose.ui.test.assertHasClickAction
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.click
 import androidx.compose.ui.test.down
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.up
@@ -135,6 +140,26 @@ class TodayQuestCardTest {
     }
 
     @Test
+    fun mixedQuestKeepsChildPrimaryAndCardEnabledBeforeCaregiverHold() {
+        val child = videoTarget()
+        val clicked = mutableListOf<QuestTargetUi>()
+        setCard(targets = listOf(homePhraseTarget(), child), onQuestTargetClick = { clicked += it })
+
+        composeRule.onNodeWithContentDescription("Today's mission. 1 of 3 complete")
+            .assertIsEnabled().performClick()
+        composeRule.onNodeWithText("Continue").assertIsDisplayed().performClick()
+        composeRule.runOnIdle { assertEquals(listOf(child, child), clicked) }
+        composeRule.onNodeWithText("Grown-up: hold to confirm").assertIsDisplayed()
+        composeRule.onNodeWithText(homePhraseTarget().title).assertIsDisplayed()
+    }
+
+    @Test
+    fun seeStepsHasAReal48dpLayoutTarget() {
+        setCard(targets = listOf(homePhraseTarget(), videoTarget()))
+        composeRule.onNodeWithText("See steps").assertHeightIsAtLeast(48.dp)
+    }
+
+    @Test
     fun homePhraseRequiresAHoldAndAShortTapNeverConfirms() {
         val target = homePhraseTarget()
         val confirmed = mutableListOf<QuestTargetUi>()
@@ -170,6 +195,37 @@ class TodayQuestCardTest {
         composeRule.runOnIdle {
             assertEquals(1, confirmed.size)
             assertSame(target, confirmed.single())
+        }
+    }
+
+    @Test
+    fun mixedQuestHoldCancelEdgeTapsAndAccessibleConfirmPreserveCaregiverGate() {
+        val reduceMotion = androidx.compose.runtime.mutableStateOf(false)
+        val target = homePhraseTarget()
+        val confirmed = mutableListOf<QuestTargetUi>()
+        composeRule.setContent {
+            androidx.compose.runtime.CompositionLocalProvider(
+                com.maxinesworld.coredesignsystem.theme.LocalAnimationsDisabled provides reduceMotion.value,
+            ) {
+                TodayQuestCard(quest(targets = listOf(target, videoTarget())), {}, {
+                    if (it.type == QuestTargetType.HOME_PRACTICE) confirmed += it
+                })
+            }
+        }
+        listOf(false, true).forEach { reduced ->
+            composeRule.runOnIdle { reduceMotion.value = reduced }
+            val button = composeRule.onNodeWithContentDescription("Grown-up: hold to confirm", useUnmergedTree = true)
+            button.performTouchInput {
+                down(center)
+                advanceEventTime(500)
+                cancel()
+            }
+            button.performTouchInput { click(androidx.compose.ui.geometry.Offset(1f, 1f)) }
+            button.performTouchInput { click(androidx.compose.ui.geometry.Offset(width - 1f, height - 1f)) }
+            composeRule.runOnIdle { assertEquals(if (reduced) 1 else 0, confirmed.size) }
+            // The semantic OnClick remains the explicit screen-reader confirmation.
+            button.assertHasClickAction().performSemanticsAction(androidx.compose.ui.semantics.SemanticsActions.OnClick) { it() }
+            composeRule.runOnIdle { assertEquals(if (reduced) 2 else 1, confirmed.size) }
         }
     }
 
