@@ -172,9 +172,23 @@ class CollectionNextAnimalLayoutTest {
     }
 
     @Test
-    fun classALandscape_firstPaintShowsAFullStickerRow() {
+    fun classALandscape_firstPaintShowsFullCardAndFirstRowPeeks() {
+        // Lead decision (T06b): a full first row at first paint is impossible at 411 dp
+        // (card ~99 dp + header ~100 dp + row 135.9 dp ~ 335 dp > ~278 dp list). The card
+        // must stay fully visible, the list must start high, and row 0 must peek below.
         setGuide(CLASS_A_W, CLASS_A_H)
         val list = listBounds()
+        assertTrue(
+            "sticker list top ${list.top * DENSITY} px must be <= 310 px at 731x411 dp (L06)",
+            list.top * DENSITY <= 310f,
+        )
+        val card = composeRule.onNode(
+            hasContentDescription("Next animal:", substring = true) and hasAnyAncestor(hasScrollAction()),
+        ).fetchSemanticsNode().unclippedDp()
+        assertTrue(
+            "next-animal card $card must be fully visible at first paint inside list $list (L06)",
+            card.top >= list.top - 0.5f && card.bottom <= list.bottom + 0.5f,
+        )
         // Forest Friends is first (nothing collected): row 0 starts with the tarsier.
         val firstSlots = composeRule
             .onAllNodes(hasContentDescription("Philippine tarsier, ", substring = true))
@@ -185,8 +199,8 @@ class CollectionNextAnimalLayoutTest {
         )
         val firstSlot = firstSlots.first().unclippedDp()
         assertTrue(
-            "first sticker row $firstSlot must be fully visible at first paint inside list $list (L06)",
-            firstSlot.top >= list.top && firstSlot.bottom <= list.bottom + 0.5f,
+            "first sticker row $firstSlot must peek into the list $list at first paint (L06)",
+            firstSlot.top < list.bottom,
         )
     }
 
