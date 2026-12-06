@@ -205,9 +205,15 @@ fun WildlifeFieldGuideScreen(
                 onBack = onBack,
                 backContentDescription = "Back",
                 right = {
-                    StatusChip(
+                    Text(
                         text = "$totalCollected / ${allBadges.size}",
-                        kind = StatusChipKind.Reward,
+                        style = PlayType.Label,
+                        color = Ink,
+                        modifier = Modifier
+                            .bottomLip(999.dp, 3.dp, Color(0x215C2E00))
+                            .clip(CircleShape)
+                            .background(Cream)
+                            .padding(horizontal = 16.dp, vertical = 10.dp),
                     )
                 },
             )

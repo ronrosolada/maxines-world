@@ -1,8 +1,11 @@
 package com.maxinesworld.coredesignsystem.components
 
+import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.EaseOutCubic
+import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
@@ -34,6 +37,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -296,8 +300,32 @@ fun StarsPill(
     modifier: Modifier = Modifier,
     label: String? = null,
 ) {
+    val animationsDisabled = LocalAnimationsDisabled.current
+    val rewardScale = remember { Animatable(1f) }
+    var previousBalance by remember { mutableStateOf(starBalance) }
+    LaunchedEffect(starBalance, animationsDisabled) {
+        val increased = starBalance > previousBalance
+        // Record before suspending: cancellation must not replay this reward.
+        previousBalance = starBalance
+        if (increased && !animationsDisabled) {
+            rewardScale.snapTo(0.88f)
+            rewardScale.animateTo(
+                1f,
+                spring(
+                    dampingRatio = Spring.DampingRatioMediumBouncy,
+                    stiffness = Spring.StiffnessMediumLow,
+                ),
+            )
+        } else {
+            rewardScale.snapTo(1f)
+        }
+    }
     Row(
         modifier = modifier
+            .graphicsLayer {
+                scaleX = if (animationsDisabled) 1f else rewardScale.value
+                scaleY = if (animationsDisabled) 1f else rewardScale.value
+            }
             .bottomLip(999.dp, 3.dp, Color(0x215C2E00))
             .clip(CircleShape)
             .background(Cream)
