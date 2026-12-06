@@ -490,6 +490,13 @@ internal fun VideoLibraryContent(
 /** Test tag on the summary card's subject art container (large art or 64 dp emblem). */
 internal const val SUMMARY_ART_TAG = "lessons-summary-art"
 
+/** T14 test tags: the Up Next card, its stage, its two slots, and each list row. */
+internal const val UP_NEXT_CARD_TAG = "lessons-up-next-card"
+internal const val UP_NEXT_THUMB_TAG = "lessons-up-next-thumb"
+internal const val UP_NEXT_PRIMARY_TAG = "lessons-up-next-primary"
+internal const val UP_NEXT_SECONDARY_TAG = "lessons-up-next-secondary"
+internal fun lessonRowTag(mediaId: String) = "lessons-row-$mediaId"
+
 @Composable
 private fun SubjectSummaryCard(
     meta: SubjectDisplayMeta,
@@ -795,6 +802,7 @@ private fun UpNextHeroCard(
     onPlay: () -> Unit,
     onDownload: () -> Unit,
 ) {
+    val shortWindow = androidx.compose.ui.platform.LocalConfiguration.current.screenHeightDp < 760
     val cleanTitle = displayLessonTitle(item.asset.title)
     val playDescription = stringResource(R.string.lessons_play_description, cleanTitle)
     val thumbGradient = remember(meta.pale, meta.accent) {
@@ -804,14 +812,16 @@ private fun UpNextHeroCard(
     }
 
     HeroCard(
-        modifier = Modifier.fillMaxWidth(),
-        contentPadding = PaddingValues(20.dp),
+        modifier = Modifier
+            .fillMaxWidth()
+            .testTag(UP_NEXT_CARD_TAG),
+        contentPadding = PaddingValues(if (shortWindow) 16.dp else 20.dp),
     ) {
         BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
             val fontScale = LocalDensity.current.fontScale.coerceAtLeast(1f)
             val innerGutter = 22.dp
             val minThumbWidth = 240.dp
-            val maxThumbWidth = 330.dp
+            val maxThumbWidth = if (shortWindow) 240.dp else 330.dp
             val minDetailsWidth = 340.dp
             val preferredDetailsWidth = 360.dp * fontScale
             val useStacked = compact || maxWidth < (minThumbWidth + innerGutter + minDetailsWidth)
@@ -828,7 +838,8 @@ private fun UpNextHeroCard(
                         onClick = { if (item.localPath != null) onPlay() else onDownload() },
                         modifier = Modifier
                             .fillMaxWidth()
-                            .aspectRatio(16f / 9f),
+                            .aspectRatio(16f / 9f)
+                            .testTag(UP_NEXT_THUMB_TAG),
                     )
                     UpNextDetails(
                         item = item,
@@ -855,7 +866,8 @@ private fun UpNextHeroCard(
                         onClick = { if (item.localPath != null) onPlay() else onDownload() },
                         modifier = Modifier
                             .width(thumbWidth)
-                            .aspectRatio(16f / 9f),
+                            .aspectRatio(16f / 9f)
+                            .testTag(UP_NEXT_THUMB_TAG),
                     )
                     UpNextDetails(
                         item = item,
@@ -953,6 +965,7 @@ private fun UpNextDetails(
     modifier: Modifier = Modifier,
 ) {
     val questionCount = item.asset.assessment?.questionCount
+    val downloadIsPrimary = item.localPath == null && !item.isLocked && !item.isDownloading
     Column(
         modifier = modifier,
         verticalArrangement = Arrangement.spacedBy(10.dp),
@@ -983,10 +996,13 @@ private fun UpNextDetails(
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
             PlayPrimaryButton(
-                text = stringResource(R.string.lessons_watch),
+                text = if (downloadIsPrimary) stringResource(R.string.lessons_download_to_watch)
+                    else stringResource(R.string.lessons_watch),
                 onClick = { if (item.localPath != null) onPlay() else onDownload() },
-                enabled = !item.isLocked && !item.isDownloading && item.localPath != null,
-                modifier = Modifier.align(Alignment.CenterVertically),
+                enabled = !item.isLocked && !item.isDownloading && (item.localPath != null || downloadIsPrimary),
+                modifier = Modifier
+                    .align(Alignment.CenterVertically)
+                    .testTag(UP_NEXT_PRIMARY_TAG),
             )
             when {
                 item.localPath != null -> {
@@ -1029,11 +1045,22 @@ private fun UpNextDetails(
                     }
                 }
 
+                downloadIsPrimary -> {
+                    PlaySecondaryButton(
+                        text = stringResource(R.string.lessons_watch_after_download),
+                        onClick = {},
+                        enabled = false,
+                        modifier = Modifier.align(Alignment.CenterVertically).testTag(UP_NEXT_SECONDARY_TAG),
+                    )
+                }
+
                 else -> {
                     PlaySecondaryButton(
                         text = stringResource(R.string.lessons_download),
                         onClick = onDownload,
-                        modifier = Modifier.align(Alignment.CenterVertically),
+                        modifier = Modifier
+                            .align(Alignment.CenterVertically)
+                            .testTag(UP_NEXT_SECONDARY_TAG),
                         leading = {
                             Icon(
                                 imageVector = Icons.Rounded.Download,
@@ -1176,6 +1203,7 @@ private fun LessonRowItem(
         modifier = Modifier
             .fillMaxWidth()
             .heightIn(min = 56.dp)
+            .testTag(lessonRowTag(item.asset.mediaId))
             .clip(RoundedCornerShape(14.dp))
             .background(rowBackground)
             .then(

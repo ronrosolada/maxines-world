@@ -4,9 +4,13 @@
     <uses-permission android:name="android.permission.INTERNET" />
 
     <application>
-        <!-- Host for createComposeRule(); declared here instead of adding ui-test-manifest. -->
+        <!-- Host for createComposeRule(); declared here instead of adding ui-test-manifest.
+             T14: bare fullscreen theme so the host is exactly the window under test (see
+             res/values/themes.xml). Without it the 56 dp action bar shrank a 725 dp window
+             to 605 dp of content, and every "fully visible" claim was measured short. -->
         <activity
             android:name="androidx.activity.ComponentActivity"
-            android:exported="false" />
+            android:exported="false"
+            android:theme="@style/Theme.LessonsTestHost" />
     </application>
 </manifest>
