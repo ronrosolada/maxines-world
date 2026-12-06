@@ -495,7 +495,8 @@ private fun WideContentLayout(
         }
     }
 
-    Spacer(Modifier.height(16.dp))
+    // L08: 12 + 8 dp (was 16 + 10) so the subject row clears the taskbar at 720 dp.
+    Spacer(Modifier.height(12.dp))
 
     Text(
         text = stringResource(R.string.home_explore_subjects),
@@ -507,7 +508,7 @@ private fun WideContentLayout(
             .semantics { heading() },
     )
 
-    Spacer(Modifier.height(10.dp))
+    Spacer(Modifier.height(8.dp))
 
     WideSubjectGrid(
         subjects = content.subjects,
