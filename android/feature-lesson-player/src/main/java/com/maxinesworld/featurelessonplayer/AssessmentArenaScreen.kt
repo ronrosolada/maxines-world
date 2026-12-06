@@ -28,6 +28,7 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.layout.wrapContentSize
@@ -59,7 +60,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
@@ -67,8 +70,10 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.Dp
@@ -219,10 +224,21 @@ fun AssessmentArenaScreen(
 private data class ArenaSubjectTab(
     val id: String,
     val label: String,
+    val shortLabel: String,
 )
 
 internal fun isArenaHubWide(maxWidth: Dp, fontScale: Float): Boolean =
     maxWidth >= 1100.dp && fontScale < 1.3f
+
+/**
+ * L13 (F07): from the 600 dp Narrow floor the hub is two columns — six equal
+ * compact tabs instead of a horizontally scrolling strip, and a two-column pack
+ * grid — so a landscape child sees every subject and a whole pack card. Wide
+ * (>= 1100 dp) keeps its own 3-column layout; a large font scale keeps the
+ * scrollable strip.
+ */
+internal fun isArenaHubTwoColumn(maxWidth: Dp, fontScale: Float): Boolean =
+    maxWidth >= 600.dp && fontScale < 1.3f && !isArenaHubWide(maxWidth = maxWidth, fontScale = fontScale)
 
 @Composable
 private fun ArenaHubView(
@@ -237,12 +253,36 @@ private fun ArenaHubView(
     modifier: Modifier = Modifier,
 ) {
     val subjects = listOf(
-        ArenaSubjectTab("mathematics", stringResource(R.string.arena_subject_mathematics)),
-        ArenaSubjectTab("english", stringResource(R.string.arena_subject_english)),
-        ArenaSubjectTab("science", stringResource(R.string.arena_subject_science)),
-        ArenaSubjectTab("filipino", stringResource(R.string.arena_subject_filipino)),
-        ArenaSubjectTab("makabansa", stringResource(R.string.arena_subject_makabansa)),
-        ArenaSubjectTab("gmrc", stringResource(R.string.arena_subject_gmrc)),
+        ArenaSubjectTab(
+            "mathematics",
+            stringResource(R.string.arena_subject_mathematics),
+            stringResource(R.string.arena_subject_mathematics_short),
+        ),
+        ArenaSubjectTab(
+            "english",
+            stringResource(R.string.arena_subject_english),
+            stringResource(R.string.arena_subject_english_short),
+        ),
+        ArenaSubjectTab(
+            "science",
+            stringResource(R.string.arena_subject_science),
+            stringResource(R.string.arena_subject_science_short),
+        ),
+        ArenaSubjectTab(
+            "filipino",
+            stringResource(R.string.arena_subject_filipino),
+            stringResource(R.string.arena_subject_filipino_short),
+        ),
+        ArenaSubjectTab(
+            "makabansa",
+            stringResource(R.string.arena_subject_makabansa),
+            stringResource(R.string.arena_subject_makabansa_short),
+        ),
+        ArenaSubjectTab(
+            "gmrc",
+            stringResource(R.string.arena_subject_gmrc),
+            stringResource(R.string.arena_subject_gmrc_short),
+        ),
     )
 
     val currentSubjNormalized = normalizeArenaSubjectId(state.selectedSubjectId)
@@ -266,20 +306,26 @@ private fun ArenaHubView(
         val fontScale = LocalDensity.current.fontScale
         val isCompact = maxWidth < 600.dp
         val isWide = isArenaHubWide(maxWidth = maxWidth, fontScale = fontScale)
+        val twoColumn = isArenaHubTwoColumn(maxWidth = maxWidth, fontScale = fontScale)
+        // Only the short two-column window needs compressed chrome.
+        val shortTwoColumn = twoColumn && maxHeight < 500.dp
         val compactVertical = maxHeight < 740.dp
         val horizontalPad = if (isCompact) 16.dp else 32.dp
         val topPad = when {
             isCompact -> 12.dp
+            shortTwoColumn -> 8.dp
             compactVertical -> 14.dp
             else -> 24.dp
         }
         val bottomPad = when {
             isCompact -> 12.dp
+            shortTwoColumn -> 8.dp
             compactVertical -> 14.dp
             else -> 28.dp
         }
         val sectionGap = when {
             isCompact -> 12.dp
+            shortTwoColumn -> 10.dp
             compactVertical -> 12.dp
             else -> 18.dp
         }
@@ -307,12 +353,21 @@ private fun ArenaHubView(
                 },
             )
 
-            ArenaSummaryBanner(
-                passedCount = passedCount,
-                totalCount = totalChallenges,
-                passingCount = passingCount,
-                questionCount = questionCount,
-            )
+            if (shortTwoColumn) {
+                ArenaSummaryStrip(
+                    passedCount = passedCount,
+                    totalCount = totalChallenges,
+                    passingCount = passingCount,
+                    questionCount = questionCount,
+                )
+            } else {
+                ArenaSummaryBanner(
+                    passedCount = passedCount,
+                    totalCount = totalChallenges,
+                    passingCount = passingCount,
+                    questionCount = questionCount,
+                )
+            }
 
             if (isWide) {
                 Row(
@@ -327,6 +382,26 @@ private fun ArenaHubView(
                             isSelected = currentSubjNormalized == tab.id,
                             artRes = subjectArtRes(tab.id),
                             onClick = { onSelectSubject(tab.id) },
+                            modifier = Modifier.weight(1f),
+                        )
+                    }
+                }
+            } else if (twoColumn) {
+                // L13 (F07): six equal compact tabs, so none of them is off-screen
+                // and no label needs an ellipsis.
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .selectableGroup(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    subjects.forEach { tab ->
+                        ArenaSubjectTabButton(
+                            tab = tab,
+                            isSelected = currentSubjNormalized == tab.id,
+                            artRes = subjectArtRes(tab.id),
+                            onClick = { onSelectSubject(tab.id) },
+                            compact = true,
                             modifier = Modifier.weight(1f),
                         )
                     }
@@ -389,6 +464,57 @@ private fun ArenaHubView(
                     }
                 }
 
+                twoColumn -> {
+                    // L13 (F07): a 2-column grid from 600 dp. The first row is
+                    // whole without scrolling, so a card's title and CTA are above
+                    // the fold in landscape. One LazyColumn drives both columns so
+                    // the header row and cards stay aligned.
+                    LazyColumn(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .weight(1f)
+                            .testTag("arena-pack-viewport"),
+                        verticalArrangement = Arrangement.spacedBy(14.dp),
+                    ) {
+                        items(subjectPacks.chunked(2), key = { row -> row.joinToString(",") { it.id } }) { row ->
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(IntrinsicSize.Min),
+                                horizontalArrangement = Arrangement.spacedBy(14.dp),
+                            ) {
+                                row.forEach { pack ->
+                                    val cardModifier = Modifier.weight(1f).fillMaxHeight()
+                                    if (shortTwoColumn) {
+                                        CurriculumPackCompactCard(
+                                            pack = pack,
+                                            subjectKey = currentSubjNormalized,
+                                            isPassed = pack.id in state.passedPackIds,
+                                            artRes = subjectArtRes(currentSubjNormalized),
+                                            onStart = { onStartQuiz(pack.id) },
+                                            modifier = cardModifier,
+                                        )
+                                    } else {
+                                        CurriculumPackCard(
+                                            pack = pack,
+                                            subjectKey = currentSubjNormalized,
+                                            isPassed = pack.id in state.passedPackIds,
+                                            artRes = subjectArtRes(currentSubjNormalized),
+                                            fillHeight = false,
+                                            compactVertical = compactVertical,
+                                            onStart = { onStartQuiz(pack.id) },
+                                            modifier = cardModifier,
+                                        )
+                                    }
+                                }
+                                if (row.size == 1) {
+                                    Spacer(Modifier.weight(1f))
+                                }
+                            }
+                        }
+                    }
+                }
+
                 isWide && subjectPacks.size <= 3 -> {
                     Row(
                         modifier = Modifier
@@ -436,6 +562,46 @@ private fun ArenaHubView(
                 }
             }
         }
+    }
+}
+
+/**
+ * L13 (F07): the short-window summary. At 731x411 dp the 84 dp banner leaves no
+ * room for a pack card, so the same counts collapse to one row with no box.
+ */
+@Composable
+private fun ArenaSummaryStrip(
+    passedCount: Int,
+    totalCount: Int,
+    passingCount: Int,
+    questionCount: Int,
+    modifier: Modifier = Modifier,
+) {
+    Row(
+        modifier = modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(
+            imageVector = Icons.Outlined.EmojiEvents,
+            contentDescription = null,
+            tint = PlayroomColors.KeepsakeHeading,
+            modifier = Modifier.size(20.dp),
+        )
+        Text(
+            text = stringResource(R.string.arena_summary, passedCount, totalCount),
+            style = PlayType.Label.copy(fontSize = 15.sp, lineHeight = 20.sp),
+            color = Ink,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.weight(1f),
+        )
+        Text(
+            text = stringResource(R.string.arena_summary_body, passingCount, questionCount),
+            style = PlayType.LabelS.copy(fontSize = 13.sp, lineHeight = 18.sp),
+            color = PlayroomColors.Muted,
+            maxLines = 1,
+        )
     }
 }
 
@@ -500,9 +666,48 @@ private fun ArenaSubjectTabButton(
     @DrawableRes artRes: Int?,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
+    compact: Boolean = false,
 ) {
     val accent = PlayroomColors.SubjectAccent[tab.id] ?: VillageTeal
     val shape = RoundedCornerShape(18.dp)
+
+    if (compact) {
+        // L13 (F07): six equal tabs across a 667 dp row — icon above the label so
+        // the short labels fit their ~96 dp columns without ellipsis.
+        Column(
+            modifier = modifier
+                .heightIn(min = 64.dp)
+                .clip(shape)
+                .background(if (isSelected) White else Cream)
+                .then(
+                    if (isSelected) {
+                        Modifier.border(3.dp, accent, shape)
+                    } else {
+                        Modifier
+                    },
+                )
+                .selectable(
+                    selected = isSelected,
+                    role = Role.Tab,
+                    onClick = onClick,
+                )
+                .semantics(mergeDescendants = true) { contentDescription = tab.label }
+                .padding(horizontal = 4.dp, vertical = 6.dp),
+            verticalArrangement = Arrangement.spacedBy(2.dp, Alignment.CenterVertically),
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
+            TabArt(tab = tab, artRes = artRes, accent = accent, size = 28.dp, glyph = 18.dp)
+            Text(
+                text = tab.shortLabel,
+                style = PlayType.LabelS.copy(fontSize = 13.sp, lineHeight = 16.sp),
+                color = Ink,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                textAlign = TextAlign.Center,
+            )
+        }
+        return
+    }
 
     Row(
         modifier = modifier
@@ -521,33 +726,12 @@ private fun ArenaSubjectTabButton(
                 role = Role.Tab,
                 onClick = onClick,
             )
+            .semantics(mergeDescendants = true) { contentDescription = tab.label }
             .padding(horizontal = 10.dp, vertical = 6.dp),
         horizontalArrangement = Arrangement.spacedBy(8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        if (artRes != null) {
-            Image(
-                painter = painterResource(artRes),
-                contentDescription = null,
-                contentScale = ContentScale.Fit,
-                modifier = Modifier.size(40.dp),
-            )
-        } else {
-            Box(
-                modifier = Modifier
-                    .size(40.dp)
-                    .clip(RoundedCornerShape(12.dp))
-                    .background(PlayroomColors.SubjectPale[tab.id] ?: PlayroomColors.TealTint),
-                contentAlignment = Alignment.Center,
-            ) {
-                Icon(
-                    imageVector = Icons.Rounded.School,
-                    contentDescription = null,
-                    tint = accent,
-                    modifier = Modifier.size(22.dp),
-                )
-            }
-        }
+        TabArt(tab = tab, artRes = artRes, accent = accent, size = 40.dp, glyph = 22.dp)
         Text(
             text = tab.label,
             style = PlayType.Label.copy(fontSize = 15.sp, lineHeight = 18.sp),
@@ -555,6 +739,147 @@ private fun ArenaSubjectTabButton(
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
         )
+    }
+}
+
+/** The tab's subject art, or the fallback glyph in its subject-pale tile. */
+@Composable
+private fun TabArt(
+    tab: ArenaSubjectTab,
+    @DrawableRes artRes: Int?,
+    accent: Color,
+    size: Dp,
+    glyph: Dp,
+) {
+    if (artRes != null) {
+        Image(
+            painter = painterResource(artRes),
+            contentDescription = null,
+            contentScale = ContentScale.Fit,
+            modifier = Modifier.size(size),
+        )
+    } else {
+        Box(
+            modifier = Modifier
+                .size(size)
+                .clip(RoundedCornerShape(if (size == 40.dp) 12.dp else 9.dp))
+                .background(PlayroomColors.SubjectPale[tab.id] ?: PlayroomColors.TealTint),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(
+                imageVector = Icons.Rounded.School,
+                contentDescription = null,
+                tint = accent,
+                modifier = Modifier.size(glyph),
+            )
+        }
+    }
+}
+
+/**
+ * L13 (F07): the card for the 2-column landscape grid. Same data, same claim
+ * path, but the art becomes a square rail beside the copy so a card fits the
+ * ~300 dp the 731x411 dp body can give it — title, meta and CTA all above the
+ * fold without scrolling.
+ */
+@Composable
+private fun CurriculumPackCompactCard(
+    pack: AssessmentPackMetadata,
+    subjectKey: String,
+    isPassed: Boolean,
+    @DrawableRes artRes: Int?,
+    onStart: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val subjectAccent = PlayroomColors.SubjectAccent[subjectKey] ?: VillageTeal
+    val subjectPale = PlayroomColors.SubjectPale[subjectKey] ?: PlayroomColors.TealTint
+    WhiteCard(
+        modifier = modifier.testTag("arena-pack-${pack.id}"),
+        contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp),
+    ) {
+        Column(
+            modifier = Modifier.fillMaxWidth(),
+            verticalArrangement = Arrangement.spacedBy(4.dp),
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                Column(
+                    modifier = Modifier
+                        .width(48.dp)
+                        .height(48.dp)
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(subjectPale),
+                    verticalArrangement = Arrangement.Center,
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                ) {
+                    if (artRes != null) {
+                        Image(
+                            painter = painterResource(artRes),
+                            contentDescription = null,
+                            contentScale = ContentScale.Fit,
+                            modifier = Modifier.size(34.dp),
+                        )
+                    } else {
+                        Icon(
+                            imageVector = Icons.Rounded.School,
+                            contentDescription = null,
+                            tint = subjectAccent,
+                            modifier = Modifier.size(24.dp),
+                        )
+                    }
+                }
+
+                Column(
+                    modifier = Modifier.weight(1f),
+                    verticalArrangement = Arrangement.spacedBy(2.dp),
+                ) {
+                    Text(
+                        text = pack.title,
+                        style = PlayType.CardTitleS.copy(fontSize = 16.sp, lineHeight = 20.sp),
+                        color = Ink,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text(
+                            text = stringResource(R.string.arena_pack_meta, pack.questionCount, pack.passingCount),
+                            style = PlayType.LabelS.copy(fontSize = 12.sp, lineHeight = 16.sp),
+                            color = PlayroomColors.Muted,
+                            maxLines = 2,
+                            modifier = Modifier.weight(1f),
+                        )
+                        StatusChip(
+                            text = stringResource(
+                                if (isPassed) R.string.arena_passed_plain else R.string.arena_not_tried,
+                            ),
+                            kind = if (isPassed) StatusChipKind.Success else StatusChipKind.Neutral,
+                        )
+                    }
+                }
+            }
+
+            Spacer(Modifier.weight(1f))
+
+            if (isPassed) {
+                PlaySecondaryButton(
+                    text = stringResource(R.string.arena_retake_quiz),
+                    onClick = onStart,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            } else {
+                PlayPrimaryButton(
+                    text = stringResource(R.string.arena_take_quiz),
+                    onClick = onStart,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            }
+        }
     }
 }
 
@@ -574,7 +899,7 @@ private fun CurriculumPackCard(
     val codeInk: Color = if (subjectKey == "english") PlayroomColors.EnglishInk else subjectAccent
 
     WhiteCard(
-        modifier = modifier,
+        modifier = modifier.testTag("arena-pack-${pack.id}"),
         contentPadding = PaddingValues(if (compactVertical) 16.dp else 20.dp),
     ) {
         Column(
