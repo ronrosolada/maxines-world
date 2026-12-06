@@ -41,6 +41,8 @@ import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.CloudDone
 import androidx.compose.material.icons.rounded.Download
+import androidx.compose.material.icons.rounded.ExpandLess
+import androidx.compose.material.icons.rounded.ExpandMore
 import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material3.CircularProgressIndicator
@@ -53,6 +55,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -69,6 +72,7 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
@@ -200,7 +204,7 @@ fun VideoLibraryScreen(
 }
 
 @Composable
-private fun VideoLibraryContent(
+internal fun VideoLibraryContent(
     state: VideoLibraryUiState,
     @DrawableRes subjectArtRes: Int?,
     @DrawableRes mascotRes: Int?,
@@ -302,6 +306,7 @@ private fun VideoLibraryContent(
         val fontScale = LocalDensity.current.fontScale
         val isWide = maxWidth >= 1100.dp && fontScale < 1.3f
         val isCompact = maxWidth < 600.dp
+        val isShort = maxHeight < 760.dp
         val horizontalPad = if (isCompact) 16.dp else 32.dp
         val topPad = if (isCompact) 16.dp else 24.dp
         val bottomPad = if (isCompact) 16.dp else 28.dp
@@ -369,6 +374,7 @@ private fun VideoLibraryContent(
                             downloadAllTotal = state.downloadAllTotalCount,
                             onDownloadAll = onDownloadAll,
                             fillHeight = true,
+                            shortWindow = isShort,
                             modifier = Modifier
                                 .width(330.dp)
                                 .fillMaxHeight(),
@@ -409,13 +415,28 @@ private fun VideoLibraryContent(
                 }
 
                 else -> {
-                    // §9 Medium / Narrow / fontScale >= 1.3 stacked fallback
+                    // §9 Medium / Narrow / fontScale >= 1.3 stacked fallback.
+                    // T12 (L12/F31): Up Next leads so a lesson is above the fold;
+                    // the summary follows, compact and collapsible. Keys unchanged.
                     LazyColumn(
                         modifier = Modifier
                             .weight(1f)
                             .fillMaxWidth(),
                         verticalArrangement = Arrangement.spacedBy(16.dp),
                     ) {
+                        if (upNextItem != null) {
+                            item(key = "up-next") {
+                                UpNextHeroCard(
+                                    item = upNextItem,
+                                    meta = subjectMeta,
+                                    subjectArtRes = subjectArtRes,
+                                    compact = isCompact,
+                                    onPlay = { onPlay(upNextItem.asset.mediaId) },
+                                    onDownload = { onDownload(upNextItem.asset.mediaId) },
+                                )
+                            }
+                        }
+
                         item(key = "summary") {
                             SubjectSummaryCard(
                                 meta = subjectMeta,
@@ -428,21 +449,9 @@ private fun VideoLibraryContent(
                                 downloadAllTotal = state.downloadAllTotalCount,
                                 onDownloadAll = onDownloadAll,
                                 fillHeight = false,
+                                collapsible = true,
                                 modifier = Modifier.fillMaxWidth(),
                             )
-                        }
-
-                        if (upNextItem != null) {
-                            item(key = "up-next") {
-                                UpNextHeroCard(
-                                    item = upNextItem,
-                                    meta = subjectMeta,
-                                    subjectArtRes = subjectArtRes,
-                                    compact = isCompact,
-                                    onPlay = { onPlay(upNextItem.asset.mediaId) },
-                                    onDownload = { onDownload(upNextItem.asset.mediaId) },
-                                )
-                            }
                         }
 
                         item(key = "all-lessons-stacked") {
@@ -478,6 +487,9 @@ private fun VideoLibraryContent(
     }
 }
 
+/** Test tag on the summary card's subject art container (large art or 64 dp emblem). */
+internal const val SUMMARY_ART_TAG = "lessons-summary-art"
+
 @Composable
 private fun SubjectSummaryCard(
     meta: SubjectDisplayMeta,
@@ -491,7 +503,13 @@ private fun SubjectSummaryCard(
     onDownloadAll: () -> Unit,
     fillHeight: Boolean,
     modifier: Modifier = Modifier,
+    collapsible: Boolean = false,
+    shortWindow: Boolean = false,
 ) {
+    // Stacked view: compact header, progress, then a toggle for the rest.
+    // Split pane: same compact header, everything shown.
+    var expanded by rememberSaveable { mutableStateOf(false) }
+    val showDetails = !collapsible || expanded
     val totalCount = items.size
     val savedCount = items.count { it.localPath != null }
     val unDownloadedCount = (totalCount - savedCount).coerceAtLeast(0)
@@ -514,44 +532,52 @@ private fun SubjectSummaryCard(
             } else {
                 Modifier.fillMaxWidth()
             },
-            verticalArrangement = Arrangement.spacedBy(12.dp),
+            verticalArrangement = Arrangement.spacedBy(if (fillHeight && shortWindow) 10.dp else 12.dp),
         ) {
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(136.dp)
-                    .clip(RoundedCornerShape(20.dp))
-                    .background(meta.pale),
-                contentAlignment = Alignment.Center,
-            ) {
-                if (subjectArtRes != null) {
-                    Image(
-                        painter = painterResource(subjectArtRes),
-                        contentDescription = null,
-                        contentScale = ContentScale.Fit,
-                        modifier = Modifier.size(124.dp),
+            // T13 (L24/V4): the split pane (the only fillHeight caller) shows the
+            // 64 dp emblem header too, so the Up Next thumbnail owns the
+            // illustration and the memory-check tip fits at 725 dp.
+            if (collapsible || fillHeight) {
+                SubjectSummaryCompactHeader(meta = meta, subjectArtRes = subjectArtRes)
+            } else {
+                Box(
+                    modifier = Modifier
+                        .testTag(SUMMARY_ART_TAG)
+                        .fillMaxWidth()
+                        .height(136.dp)
+                        .clip(RoundedCornerShape(20.dp))
+                        .background(meta.pale),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    if (subjectArtRes != null) {
+                        Image(
+                            painter = painterResource(subjectArtRes),
+                            contentDescription = null,
+                            contentScale = ContentScale.Fit,
+                            modifier = Modifier.size(124.dp),
+                        )
+                    } else {
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Rounded.MenuBook,
+                            contentDescription = null,
+                            tint = meta.accent,
+                            modifier = Modifier.size(72.dp),
+                        )
+                    }
+                }
+
+                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Text(
+                        text = meta.formal,
+                        style = PlayType.CardTitleL.copy(fontSize = 28.sp, lineHeight = 34.sp),
+                        color = Ink,
                     )
-                } else {
-                    Icon(
-                        imageVector = Icons.AutoMirrored.Rounded.MenuBook,
-                        contentDescription = null,
-                        tint = meta.accent,
-                        modifier = Modifier.size(72.dp),
+                    Text(
+                        text = meta.playful,
+                        style = PlayType.Body,
+                        color = PlayroomColors.Muted,
                     )
                 }
-            }
-
-            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                Text(
-                    text = meta.formal,
-                    style = PlayType.CardTitleL.copy(fontSize = 28.sp, lineHeight = 34.sp),
-                    color = Ink,
-                )
-                Text(
-                    text = meta.playful,
-                    style = PlayType.Body,
-                    color = PlayroomColors.Muted,
-                )
             }
 
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -578,95 +604,185 @@ private fun SubjectSummaryCard(
                 )
             }
 
-            HorizontalDivider(color = PlayroomColors.Divider, thickness = 1.dp)
+            if (showDetails) {
+                HorizontalDivider(color = PlayroomColors.Divider, thickness = 1.dp)
 
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                IconTile(
-                    background = PlayroomColors.SuccessTint,
-                    tint = SuccessGreenText,
-                    icon = Icons.Rounded.CloudDone,
-                    contentDescription = null,
-                    size = 40.dp,
-                )
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = stringResource(R.string.lessons_offline_count, savedCount, totalCount),
-                        style = PlayType.Label.copy(fontSize = 15.sp, lineHeight = 20.sp),
-                        color = Ink,
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    IconTile(
+                        background = PlayroomColors.SuccessTint,
+                        tint = SuccessGreenText,
+                        icon = Icons.Rounded.CloudDone,
+                        contentDescription = null,
+                        size = 40.dp,
                     )
-                    Text(
-                        text = stringResource(R.string.lessons_offline_hint),
-                        style = PlayType.BodyS.copy(fontSize = 13.sp, lineHeight = 18.sp),
-                        color = PlayroomColors.Muted,
-                    )
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = stringResource(R.string.lessons_offline_count, savedCount, totalCount),
+                            style = PlayType.Label.copy(fontSize = 15.sp, lineHeight = 20.sp),
+                            color = Ink,
+                        )
+                        Text(
+                            text = stringResource(R.string.lessons_offline_hint),
+                            style = PlayType.BodyS.copy(fontSize = 13.sp, lineHeight = 18.sp),
+                            color = PlayroomColors.Muted,
+                        )
+                    }
                 }
-            }
 
-            if (isDownloadingAll || unDownloadedCount > 0) {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    PlaySecondaryButton(
-                        text = if (isDownloadingAll) {
-                            stringResource(R.string.lessons_saving, downloadAllCompleted, downloadAllTotal)
-                        } else {
-                            stringResource(R.string.lessons_save_all, unDownloadedCount)
-                        },
-                        onClick = onDownloadAll,
-                        enabled = !isDownloadingAll,
-                        leading = {
-                            Icon(
-                                imageVector = Icons.Rounded.Download,
-                                contentDescription = null,
-                                tint = if (isDownloadingAll) PlayroomColors.Muted else VillageTeal,
-                                modifier = Modifier
-                                    .padding(end = 8.dp)
-                                    .size(20.dp),
+                if (isDownloadingAll || unDownloadedCount > 0) {
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        PlaySecondaryButton(
+                            text = if (isDownloadingAll) {
+                                stringResource(R.string.lessons_saving, downloadAllCompleted, downloadAllTotal)
+                            } else {
+                                stringResource(R.string.lessons_save_all, unDownloadedCount)
+                            },
+                            onClick = onDownloadAll,
+                            enabled = !isDownloadingAll,
+                            leading = {
+                                Icon(
+                                    imageVector = Icons.Rounded.Download,
+                                    contentDescription = null,
+                                    tint = if (isDownloadingAll) PlayroomColors.Muted else VillageTeal,
+                                    modifier = Modifier
+                                        .padding(end = 8.dp)
+                                        .size(20.dp),
+                                )
+                            },
+                            modifier = Modifier.fillMaxWidth(),
+                        )
+                        if (isDownloadingAll) {
+                            PlayProgressBar(
+                                progress = downloadAllProgress,
+                                accent = VillageTeal,
+                                height = 6.dp,
                             )
-                        },
-                        modifier = Modifier.fillMaxWidth(),
-                    )
-                    if (isDownloadingAll) {
-                        PlayProgressBar(
-                            progress = downloadAllProgress,
-                            accent = VillageTeal,
-                            height = 6.dp,
+                        }
+                    }
+                }
+
+                if (fillHeight) {
+                    Spacer(Modifier.weight(1f, fill = true))
+                }
+
+                CreamCard(
+                    modifier = Modifier.fillMaxWidth(),
+                    contentPadding = PaddingValues(horizontal = 16.dp, vertical = 14.dp),
+                ) {
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        PlayGoldStarGlyph(modifier = Modifier.size(26.dp))
+                        val tipBold = stringResource(R.string.lessons_tip_bold)
+                        val tipBody = stringResource(R.string.lessons_tip_body, tipQuestionCount, tipPassCount)
+                        Text(
+                            text = buildAnnotatedString {
+                                withStyle(SpanStyle(color = Ink, fontWeight = FontWeight.Bold)) {
+                                    append(tipBold)
+                                }
+                                withStyle(SpanStyle(color = PlayroomColors.Muted, fontWeight = FontWeight.Normal)) {
+                                    append(tipBody)
+                                }
+                            },
+                            style = PlayType.BodyS,
                         )
                     }
                 }
             }
 
-            if (fillHeight) {
-                Spacer(Modifier.weight(1f, fill = true))
-            }
-
-            CreamCard(
-                modifier = Modifier.fillMaxWidth(),
-                contentPadding = PaddingValues(horizontal = 16.dp, vertical = 14.dp),
-            ) {
-                Row(
-                    horizontalArrangement = Arrangement.spacedBy(12.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    PlayGoldStarGlyph(modifier = Modifier.size(26.dp))
-                    val tipBold = stringResource(R.string.lessons_tip_bold)
-                    val tipBody = stringResource(R.string.lessons_tip_body, tipQuestionCount, tipPassCount)
-                    Text(
-                        text = buildAnnotatedString {
-                            withStyle(SpanStyle(color = Ink, fontWeight = FontWeight.Bold)) {
-                                append(tipBold)
-                            }
-                            withStyle(SpanStyle(color = PlayroomColors.Muted, fontWeight = FontWeight.Normal)) {
-                                append(tipBody)
-                            }
-                        },
-                        style = PlayType.BodyS,
-                    )
-                }
+            if (collapsible) {
+                SummaryExpandToggle(expanded = expanded, onToggle = { expanded = !expanded })
             }
         }
+    }
+}
+
+/** T12: 64 dp emblem + title for the collapsible stacked summary. */
+@Composable
+private fun SubjectSummaryCompactHeader(
+    meta: SubjectDisplayMeta,
+    @DrawableRes subjectArtRes: Int?,
+) {
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(14.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Box(
+            modifier = Modifier
+                .testTag(SUMMARY_ART_TAG)
+                .size(64.dp)
+                .clip(RoundedCornerShape(16.dp))
+                .background(meta.pale),
+            contentAlignment = Alignment.Center,
+        ) {
+            if (subjectArtRes != null) {
+                Image(
+                    painter = painterResource(subjectArtRes),
+                    contentDescription = null,
+                    contentScale = ContentScale.Fit,
+                    modifier = Modifier.size(56.dp),
+                )
+            } else {
+                Icon(
+                    imageVector = Icons.AutoMirrored.Rounded.MenuBook,
+                    contentDescription = null,
+                    tint = meta.accent,
+                    modifier = Modifier.size(36.dp),
+                )
+            }
+        }
+        Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Text(
+                text = meta.formal,
+                style = PlayType.CardTitle,
+                color = Ink,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            Text(
+                text = meta.playful,
+                style = PlayType.BodyS,
+                color = PlayroomColors.Muted,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+    }
+}
+
+@Composable
+private fun SummaryExpandToggle(
+    expanded: Boolean,
+    onToggle: () -> Unit,
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .heightIn(min = 48.dp)
+            .clip(RoundedCornerShape(14.dp))
+            .clickable(role = Role.Button, onClick = onToggle),
+        horizontalArrangement = Arrangement.Center,
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(
+            text = stringResource(if (expanded) R.string.lessons_summary_less else R.string.lessons_summary_more),
+            style = PlayType.Label,
+            color = VillageTeal,
+        )
+        Icon(
+            imageVector = if (expanded) Icons.Rounded.ExpandLess else Icons.Rounded.ExpandMore,
+            contentDescription = null,
+            tint = VillageTeal,
+            modifier = Modifier
+                .padding(start = 4.dp)
+                .size(24.dp),
+        )
     }
 }
 

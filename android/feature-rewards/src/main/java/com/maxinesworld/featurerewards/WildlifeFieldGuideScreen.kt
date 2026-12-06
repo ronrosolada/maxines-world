@@ -20,6 +20,7 @@ import androidx.compose.ui.graphics.*
 import androidx.compose.ui.graphics.drawscope.*
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.role
@@ -106,6 +107,15 @@ fun WildlifeFieldGuideScreen(
         }
     }
 
+    // L06: the next-animal card scrolls with the list instead of being pinned
+    // above it, so compact-height landscape keeps room for the sticker grid.
+    // The "next_animal" item is always the list's first entry (empty until the
+    // accredited time loads) so the card never appears above a list that is
+    // already anchored on the first biome header, and scroll targets shift by
+    // a constant one.
+    val showNextAnimalComplete = accreditedSeconds != null && nextAnimal == null && allBadges.isNotEmpty()
+    val leadingItemCount = 1
+
     // Scroll to the newly earned sticker when arriving via the reveal screen.
     val listState = rememberLazyListState()
     LaunchedEffect(allBadges, initialBadgeId) {
@@ -118,7 +128,9 @@ fun WildlifeFieldGuideScreen(
                         item.biome.name.lowercase() == targetBiome &&
                         item.badges.any { it.id == initialBadgeId }
                 }
-                if (targetIndex >= 0) listState.animateScrollToItem(targetIndex)
+                // The next-animal card (when shown) is the list's first item, so
+                // field-guide items start after it.
+                if (targetIndex >= 0) listState.animateScrollToItem(leadingItemCount + targetIndex)
             }
         }
     }
@@ -134,11 +146,19 @@ fun WildlifeFieldGuideScreen(
             .fillMaxSize()
             .background(playroomBackdrop),
     ) {
+        // L06/T06b: below 600 dp of height (731x411 dp landscape phones) the chrome
+        // above the sticker list is trimmed so two full sticker rows fit.
+        val shortViewport = LocalConfiguration.current.screenHeightDp < 600
         Column(
             Modifier
                 .fillMaxSize()
                 .windowInsetsPadding(WindowInsets.safeDrawing)
-                .padding(start = 32.dp, end = 32.dp, top = 24.dp, bottom = 16.dp),
+                .padding(
+                    start = 32.dp,
+                    end = 32.dp,
+                    top = if (shortViewport) 4.dp else 24.dp,
+                    bottom = if (shortViewport) 8.dp else 16.dp,
+                ),
         ) {
             PlayTopBar(
                 title = "Wildlife Field Guide",
@@ -152,14 +172,21 @@ fun WildlifeFieldGuideScreen(
                     )
                 },
             )
-            Spacer(Modifier.height(20.dp))
-            nextAnimal?.let { hint ->
-                NextAnimalProgressCard(badge = hint.badge, remainingSeconds = hint.remainingSeconds)
-            }
-            if (accreditedSeconds != null && nextAnimal == null && allBadges.isNotEmpty()) {
-                NextAnimalCompleteCard()
-            }
+            if (!shortViewport) Spacer(Modifier.height(20.dp))
             LazyColumn(Modifier.weight(1f).fillMaxWidth(), state = listState) {
+            item(key = "next_animal") {
+                // 1 dp floor: a zero-height first item is skipped as the scroll
+                // anchor, so the card would fill in above the viewport once the
+                // accredited time loads.
+                Column(Modifier.fillMaxWidth().heightIn(min = 1.dp)) {
+                    nextAnimal?.let { hint ->
+                        NextAnimalProgressCard(badge = hint.badge, remainingSeconds = hint.remainingSeconds)
+                    }
+                    if (showNextAnimalComplete) {
+                        NextAnimalCompleteCard()
+                    }
+                }
+            }
             items(fieldGuideItems, key = { it.key }) { item ->
                 when (item) {
                     is FieldGuideItem.Header -> {
