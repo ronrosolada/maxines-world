@@ -11,6 +11,12 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.MenuBook
 import androidx.compose.material.icons.filled.*
+import androidx.compose.material.icons.rounded.EmojiEvents
+import androidx.compose.material.icons.rounded.FlutterDash
+import androidx.compose.material.icons.rounded.MusicNote
+import androidx.compose.material.icons.rounded.Park
+import androidx.compose.material.icons.rounded.Water
+import androidx.compose.material.icons.rounded.Waves
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.*
@@ -20,6 +26,7 @@ import androidx.compose.ui.graphics.*
 import androidx.compose.ui.graphics.drawscope.*
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -68,6 +75,19 @@ internal fun fieldGuideColumnsFor(profile: WindowProfile): Int = when (profile) 
 /** L14: artwork scales with its tile instead of a fixed 56/64 dp. */
 private const val COLLECTED_ART_FRACTION = 0.62f
 private const val NEXT_ART_FRACTION = 0.58f
+
+/**
+ * Header glyph for a biome section (L15/F21). Exhaustive on purpose: a new
+ * [BadgeBiome] must fail compilation here rather than silently reuse an icon.
+ */
+internal fun biomeHeaderIcon(biome: BadgeBiome): ImageVector = when (biome) {
+    BadgeBiome.FOREST_FRIENDS -> Icons.Rounded.Park
+    BadgeBiome.SKY_SCOUTS -> Icons.Rounded.FlutterDash
+    BadgeBiome.SONGBIRD_GROVE -> Icons.Rounded.MusicNote
+    BadgeBiome.RIVER_GUARDIANS -> Icons.Rounded.Water
+    BadgeBiome.CREEK_CORAL -> Icons.Rounded.Waves
+    BadgeBiome.MILESTONE -> Icons.Rounded.EmojiEvents
+}
 
 internal fun orderBiomesWithCollectedFirst(
     allBadges: List<CollectibleBadge>,
@@ -221,7 +241,7 @@ fun WildlifeFieldGuideScreen(
                                 IconTile(
                                     background = accent.copy(alpha = 0.14f),
                                     tint = accent,
-                                    icon = Icons.Default.Park,
+                                    icon = biomeHeaderIcon(biome),
                                     contentDescription = biome.displayName,
                                     size = 48.dp,
                                 )
