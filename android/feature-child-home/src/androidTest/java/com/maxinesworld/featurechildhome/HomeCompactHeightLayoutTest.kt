@@ -241,17 +241,28 @@ class HomeCompactHeightLayoutTest {
         board.performScrollTo().assertIsDisplayed()
         val bounds = board.getUnclippedBoundsInRoot()
         assertInside(bounds, bodyBounds(), "Complete sanctuary board after scrolling")
-        val cells = (composeRule.onAllNodes(hasContentDescription("locked place.", substring = true))
-            .fetchSemanticsNodes().size)
-        assertTrue("Expected 11 locked cells (plus the next reward), found $cells", cells == 11)
-        val pieces = com.maxinesworld.featurerewards.SanctuaryCatalog.pieces.take(12)
-        val rows = pieces.mapIndexed { i, piece ->
-            val label = if (i == 0) "Next reward: ${piece.name}." else "${piece.name}, locked place."
-            val cell = composeRule.onNodeWithContentDescription(label, substring = true)
-            cell.assertIsDisplayed()
-            cell.getUnclippedBoundsInRoot().also { assertInside(it, bounds, piece.name) }
-        }.groupBy { it.top }.values.map { row -> row.map { it.left }.distinct().size }
-        assertTrue("Expected three rows of four distinct columns, found $rows", rows == listOf(4, 4, 4))
+        // T17: Home previews next + 2 upcoming plots (no padlock wall), 3 across at >= 600 dp.
+        assertTrue(
+            "Expected no locked cells after T17",
+            composeRule.onAllNodes(hasContentDescription("locked place.", substring = true))
+                .fetchSemanticsNodes().isEmpty(),
+        )
+        val teasers = composeRule.onAllNodes(hasContentDescription("Coming soon:", substring = true))
+            .fetchSemanticsNodes().size
+        assertTrue("Expected 2 upcoming teasers (plus the next reward), found $teasers", teasers == 2)
+        val next = composeRule.onNodeWithContentDescription(
+            "Next reward: ${com.maxinesworld.featurerewards.SanctuaryCatalog.pieces.first().name}.",
+            substring = true,
+        )
+        next.assertIsDisplayed()
+        val cellBounds = listOf(next.getUnclippedBoundsInRoot()) +
+            (0 until teasers).map { i ->
+                composeRule.onAllNodes(hasContentDescription("Coming soon:", substring = true))[i]
+                    .assertIsDisplayed().getUnclippedBoundsInRoot()
+            }
+        cellBounds.forEachIndexed { i, b -> assertInside(b, bounds, "Preview cell $i") }
+        val rows = cellBounds.groupBy { it.top }.values.map { row -> row.map { it.left }.distinct().size }
+        assertTrue("Expected one row of three distinct columns, found $rows", rows == listOf(3))
     }
 
     @Test

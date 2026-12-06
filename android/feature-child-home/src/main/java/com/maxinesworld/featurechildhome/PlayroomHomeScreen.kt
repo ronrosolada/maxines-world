@@ -315,6 +315,7 @@ fun PlayroomHomeScreen(
                                 columns = subjectGridColumns(railContentWidth, fontScale),
                                 twoColumnFeatureRow = shouldUseTwoColumnFeatureRow(railContentWidth, fontScale),
                                 compactRail = true,
+                                sanctuaryBoardColumns = sanctuaryBoardColumnsFor(fullWidth),
                                 onSubjectClick = onSubjectClick,
                                 onQuestAction = onQuestAction,
                                 onQuestTargetClick = onQuestTargetClick,
@@ -371,6 +372,7 @@ fun PlayroomHomeScreen(
                         content = state,
                         columns = columns,
                         twoColumnFeatureRow = twoColumnFeatureRow,
+                        sanctuaryBoardColumns = sanctuaryBoardColumnsFor(fullWidth),
                         onSubjectClick = onSubjectClick,
                         onQuestAction = onQuestAction,
                         onQuestTargetClick = onQuestTargetClick,
@@ -535,6 +537,7 @@ private fun ContentLayout(
     onAssessmentsClick: () -> Unit = {},
     onQuickBitsClick: () -> Unit,
     compactRail: Boolean = false,
+    sanctuaryBoardColumns: Int = 3,
 ) {
     // “Choose a subject” moves focus to the first available card (§11.4)
     val firstAvailableId = content.subjects.firstOrNull { it.isAvailable }?.id
@@ -654,7 +657,7 @@ private fun ContentLayout(
             onVisitSanctuary = onVisitSanctuary,
             onOpenJournal = onOpenJournal,
             modifier = Modifier.fillMaxWidth(),
-            boardColumns = if (compactRail) 4 else 3,
+            boardColumns = sanctuaryBoardColumns,
         )
     }
 }
