@@ -72,6 +72,7 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
@@ -305,6 +306,7 @@ internal fun VideoLibraryContent(
         val fontScale = LocalDensity.current.fontScale
         val isWide = maxWidth >= 1100.dp && fontScale < 1.3f
         val isCompact = maxWidth < 600.dp
+        val isShort = maxHeight < 760.dp
         val horizontalPad = if (isCompact) 16.dp else 32.dp
         val topPad = if (isCompact) 16.dp else 24.dp
         val bottomPad = if (isCompact) 16.dp else 28.dp
@@ -372,6 +374,7 @@ internal fun VideoLibraryContent(
                             downloadAllTotal = state.downloadAllTotalCount,
                             onDownloadAll = onDownloadAll,
                             fillHeight = true,
+                            shortWindow = isShort,
                             modifier = Modifier
                                 .width(330.dp)
                                 .fillMaxHeight(),
@@ -484,6 +487,9 @@ internal fun VideoLibraryContent(
     }
 }
 
+/** Test tag on the summary card's subject art container (large art or 64 dp emblem). */
+internal const val SUMMARY_ART_TAG = "lessons-summary-art"
+
 @Composable
 private fun SubjectSummaryCard(
     meta: SubjectDisplayMeta,
@@ -498,8 +504,10 @@ private fun SubjectSummaryCard(
     fillHeight: Boolean,
     modifier: Modifier = Modifier,
     collapsible: Boolean = false,
+    shortWindow: Boolean = false,
 ) {
-    // Stacked view only: compact header, progress, then a toggle for the rest.
+    // Stacked view: compact header, progress, then a toggle for the rest.
+    // Split pane: same compact header, everything shown.
     var expanded by rememberSaveable { mutableStateOf(false) }
     val showDetails = !collapsible || expanded
     val totalCount = items.size
@@ -524,13 +532,17 @@ private fun SubjectSummaryCard(
             } else {
                 Modifier.fillMaxWidth()
             },
-            verticalArrangement = Arrangement.spacedBy(12.dp),
+            verticalArrangement = Arrangement.spacedBy(if (fillHeight && shortWindow) 10.dp else 12.dp),
         ) {
-            if (collapsible) {
+            // T13 (L24/V4): the split pane (the only fillHeight caller) shows the
+            // 64 dp emblem header too, so the Up Next thumbnail owns the
+            // illustration and the memory-check tip fits at 725 dp.
+            if (collapsible || fillHeight) {
                 SubjectSummaryCompactHeader(meta = meta, subjectArtRes = subjectArtRes)
             } else {
                 Box(
                     modifier = Modifier
+                        .testTag(SUMMARY_ART_TAG)
                         .fillMaxWidth()
                         .height(136.dp)
                         .clip(RoundedCornerShape(20.dp))
@@ -703,6 +715,7 @@ private fun SubjectSummaryCompactHeader(
     ) {
         Box(
             modifier = Modifier
+                .testTag(SUMMARY_ART_TAG)
                 .size(64.dp)
                 .clip(RoundedCornerShape(16.dp))
                 .background(meta.pale),
