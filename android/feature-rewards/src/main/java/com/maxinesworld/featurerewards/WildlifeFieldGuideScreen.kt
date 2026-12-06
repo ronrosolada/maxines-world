@@ -20,6 +20,7 @@ import androidx.compose.ui.graphics.*
 import androidx.compose.ui.graphics.drawscope.*
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.role
@@ -145,11 +146,19 @@ fun WildlifeFieldGuideScreen(
             .fillMaxSize()
             .background(playroomBackdrop),
     ) {
+        // L06/T06b: below 600 dp of height (731x411 dp landscape phones) the chrome
+        // above the sticker list is trimmed so two full sticker rows fit.
+        val shortViewport = LocalConfiguration.current.screenHeightDp < 600
         Column(
             Modifier
                 .fillMaxSize()
                 .windowInsetsPadding(WindowInsets.safeDrawing)
-                .padding(start = 32.dp, end = 32.dp, top = 24.dp, bottom = 16.dp),
+                .padding(
+                    start = 32.dp,
+                    end = 32.dp,
+                    top = if (shortViewport) 4.dp else 24.dp,
+                    bottom = if (shortViewport) 8.dp else 16.dp,
+                ),
         ) {
             PlayTopBar(
                 title = "Wildlife Field Guide",
@@ -163,7 +172,7 @@ fun WildlifeFieldGuideScreen(
                     )
                 },
             )
-            Spacer(Modifier.height(20.dp))
+            if (!shortViewport) Spacer(Modifier.height(20.dp))
             LazyColumn(Modifier.weight(1f).fillMaxWidth(), state = listState) {
             item(key = "next_animal") {
                 // 1 dp floor: a zero-height first item is skipped as the scroll
