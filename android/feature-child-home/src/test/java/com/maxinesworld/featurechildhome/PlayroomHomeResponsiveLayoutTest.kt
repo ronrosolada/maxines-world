@@ -25,21 +25,31 @@ class PlayroomHomeResponsiveLayoutTest {
     }
 
     @Test
-    fun featureRowIsTwoColumnOnlyAtMediumAndNormalFontScale() {
-        // Medium 840–1099 dp with fontScale < 1.3 -> two-column row
+    fun featureRowIsTwoColumnFrom680dpAtNormalFontScale() {
+        // L11/F30: the row goes two-up from 680 dp, not only inside Medium.
+        // 725 dp portrait (Class B) is Narrow and must be two-up, or the whole
+        // "Explore subjects" grid falls below the fold.
+        assertTrue(shouldUseTwoColumnFeatureRow(725.dp, 1.0f))
+
+        // 680 dp is the floor; 679 dp still stacks.
+        assertTrue(shouldUseTwoColumnFeatureRow(680.dp, 1.0f))
+        assertFalse(shouldUseTwoColumnFeatureRow(679.dp, 1.0f))
+
+        // Medium 840–1099 dp keeps its two-column row at fontScale < 1.3.
         assertTrue(shouldUseTwoColumnFeatureRow(840.dp, 1.0f))
         assertTrue(shouldUseTwoColumnFeatureRow(960.dp, 1.0f))
         assertTrue(shouldUseTwoColumnFeatureRow(1099.dp, 1.29f))
 
-        // fontScale >= 1.3 -> stacked full width (never clip)
+        // fontScale >= 1.3 -> stacked full width (never clip), at every width
+        assertFalse(shouldUseTwoColumnFeatureRow(680.dp, 1.3f))
+        assertFalse(shouldUseTwoColumnFeatureRow(725.dp, 1.3f))
         assertFalse(shouldUseTwoColumnFeatureRow(840.dp, 1.3f))
         assertFalse(shouldUseTwoColumnFeatureRow(1099.dp, 1.3f))
         assertFalse(shouldUseTwoColumnFeatureRow(1100.dp, 1.3f))
 
-        // Narrow & Compact -> stacked full width
-        assertFalse(shouldUseTwoColumnFeatureRow(839.dp, 1.0f))
-        assertFalse(shouldUseTwoColumnFeatureRow(720.dp, 1.0f))
+        // Compact (< 600 dp) stays stacked: 411 dp portrait is unchanged.
         assertFalse(shouldUseTwoColumnFeatureRow(600.dp, 1.0f))
+        assertFalse(shouldUseTwoColumnFeatureRow(411.dp, 1.0f))
         assertFalse(shouldUseTwoColumnFeatureRow(360.dp, 1.0f))
     }
 
