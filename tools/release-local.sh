@@ -133,7 +133,26 @@ rm -f "$APK" "$BUILD_DIR/app-release.apk.sha256"
 if ! CERTS="$("$APKSIGNER" verify --print-certs "$APK")"; then
     die "apksigner verify failed on the built APK"
 fi
-SIGNER_DIGESTS="$(printf '%s\n' "$CERTS" | sed -nE 's/^Signer #[0-9]+ certificate SHA-256 digest: ([0-9a-fA-F]{64})$/\1/p')"
+SIGNER_DIGESTS="$(printf '%s\n' "$CERTS" | python3 -c '
+import re, sys
+
+digests = set()
+malformed = []
+pattern = re.compile(
+    r"^(?:Signer #[0-9]+|V[0-9]+ Signer:) certificate SHA-256 digest: ([0-9A-Fa-f]{64})$"
+)
+for line in sys.stdin:
+    line = line.rstrip("\n")
+    match = pattern.match(line)
+    if match:
+        digests.add(match.group(1).lower())
+    elif "certificate SHA-256 digest:" in line:
+        malformed.append(line)
+if malformed:
+    sys.stderr.write("malformed certificate SHA-256 digest line: " + malformed[0] + "\n")
+    sys.exit(2)
+print("\n".join(sorted(digests)))
+')" || die "apksigner returned a malformed certificate SHA-256 digest"
 SIGNER_COUNT="$(printf '%s\n' "$SIGNER_DIGESTS" | awk 'NF { count += 1 } END { print count + 0 }')"
 [ "$SIGNER_COUNT" = "1" ] || die "the APK must have exactly one signer (found ${SIGNER_COUNT}); refusing a multi-signed or digest-less artifact"
 LOCAL_CERT="$(printf '%s\n' "$SIGNER_DIGESTS" | sed -n '1p')"
