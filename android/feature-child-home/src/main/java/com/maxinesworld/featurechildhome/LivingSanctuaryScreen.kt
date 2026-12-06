@@ -136,6 +136,8 @@ fun LivingSanctuaryRoute(
     viewModel: LivingSanctuaryViewModel,
     onOpenJournal: () -> Unit = {},
     onTreatShopClick: () -> Unit = {},
+    // F12: the quest lives on Home, which is where Back returns to.
+    onOpenQuest: () -> Unit = onBack,
 ) {
     val scene by viewModel.scene.collectAsStateWithLifecycle()
     val decorations by viewModel.decorations.collectAsStateWithLifecycle()
@@ -145,6 +147,7 @@ fun LivingSanctuaryRoute(
         onOpenJournal = onOpenJournal,
         decorations = decorations,
         onTreatShopClick = onTreatShopClick,
+        onOpenQuest = onOpenQuest,
     )
 }
 
@@ -157,6 +160,7 @@ fun LivingSanctuaryScreen(
     onTreatShopClick: () -> Unit = {},
     earnedPieces: Int? = null,
     totalPieces: Int = SanctuaryCatalog.pieces.size,
+    onOpenQuest: () -> Unit = onBack,
 ) {
     val context = LocalContext.current
     val haptic = LocalHapticFeedback.current
@@ -269,14 +273,20 @@ fun LivingSanctuaryScreen(
                 )
             }
 
-            // Informational feedback banner (bottom-start, above care bar)
-            val bannerBottom = if (compactHeight) careBarHeight + careBarBottomPadding + 8.dp else 150.dp + safeBottomInset
-            SanctuaryStatusBanner(
-                message = statusMessage ?: defaultStatusMessage,
-                modifier = Modifier
-                    .align(Alignment.BottomStart)
-                    .padding(start = 28.dp, bottom = bannerBottom),
-            )
+            val empty = scene.residents.isEmpty()
+            // F12 / V15: on a short screen the floating banner covered the scene, so the
+            // status line moves into the CareBar header instead.
+            val foldStatusIntoCareBar = compactHeight
+            if (!empty && !foldStatusIntoCareBar) {
+                // Informational feedback banner (bottom-start, above care bar)
+                SanctuaryStatusBanner(
+                    message = statusMessage ?: defaultStatusMessage,
+                    modifier = Modifier
+                        .align(Alignment.BottomStart)
+                        // Sits on the measured bar: the 2x2 compact bar is taller than 150 dp.
+                        .padding(start = 28.dp, bottom = careBarHeight + careBarBottomPadding + 8.dp),
+                )
+            }
 
             // Top bar overlay
             SanctuaryTopBar(
@@ -317,12 +327,24 @@ fun LivingSanctuaryScreen(
                 )
             }
 
-            // Bottom-centre treat care bar
-            CareBar(
+            if (empty) {
+                // F12 / L20: no residents means nothing to feed, so one compact invitation
+                // pill replaces the CareBar and the floating banner.
+                SanctuaryInvitationPill(
+                    message = statusMessage ?: defaultStatusMessage,
+                    filipino = filipino,
+                    onOpenQuest = onOpenQuest,
+                    modifier = Modifier
+                        .align(Alignment.BottomCenter)
+                        .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal))
+                        .padding(bottom = careBarBottomPadding, start = 16.dp, end = 16.dp),
+                )
+            } else CareBar(
                 selected = chosenTreat,
                 filipino = filipino,
                 reduceMotion = reduceMotion,
                 compactWidth = maxWidth < 600.dp,
+                statusLine = if (foldStatusIntoCareBar) statusMessage else null,
                 onSelect = { treat ->
                     if (chosenTreat == treat) {
                         chosenTreat = null
@@ -711,6 +733,62 @@ private fun SanctuaryStatusBanner(
 }
 
 @Composable
+private fun SanctuaryInvitationPill(
+    message: String,
+    filipino: Boolean,
+    onOpenQuest: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val shape = RoundedCornerShape(28.dp)
+    val action = stringResource(
+        if (filipino) R.string.sanctuary_open_quest_filipino else R.string.sanctuary_open_quest,
+    )
+    Row(
+        modifier = modifier
+            .widthIn(max = 560.dp)
+            .testTag("sanctuary-invitation-pill")
+            .shadow(
+                elevation = 8.dp,
+                shape = shape,
+                ambientColor = Ink.copy(alpha = 0.20f),
+                spotColor = Ink.copy(alpha = 0.20f),
+            )
+            .clip(shape)
+            .background(White.copy(alpha = 0.94f))
+            .padding(start = 18.dp, end = 6.dp, top = 6.dp, bottom = 6.dp),
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(
+            text = message,
+            style = PlayType.Label,
+            color = Ink,
+            maxLines = 2,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier
+                .weight(1f, fill = false)
+                .semantics { liveRegion = LiveRegionMode.Polite },
+        )
+        Box(
+            modifier = Modifier
+                .heightIn(min = 48.dp)
+                .clip(RoundedCornerShape(22.dp))
+                .background(VillageTeal)
+                .clickable(role = Role.Button, onClick = onOpenQuest)
+                .padding(horizontal = 16.dp, vertical = 8.dp),
+            contentAlignment = Alignment.Center,
+        ) {
+            Text(
+                text = action,
+                style = PlayType.Label,
+                color = White,
+                maxLines = 1,
+            )
+        }
+    }
+}
+
+@Composable
 private fun ResidentDetailDialog(
     animal: WildlifeHabitatAffinity,
     filipino: Boolean,
@@ -871,6 +949,7 @@ private fun CareBar(
     filipino: Boolean,
     reduceMotion: Boolean,
     compactWidth: Boolean,
+    statusLine: String?,
     onSelect: (SanctuaryTreat) -> Unit,
     modifier: Modifier,
 ) {
@@ -896,26 +975,33 @@ private fun CareBar(
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
         Text(
-            text = prompt,
+            text = statusLine ?: prompt,
             style = PlayType.Label,
             color = Ink,
+            modifier = if (statusLine != null) {
+                Modifier.semantics { liveRegion = LiveRegionMode.Polite }
+            } else {
+                Modifier
+            },
         )
         if (compactWidth) {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .horizontalScroll(rememberScrollState()),
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
-            ) {
-                SanctuaryTreat.entries.forEach { treat ->
-                    TreatButton(
-                        treat = treat,
-                        isSelected = selected == treat,
-                        filipino = filipino,
-                        reduceMotion = reduceMotion,
-                        onClick = { onSelect(treat) },
-                        modifier = Modifier.widthIn(min = 148.dp),
-                    )
+            // F32 / L21: a sideways-scrolling row clipped River Minnow and hid Fresh
+            // Leaves at 411 dp; two rows of two keep every treat on screen.
+            SanctuaryTreat.entries.chunked(2).forEach { pair ->
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    pair.forEach { treat ->
+                        TreatButton(
+                            treat = treat,
+                            isSelected = selected == treat,
+                            filipino = filipino,
+                            reduceMotion = reduceMotion,
+                            onClick = { onSelect(treat) },
+                            modifier = Modifier.weight(1f),
+                        )
+                    }
                 }
             }
         } else {
