@@ -427,7 +427,7 @@ private fun RowScope.SanctuaryBoardCell(
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 private fun SanctuaryPieceInspectionDialog(
     piece: SanctuaryPieceUi,
@@ -477,6 +477,7 @@ private fun SanctuaryPieceInspectionDialog(
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
+                    .verticalScroll(rememberScrollState())
                     .padding(vertical = 4.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
@@ -520,7 +521,7 @@ private fun SanctuaryPieceInspectionDialog(
                             fontWeight = FontWeight.Bold,
                             color = PlayroomColors.KeepsakeHeading
                         )
-                        Row(
+                        FlowRow(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.spacedBy(6.dp)
                         ) {
