@@ -107,6 +107,8 @@ import kotlin.math.roundToInt
 
 // ─── Wide 1a Header (DESIGN.md §4.2, §4.3) ──────────────────────────
 
+private val HeaderPillMinHeight = 56.dp
+
 @Composable
 @OptIn(ExperimentalLayoutApi::class)
 internal fun WidePlayroomHeader(
@@ -134,7 +136,7 @@ internal fun WidePlayroomHeader(
         StarsPill(
             starBalance = starBalance,
             label = starsLabel,
-            modifier = Modifier.semantics(mergeDescendants = true) {
+            modifier = Modifier.heightIn(min = HeaderPillMinHeight).semantics(mergeDescendants = true) {
                 contentDescription = starsLabel
             },
         )
@@ -244,12 +246,13 @@ private fun StreakHeaderPill(
         stringResource(R.string.home_streak_no_learning_days)
     }
     val explanation = stringResource(R.string.home_ranger_days_explanation)
-    val accessibleLabel = "$label. $explanation"
+    val accessibleLabel = "${label.trimEnd('.').trimEnd()}. $explanation"
 
     StreakPill(
         count = count,
         label = label,
         modifier = modifier
+            .heightIn(min = HeaderPillMinHeight)
             .testTag(PlayroomHomeTestTags.Streak)
             .clickable(
                 role = Role.Button,
@@ -276,6 +279,7 @@ private fun CoinHeaderPill(
 ) {
     Row(
         modifier = modifier
+            .heightIn(min = HeaderPillMinHeight)
             .bottomLip(999.dp, 3.dp, Color(0x215C2E00))
             .clip(CircleShape)
             .background(Cream)
@@ -362,9 +366,7 @@ internal fun PlayroomHeader(
             if (showStreak) {
                 StreakHeaderPill(
                     rangerDays = rangerDays,
-                    modifier = Modifier
-                        .align(Alignment.CenterVertically)
-                        .heightIn(min = 56.dp),
+                    modifier = Modifier.align(Alignment.CenterVertically),
                 )
             }
             BalanceChips(
@@ -398,7 +400,9 @@ private fun BalanceChips(stars: Int, coins: Int, modifier: Modifier = Modifier) 
     }
     Row(modifier.graphicsLayer(scaleX = balScale.value, scaleY = balScale.value), horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
         BalanceChip("stars", Icons.Default.Star, stars, PlaySunshine)
-        BalanceChip("sanctuary tokens", Icons.Default.Pets, coins, PlayTeal)
+        if (coins > 0) {
+            BalanceChip("sanctuary tokens", Icons.Default.Pets, coins, PlayTeal)
+        }
     }
 }
 
@@ -454,7 +458,7 @@ private fun KeepsakesStrip(keepsakes: List<KeepsakeUi>) {
 @Composable
 private fun BalanceChip(label: String, icon: ImageVector, value: Int, tint: Color) {
     Surface(
-        modifier = Modifier.semantics(mergeDescendants = true) {
+        modifier = Modifier.heightIn(min = HeaderPillMinHeight).semantics(mergeDescendants = true) {
             contentDescription = "$value $label"
         },
         shape = RoundedCornerShape(99.dp),
