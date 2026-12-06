@@ -86,7 +86,7 @@ fun ParentAuthScreen(
     val playroomBackdrop = Brush.verticalGradient(
         0f to PlayroomColors.GoldTop,
         0.40f to PlayroomColors.GoldMid,
-        1f to Coral,
+        1f to PlayroomColors.SunsetBottom,
     )
 
     Box(

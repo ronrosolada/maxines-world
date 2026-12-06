@@ -17,7 +17,6 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.maxinesworld.coredesignsystem.components.HeroCard
-import com.maxinesworld.coredesignsystem.theme.Coral
 import com.maxinesworld.coredesignsystem.theme.Ink
 import com.maxinesworld.coredesignsystem.theme.PlayType
 import com.maxinesworld.coredesignsystem.theme.PlayroomColors
@@ -31,7 +30,7 @@ fun DatabaseRecoveryScreen(modifier: Modifier = Modifier) {
     val backdrop = Brush.verticalGradient(
         0f to PlayroomColors.GoldTop,
         0.40f to PlayroomColors.GoldMid,
-        1f to Coral,
+        1f to PlayroomColors.SunsetBottom,
     )
     Box(
         modifier = modifier

@@ -42,7 +42,6 @@ import com.maxinesworld.coredesignsystem.components.PlayTopBar
 import com.maxinesworld.coredesignsystem.components.StatusChip
 import com.maxinesworld.coredesignsystem.components.StatusChipKind
 import com.maxinesworld.coredesignsystem.components.WhiteCard
-import com.maxinesworld.coredesignsystem.theme.Coral
 import com.maxinesworld.coredesignsystem.theme.Ink
 import com.maxinesworld.coredesignsystem.theme.PlayType
 import com.maxinesworld.coredesignsystem.theme.PlayroomColors
@@ -116,7 +115,7 @@ fun TreatShopContent(
     val playroomBackdrop = Brush.verticalGradient(
         0f to PlayroomColors.GoldTop,
         0.40f to PlayroomColors.GoldMid,
-        1f to Coral,
+        1f to PlayroomColors.SunsetBottom,
     )
     Box(
         modifier = Modifier
