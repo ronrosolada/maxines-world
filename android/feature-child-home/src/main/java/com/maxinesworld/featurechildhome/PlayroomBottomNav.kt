@@ -63,6 +63,7 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -122,7 +123,15 @@ internal fun PlayroomNavRail(
         modifier = modifier
             .width(104.dp)
             .fillMaxHeight()
-            .background(Cream),
+            .background(Cream)
+            .drawBehind {
+                val dividerWidth = 1.dp.toPx()
+                drawRect(
+                    color = Color(0x185C2E00),
+                    topLeft = Offset(size.width - dividerWidth, 0f),
+                    size = Size(dividerWidth, size.height),
+                )
+            },
     ) {
         val minRailHeight = maxHeight
         Column(
@@ -232,6 +241,9 @@ private fun NavRailItem(
         modifier = Modifier
             .width(76.dp)
             .heightIn(min = if (compactHeight) 48.dp else 62.dp)
+            .then(
+                if (isSelected) Modifier.bottomLip(18.dp, 2.dp, Color(0x1A087F83)) else Modifier,
+            )
             .clip(RoundedCornerShape(18.dp))
             .background(containerColor)
             .semantics(mergeDescendants = true) {

@@ -164,6 +164,7 @@ class PlayroomHomeInteractionContractTest {
         todayQuest.performClick()
         composeRule.runOnIdle { assertEquals(listOf(QuestAction.Continue), actions) }
 
+        composeRule.onNodeWithText("See steps").performClick()
         // Clicking a non-next target must preserve that row's subject instead
         // of dispatching the enum CTA, which resolves the next target.
         composeRule.onNodeWithContentDescription(
@@ -174,6 +175,9 @@ class PlayroomHomeInteractionContractTest {
             assertEquals(listOf(QuestAction.Continue), actions)
         }
 
+        composeRule.onNodeWithText("See steps").performClick()
+        composeRule.onNodeWithText("01:00").assertExists()
+        composeRule.onNodeWithText("02:00").assertExists()
         composeRule.onNodeWithContentDescription(
             "Quest target: English: Word Roots · 01:00",
         ).assertHasClickAction().performClick()
@@ -181,9 +185,6 @@ class PlayroomHomeInteractionContractTest {
             assertEquals(listOf("science", "english"), targetSubjects)
             assertEquals(listOf(QuestAction.Continue), actions)
         }
-        composeRule.onNodeWithText("01:00").assertExists()
-        composeRule.onNodeWithText("02:00").assertExists()
-
         composeRule.onNodeWithText("Continue").assertHasClickAction().performClick()
         composeRule.runOnIdle {
             assertEquals(listOf(QuestAction.Continue, QuestAction.Continue), actions)
@@ -207,6 +208,7 @@ class PlayroomHomeInteractionContractTest {
         )
         setHome(targets = listOf(target), onQuestTargetClick = { clicked += it })
 
+        composeRule.onNodeWithText("See steps").performClick()
         composeRule.onNodeWithText("Grade 3 Science: Philippine DepEd").assertExists()
         composeRule.onNodeWithText("Quiz").assertExists()
         composeRule.onNodeWithContentDescription("Quiz target: Grade 3 Science: Philippine DepEd")
