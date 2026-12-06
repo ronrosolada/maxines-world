@@ -141,13 +141,12 @@ internal fun WideTodayQuestCard(
         ?: stringResource(R.string.home_today_quest)
     val taskText = questTaskCopy(quest)
     val buttonText = questButtonCopy(quest)
-    val rewardText = if (compactHeight && quest.task == QuestTaskCopy.IncompleteToday && !quest.isComplete) {
-        stringResource(R.string.home_quest_reward_pending, quest.pawPrintTotal)
-    } else when {
+    val rewardText = when {
         quest.godModeEnabled -> stringResource(R.string.home_quest_reward_parent)
         quest.sanctuaryComplete -> stringResource(R.string.home_quest_reward_sanctuary_complete)
         quest.isComplete -> stringResource(R.string.home_quest_reward_sticker_earned, "Tamaraw")
         quest.task == QuestTaskCopy.Unavailable -> stringResource(R.string.home_quest_reward_unavailable)
+        compactHeight -> stringResource(R.string.home_quest_reward_pending, quest.pawPrintTotal)
         else -> stringResource(R.string.home_quest_reward_sticker_pending, "Tamaraw")
     }
     val rewardEarned = quest.isComplete || quest.godModeEnabled
@@ -156,12 +155,12 @@ internal fun WideTodayQuestCard(
     }
     val reduceMotion = LocalAnimationsDisabled.current
 
-    val stepsLink: @Composable () -> Unit = {
+    val stepsLink: @Composable (Modifier) -> Unit = { linkModifier ->
         Text(
             text = stringResource(R.string.home_quest_see_steps),
             style = PlayType.LabelS,
             color = VillageTeal,
-            modifier = Modifier
+            modifier = linkModifier
                 .clip(RoundedCornerShape(8.dp))
                 .clickable(role = Role.Button) { showStepsDialog = true }
                 .then(if (compactHeight) Modifier.sizeIn(minWidth = 56.dp, minHeight = 56.dp)
@@ -223,8 +222,9 @@ internal fun WideTodayQuestCard(
             )
 
             Spacer(Modifier.height(12.dp))
-            val progress: @Composable () -> Unit = {
+            val progress: @Composable (Modifier) -> Unit = { progressModifier ->
                 Row(
+                    modifier = progressModifier,
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
@@ -286,11 +286,11 @@ internal fun WideTodayQuestCard(
                 FlowRow(
                     horizontalArrangement = Arrangement.spacedBy(MaxinesSpacing.Medium),
                 ) {
-                    progress()
-                    stepsLink()
+                    progress(Modifier.align(Alignment.CenterVertically))
+                    stepsLink(Modifier.align(Alignment.CenterVertically))
                 }
             } else {
-                progress()
+                progress(Modifier)
             }
 
             Spacer(Modifier.height(14.dp))
@@ -336,7 +336,7 @@ internal fun WideTodayQuestCard(
 
             if (!compactHeight && quest.targets.isNotEmpty()) {
                 Spacer(Modifier.height(8.dp))
-                stepsLink()
+                stepsLink(Modifier)
             }
         }
     }

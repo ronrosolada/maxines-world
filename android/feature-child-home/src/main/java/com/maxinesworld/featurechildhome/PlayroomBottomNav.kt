@@ -112,78 +112,100 @@ internal fun PlayroomNavRail(
     onVisitSanctuary: () -> Unit,
     onParentsClick: () -> Unit,
     modifier: Modifier = Modifier,
+    compactHeight: Boolean = false,
 ) {
-    Column(
+    val verticalPadding = if (compactHeight) 8.dp else 18.dp
+    val brandSize = if (compactHeight) 44.dp else 56.dp
+    val brandCorner = if (compactHeight) 14.dp else 18.dp
+
+    BoxWithConstraints(
         modifier = modifier
             .width(104.dp)
             .fillMaxHeight()
-            .background(Cream)
-            .padding(vertical = 18.dp)
-            .selectableGroup(),
-        horizontalAlignment = Alignment.CenterHorizontally,
+            .background(Cream),
     ) {
-        // Brand tile: 56 dp white rounded square with bottom lip and gold "M"
-        Box(
-            modifier = Modifier
-                .size(56.dp)
-                .bottomLip(18.dp, 4.dp, Color(0x245C2E00))
-                .clip(RoundedCornerShape(18.dp))
-                .background(White),
-            contentAlignment = Alignment.Center,
-        ) {
-            Text(
-                text = "M",
-                style = MaterialTheme.typography.displayLarge.copy(
-                    fontWeight = FontWeight.Bold,
-                    fontSize = 28.sp,
-                    lineHeight = 32.sp,
-                ),
-                color = SunshineGold,
-            )
-        }
-
-        Spacer(Modifier.height(22.dp))
-
+        val minRailHeight = maxHeight
         Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .verticalScroll(rememberScrollState())
+                .heightIn(min = minRailHeight)
+                .padding(vertical = verticalPadding)
+                .selectableGroup(),
             horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(8.dp),
+            verticalArrangement = Arrangement.SpaceBetween,
         ) {
+            Column(
+                horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
+                // Brand tile: white rounded square with bottom lip and gold "M"
+                Box(
+                    modifier = Modifier
+                        .size(brandSize)
+                        .bottomLip(brandCorner, 4.dp, Color(0x245C2E00))
+                        .clip(RoundedCornerShape(brandCorner))
+                        .background(White),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text(
+                        text = "M",
+                        style = MaterialTheme.typography.displayLarge.copy(
+                            fontWeight = FontWeight.Bold,
+                            fontSize = if (compactHeight) 22.sp else 28.sp,
+                            lineHeight = if (compactHeight) 26.sp else 32.sp,
+                        ),
+                        color = SunshineGold,
+                    )
+                }
+
+                Spacer(Modifier.height(if (compactHeight) 8.dp else 22.dp))
+
+                Column(
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    NavRailItem(
+                        label = stringResource(R.string.nav_home),
+                        icon = Icons.Outlined.Home,
+                        isSelected = true,
+                        onClick = onHomeClick,
+                        accessibilityLabel = stringResource(R.string.nav_home),
+                        testTag = PlayroomHomeTestTags.SelectedNavigation,
+                        compactHeight = compactHeight,
+                    )
+                    NavRailItem(
+                        label = stringResource(R.string.nav_collection),
+                        icon = Icons.Outlined.CollectionsBookmark,
+                        isSelected = false,
+                        onClick = onCollectionClick,
+                        accessibilityLabel = stringResource(R.string.nav_collection),
+                        testTag = PlayroomHomeTestTags.Collection,
+                        compactHeight = compactHeight,
+                    )
+                    NavRailItem(
+                        label = stringResource(R.string.nav_sanctuary),
+                        icon = Icons.Outlined.Spa,
+                        isSelected = false,
+                        onClick = onVisitSanctuary,
+                        accessibilityLabel = stringResource(R.string.nav_sanctuary_description),
+                        testTag = PlayroomHomeTestTags.Sanctuary,
+                        compactHeight = compactHeight,
+                    )
+                }
+
+                Spacer(Modifier.height(if (compactHeight) 4.dp else 8.dp))
+            }
+
             NavRailItem(
-                label = stringResource(R.string.nav_home),
-                icon = Icons.Outlined.Home,
-                isSelected = true,
-                onClick = onHomeClick,
-                accessibilityLabel = stringResource(R.string.nav_home),
-                testTag = PlayroomHomeTestTags.SelectedNavigation,
-            )
-            NavRailItem(
-                label = stringResource(R.string.nav_collection),
-                icon = Icons.Outlined.CollectionsBookmark,
+                label = stringResource(R.string.nav_parents),
+                icon = Icons.Outlined.Lock,
                 isSelected = false,
-                onClick = onCollectionClick,
-                accessibilityLabel = stringResource(R.string.nav_collection),
-                testTag = PlayroomHomeTestTags.Collection,
-            )
-            NavRailItem(
-                label = stringResource(R.string.nav_sanctuary),
-                icon = Icons.Outlined.Spa,
-                isSelected = false,
-                onClick = onVisitSanctuary,
-                accessibilityLabel = stringResource(R.string.nav_sanctuary_description),
-                testTag = PlayroomHomeTestTags.Sanctuary,
+                onClick = onParentsClick,
+                accessibilityLabel = stringResource(R.string.nav_parents_description),
+                testTag = PlayroomHomeTestTags.Parents,
+                compactHeight = compactHeight,
             )
         }
-
-        Spacer(Modifier.weight(1f))
-
-        NavRailItem(
-            label = stringResource(R.string.nav_parents),
-            icon = Icons.Outlined.Lock,
-            isSelected = false,
-            onClick = onParentsClick,
-            accessibilityLabel = stringResource(R.string.nav_parents_description),
-            testTag = PlayroomHomeTestTags.Parents,
-        )
     }
 }
 
@@ -195,6 +217,7 @@ private fun NavRailItem(
     onClick: () -> Unit,
     accessibilityLabel: String,
     testTag: String,
+    compactHeight: Boolean = false,
 ) {
     val interaction = remember { MutableInteractionSource() }
     val pressed by interaction.collectIsPressedAsState()
@@ -208,7 +231,7 @@ private fun NavRailItem(
     Column(
         modifier = Modifier
             .width(76.dp)
-            .heightIn(min = 62.dp)
+            .heightIn(min = if (compactHeight) 48.dp else 62.dp)
             .clip(RoundedCornerShape(18.dp))
             .background(containerColor)
             .semantics(mergeDescendants = true) {
@@ -224,7 +247,7 @@ private fun NavRailItem(
                 role = Role.Button,
                 onClick = onClick,
             )
-            .padding(horizontal = 4.dp, vertical = 8.dp),
+            .padding(horizontal = 4.dp, vertical = if (compactHeight) 4.dp else 8.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(3.dp, Alignment.CenterVertically),
     ) {
