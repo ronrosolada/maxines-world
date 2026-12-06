@@ -33,7 +33,6 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.CheckCircle
-import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.CardGiftcard
 import androidx.compose.material.icons.filled.MenuBook
 import androidx.compose.material.icons.filled.Park
@@ -49,7 +48,6 @@ import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -65,6 +63,10 @@ import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.PathEffect
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalDensity
@@ -88,7 +90,8 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.maxinesworld.coredesignsystem.components.MaxinesPrimaryButton
+import com.maxinesworld.coredesignsystem.components.PlayPrimaryButton
+import com.maxinesworld.coredesignsystem.components.PlaySecondaryButton
 import com.maxinesworld.coredesignsystem.components.MaxinesQuestCardHeader
 import com.maxinesworld.coredesignsystem.components.MaxinesQuestCardSurface
 import com.maxinesworld.coredesignsystem.theme.LocalAnimationsDisabled
@@ -127,7 +130,8 @@ internal fun SanctuaryPreview(
                 funFact = piece.funFact,
             )
         }
-    val boardCells = sanctuaryBoardCells(sanctuary, orderedPieces)
+    // Home previews earned + next + 2 upcoming plots; the full board is in the Sanctuary (T17).
+    val boardCells = sanctuaryPreviewCells(sanctuaryBoardCells(sanctuary, orderedPieces))
     val workshopLabel = stringResource(R.string.home_sanctuary_workshop)
 
     Card(
@@ -229,25 +233,22 @@ internal fun SanctuaryPreview(
                 }
             }
             Spacer(Modifier.height(12.dp))
-            MaxinesPrimaryButton(
+            // R01 buttons (T17 / F33): one tactile primary, one outlined secondary.
+            PlayPrimaryButton(
                 text = "Visit Sanctuary / Bisitahin ang Santuwaryo",
                 onClick = onVisitSanctuary,
-                modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp),
+                modifier = Modifier.fillMaxWidth(),
             )
             Spacer(Modifier.height(8.dp))
-            OutlinedButton(
+            PlaySecondaryButton(
+                text = "Ranger Journal / Talaan ng Ranger",
                 onClick = onOpenJournal,
-                modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp),
-            ) {
-                Icon(Icons.Default.MenuBook, null, tint = PlayTeal, modifier = Modifier.size(20.dp))
-                Spacer(Modifier.width(8.dp))
-                Text(
-                    "Ranger Journal / Talaan ng Ranger",
-                    color = PlayInk,
-                    fontSize = 15.sp,
-                    fontWeight = FontWeight.Bold,
-                )
-            }
+                modifier = Modifier.fillMaxWidth(),
+                leading = {
+                    Icon(Icons.Default.MenuBook, null, tint = PlayTeal, modifier = Modifier.size(20.dp))
+                    Spacer(Modifier.width(8.dp))
+                },
+            )
             Spacer(Modifier.height(8.dp))
             val nextPiece = sanctuary.nextPiece
             if (nextPiece != null) {
@@ -346,12 +347,33 @@ private fun RowScope.SanctuaryBoardCell(
     val background = when {
         cell.isEarned -> Color.White.copy(alpha = 0.92f)
         cell.isNext -> PlaySunshine.copy(alpha = 0.78f)
-        else -> Color.White.copy(alpha = 0.42f)
+        else -> Color.Transparent
     }
     val borderColor = when {
         cell.isNext -> PlayTeal
         cell.isEarned -> PlayTeal.copy(alpha = 0.28f)
-        else -> PlayMuted.copy(alpha = 0.18f)
+        else -> Color.Transparent
+    }
+    // Upcoming plots are a dashed meadow teaser, not a padlock (T17 / V17).
+    val upcoming = !cell.isEarned && !cell.isNext
+    val teaserOutline = PlayTeal.copy(alpha = 0.45f)
+    val teaserModifier = if (upcoming) {
+        Modifier.drawBehind {
+            val corner = 14.dp.toPx()
+            val stroke = 1.5.dp.toPx()
+            drawRoundRect(
+                color = teaserOutline,
+                topLeft = Offset(stroke / 2, stroke / 2),
+                size = Size(size.width - stroke, size.height - stroke),
+                cornerRadius = CornerRadius(corner, corner),
+                style = Stroke(
+                    width = stroke,
+                    pathEffect = PathEffect.dashPathEffect(floatArrayOf(8.dp.toPx(), 6.dp.toPx()), 0f),
+                ),
+            )
+        }
+    } else {
+        Modifier
     }
     val clickableModifier = if (cell.isEarned || cell.isNext) {
         Modifier.clickable(onClick = onClick)
@@ -363,6 +385,7 @@ private fun RowScope.SanctuaryBoardCell(
         modifier = Modifier
             .weight(1f)
             .heightIn(min = 88.dp)
+            .then(teaserModifier)
             .clip(RoundedCornerShape(14.dp))
             .then(clickableModifier)
             .semantics {
@@ -370,17 +393,17 @@ private fun RowScope.SanctuaryBoardCell(
                 contentDescription = when {
                     cell.isEarned -> "${cell.piece.name}, place added to the sanctuary. Tap to inspect."
                     cell.isNext -> "Next reward: ${cell.piece.name}. Finish today's quest to unlock. Tap to preview."
-                    else -> "${cell.piece.name}, locked place."
+                    else -> "Coming soon: an upcoming place for the sanctuary."
                 }
                 stateDescription = when {
                     cell.isEarned -> "Added"
                     cell.isNext -> "Next reward"
-                    else -> "Locked"
+                    else -> "Coming soon"
                 }
             },
         shape = RoundedCornerShape(14.dp),
         color = background,
-        border = BorderStroke(if (cell.isNext) 2.dp else 1.dp, borderColor),
+        border = if (upcoming) null else BorderStroke(if (cell.isNext) 2.dp else 1.dp, borderColor),
     ) {
         Column(
             Modifier.fillMaxSize().padding(horizontal = 4.dp, vertical = 7.dp),
@@ -404,17 +427,20 @@ private fun RowScope.SanctuaryBoardCell(
                             .padding(2.dp),
                     )
                 } else {
-                    Icon(
-                        Icons.Default.Lock,
+                    Image(
+                        painter = painterResource(R.drawable.sanctuary_piece_meadow),
                         contentDescription = null,
-                        tint = PlayMuted.copy(alpha = 0.58f),
-                        modifier = Modifier.size(22.dp),
+                        contentScale = ContentScale.Fit,
+                        alpha = 0.2f,
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .padding(2.dp),
                     )
                 }
             }
             Spacer(Modifier.height(3.dp))
             Text(
-                if (cell.isEarned || cell.isNext) cell.piece.name else stringResource(R.string.home_sanctuary_locked_place),
+                if (cell.isEarned || cell.isNext) cell.piece.name else stringResource(R.string.home_sanctuary_upcoming_place),
                 color = if (cell.isEarned || cell.isNext) PlayInk else PlayMuted,
                 fontWeight = FontWeight.Bold,
                 fontSize = 13.sp,
