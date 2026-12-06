@@ -106,6 +106,15 @@ fun WildlifeFieldGuideScreen(
         }
     }
 
+    // L06: the next-animal card scrolls with the list instead of being pinned
+    // above it, so compact-height landscape keeps room for the sticker grid.
+    // The "next_animal" item is always the list's first entry (empty until the
+    // accredited time loads) so the card never appears above a list that is
+    // already anchored on the first biome header, and scroll targets shift by
+    // a constant one.
+    val showNextAnimalComplete = accreditedSeconds != null && nextAnimal == null && allBadges.isNotEmpty()
+    val leadingItemCount = 1
+
     // Scroll to the newly earned sticker when arriving via the reveal screen.
     val listState = rememberLazyListState()
     LaunchedEffect(allBadges, initialBadgeId) {
@@ -118,7 +127,9 @@ fun WildlifeFieldGuideScreen(
                         item.biome.name.lowercase() == targetBiome &&
                         item.badges.any { it.id == initialBadgeId }
                 }
-                if (targetIndex >= 0) listState.animateScrollToItem(targetIndex)
+                // The next-animal card (when shown) is the list's first item, so
+                // field-guide items start after it.
+                if (targetIndex >= 0) listState.animateScrollToItem(leadingItemCount + targetIndex)
             }
         }
     }
@@ -153,13 +164,20 @@ fun WildlifeFieldGuideScreen(
                 },
             )
             Spacer(Modifier.height(20.dp))
-            nextAnimal?.let { hint ->
-                NextAnimalProgressCard(badge = hint.badge, remainingSeconds = hint.remainingSeconds)
-            }
-            if (accreditedSeconds != null && nextAnimal == null && allBadges.isNotEmpty()) {
-                NextAnimalCompleteCard()
-            }
             LazyColumn(Modifier.weight(1f).fillMaxWidth(), state = listState) {
+            item(key = "next_animal") {
+                // 1 dp floor: a zero-height first item is skipped as the scroll
+                // anchor, so the card would fill in above the viewport once the
+                // accredited time loads.
+                Column(Modifier.fillMaxWidth().heightIn(min = 1.dp)) {
+                    nextAnimal?.let { hint ->
+                        NextAnimalProgressCard(badge = hint.badge, remainingSeconds = hint.remainingSeconds)
+                    }
+                    if (showNextAnimalComplete) {
+                        NextAnimalCompleteCard()
+                    }
+                }
+            }
             items(fieldGuideItems, key = { it.key }) { item ->
                 when (item) {
                     is FieldGuideItem.Header -> {
