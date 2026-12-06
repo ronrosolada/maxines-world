@@ -417,13 +417,13 @@ private fun ParentGateStatus(state: ParentGateState, locked: Boolean) {
                     textAlign = TextAlign.Center,
                 )
                 Text(
-                    "Keypad will unlock automatically in ${state.lockRemainingSeconds} seconds, or answer a quick math question below.",
+                    "Too many attempts. Keypad will unlock automatically in ${state.lockRemainingSeconds} seconds.",
                     style = PlayType.BodyS,
                     color = PlayroomColors.Muted,
                     textAlign = TextAlign.Center,
                 )
                 Text(
-                    "Kusang magbubukas pagkatapos ng ${state.lockRemainingSeconds} segundo.",
+                    "Masyadong maraming pagsubok. Kusang magbubukas ang keypad pagkatapos ng ${state.lockRemainingSeconds} segundo.",
                     style = PlayType.BodyS,
                     color = PlayroomColors.Muted,
                     textAlign = TextAlign.Center,
