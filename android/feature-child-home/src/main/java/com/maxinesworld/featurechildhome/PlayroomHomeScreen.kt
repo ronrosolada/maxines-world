@@ -91,10 +91,12 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.maxinesworld.coredesignsystem.WindowProfile
 import com.maxinesworld.coredesignsystem.components.PlayPreviewModeBanner
 import com.maxinesworld.coredesignsystem.components.PlayStaleBanner
 import com.maxinesworld.coredesignsystem.theme.LocalAnimationsDisabled
 import com.maxinesworld.coredesignsystem.theme.*
+import com.maxinesworld.coredesignsystem.windowProfileForWidth
 import com.maxinesworld.featurerewards.SanctuaryCatalog
 import kotlin.math.roundToInt
 
@@ -135,13 +137,18 @@ internal object PlayroomHomeTestTags {
 }
 
 // ─── Width classes (DESIGN.md §9 / design.md §7.1) ───
+
+/**
+ * Home's width class is the shared ladder, not a second copy of it (F15).
+ * A width is Wide here exactly when `WindowProfile.isWide` says so.
+ */
 internal enum class HomeWidthClass { Wide, Medium, Narrow, Compact }
 
-internal fun homeWidthClassFor(maxWidth: Dp): HomeWidthClass = when {
-    maxWidth >= 1100.dp -> HomeWidthClass.Wide
-    maxWidth >= 840.dp -> HomeWidthClass.Medium
-    maxWidth >= 600.dp -> HomeWidthClass.Narrow
-    else -> HomeWidthClass.Compact
+internal fun homeWidthClassFor(maxWidth: Dp): HomeWidthClass = when (windowProfileForWidth(maxWidth)) {
+    WindowProfile.EXPANDED, WindowProfile.LARGE_TABLET -> HomeWidthClass.Wide
+    WindowProfile.MEDIUM -> HomeWidthClass.Medium
+    WindowProfile.NARROW -> HomeWidthClass.Narrow
+    WindowProfile.COMPACT -> HomeWidthClass.Compact
 }
 
 /**
