@@ -8,7 +8,11 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.semantics.getOrNull
+import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.SemanticsNodeInteraction
+import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.hasClickAction
@@ -139,6 +143,38 @@ class SanctuaryTopBarCompactTest {
         composeRule.waitForIdle()
         control(str(R.string.sanctuary_treat_shop))
             .assertIsDisplayed()
+            .performClick()
+        composeRule.runOnIdle { assertEquals(1, opens) }
+    }
+
+    @Test
+    fun treatShopTargetOnTheWideSanctuaryScreenInvokesItsCallbackOnce() {
+        // §4 Workshop/normal-wide: the rail opens this existing destination at
+        // 1524x1016 dp. The Treat Shop target must stay visible, carry an
+        // accessible name and invoke its callback exactly once. A compact-only
+        // pass does not cover the normal-wide path.
+        var opens = 0
+        val label = str(R.string.sanctuary_treat_shop)
+        composeRule.setContent {
+            CompositionLocalProvider(LocalDensity provides Density(density = 1f, fontScale = 1f)) {
+                MaxinesWorldTheme {
+                    Box(Modifier.requiredSize(1524.dp, 1016.dp)) {
+                        LivingSanctuaryScreen(
+                            scene = SanctuaryScene(emptyList()),
+                            onBack = {},
+                            onTreatShopClick = { opens++ },
+                        )
+                    }
+                }
+            }
+        }
+        composeRule.waitForIdle()
+        composeRule.onNode(hasClickAction() and (hasContentDescription(label) or hasText(label)))
+            .assertIsDisplayed()
+            .assert(SemanticsMatcher("Treat Shop target exposes its accessible name") { node ->
+                node.config.getOrNull(SemanticsProperties.ContentDescription)?.contains(label) == true ||
+                    node.config.getOrNull(SemanticsProperties.Text)?.any { it.text == label } == true
+            })
             .performClick()
         composeRule.runOnIdle { assertEquals(1, opens) }
     }

@@ -549,16 +549,25 @@ class PlayroomHomeScreenTest {
     @Test
     fun questPresentationCoversCompletePlaygroundParentAndNoTargetStates() {
         val state = mutableStateOf<PlayroomHomeUiState>(stateFor())
+        // §4: the profile stays explicit even in a mutable-state recomposition
+        // sweep — this test previously bypassed the window wrapper and inherited
+        // whatever display the device reported.
         composeRule.setContent {
-            PlayroomHomeScreen(
-                state = state.value,
-                onSubjectClick = {},
-                onQuestAction = {},
-                onQuestTargetClick = {},
-                onHomeClick = {},
-                onCollectionClick = {},
-                onParentsClick = {},
-            )
+            CompositionLocalProvider(
+                LocalDensity provides Density(density = 1f, fontScale = 1f),
+            ) {
+                Box(Modifier.requiredSize(HomeWindow.RailWide.width, HomeWindow.RailWide.height)) {
+                    PlayroomHomeScreen(
+                        state = state.value,
+                        onSubjectClick = {},
+                        onQuestAction = {},
+                        onQuestTargetClick = {},
+                        onHomeClick = {},
+                        onCollectionClick = {},
+                        onParentsClick = {},
+                    )
+                }
+            }
         }
         composeRule.onNodeWithTag(PlayroomHomeTestTags.TodayQuest).assertExists()
         composeRule.onNodeWithTag(PlayroomHomeTestTags.Streak, useUnmergedTree = true).assertExists()
@@ -679,6 +688,67 @@ class PlayroomHomeScreenTest {
         // The preview workshop entry is not part of normal wide Home.
         composeRule.onAllNodes(hasContentDescription("Sanctuary Workshop"), useUnmergedTree = true)
             .assertCountEquals(0)
+    }
+
+    @Test
+    fun wideRailSanctuaryIsVisibleLabelledAndOpensTheDestinationOnce() {
+        var sanctuaryOpens = 0
+        setHome(stateFor(), window = HomeWindow.RailWide, onVisitSanctuary = { sanctuaryOpens++ })
+        // §4 Workshop/normal-wide: the rail destination must be visible,
+        // TalkBack-labelled and open the existing Sanctuary destination exactly
+        // once. A narrow-only pass does not cover this path.
+        composeRule.onNodeWithTag(PlayroomHomeTestTags.Sanctuary)
+            .assertIsDisplayed()
+            .assertHasClickAction()
+            .assert(
+                SemanticsMatcher.expectValue(
+                    SemanticsProperties.ContentDescription,
+                    listOf("Wildlife Sanctuary"),
+                ),
+            )
+            .performClick()
+        composeRule.runOnIdle { assertEquals(1, sanctuaryOpens) }
+        // Route-only stays route-only: no inline preview earned its way in
+        // alongside the rail.
+        composeRule.onAllNodesWithText("Next place to add").assertCountEquals(0)
+        composeRule.onAllNodesWithText("0 / 12 places added").assertCountEquals(0)
+        composeRule.onAllNodes(hasContentDescription("Sanctuary Workshop"), useUnmergedTree = true)
+            .assertCountEquals(0)
+    }
+
+    @Test
+    fun wideEmptyKeepsakesReserveNoStripHeight() {
+        // §4 empty-keepsakes row: no heading and no reserved phantom height.
+        // Measure the mission card with the strip present, then with the list
+        // empty. The populated case must sit strictly lower — that only holds
+        // when the empty case reserves no vertical space of its own.
+        val keepsakes = mutableStateOf(
+            listOf(KeepsakeUi(itemId = "fish-treat-basket", name = "Fish Treat Basket", iconKey = "basket")),
+        )
+        composeRule.setContent {
+            CompositionLocalProvider(
+                LocalDensity provides Density(density = 1f, fontScale = 1f),
+            ) {
+                HomeSurface(
+                    state = stateFor().copy(ownedKeepsakes = keepsakes.value),
+                    window = HomeWindow.RailWide,
+                )
+            }
+        }
+        composeRule.onNodeWithText("Today’s decorations").assertIsDisplayed()
+        val populatedTop = composeRule.onNodeWithTag(PlayroomHomeTestTags.TodayQuest)
+            .fetchSemanticsNode().boundsInRoot.top
+
+        composeRule.runOnIdle { keepsakes.value = emptyList() }
+        composeRule.waitForIdle()
+
+        composeRule.onAllNodesWithText("Today’s decorations").assertCountEquals(0)
+        val emptyTop = composeRule.onNodeWithTag(PlayroomHomeTestTags.TodayQuest)
+            .fetchSemanticsNode().boundsInRoot.top
+        assertTrue(
+            "empty keepsakes reserved the strip's height: populated=$populatedTop empty=$emptyTop",
+            emptyTop < populatedTop,
+        )
     }
 
     @Test
