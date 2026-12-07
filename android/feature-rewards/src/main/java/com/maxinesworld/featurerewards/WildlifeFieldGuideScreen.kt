@@ -24,7 +24,6 @@ import androidx.compose.ui.draw.*
 import androidx.compose.ui.geometry.*
 import androidx.compose.ui.graphics.*
 import androidx.compose.ui.graphics.drawscope.*
-import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalConfiguration
@@ -391,32 +390,16 @@ private fun PokemonStyleBadgeSlot(
     onClick: () -> Unit
 ) {
     val stateLabel = if (badge.isCollected) "Collected" else "Locked — pass quizzes to meet this animal"
-    val reduceMotion = LocalAnimationsDisabled.current
-    var popKey by remember(badge.id) { mutableStateOf(0) }
-    LaunchedEffect(badge.id) { popKey = 1 }
-    val popScale by animateFloatAsState(
-        targetValue = 1f,
-        animationSpec = if (reduceMotion) snap() else tween(durationMillis = 420, easing = EaseOutCubic),
-        label = "fieldPop",
-    )
-    val collectedSettled by animateFloatAsState(
-        targetValue = 1f,
-        animationSpec = if (reduceMotion || !badge.isCollected) snap() else tween(520, easing = FastOutSlowInEasing),
-        label = "fieldSettle",
-    )
-    val collectedScale = if (badge.isCollected && !reduceMotion) {
-        popScale * collectedSettled
-    } else 1f
+    // T32 / L37: this used to carry `popKey` (written by a LaunchedEffect, never
+    // read) plus two `animateFloatAsState(targetValue = 1f)` calls. A constant
+    // target never animates, so the slot rendered an identity transform while
+    // claiming to pop. They are gone; the earned frame is exactly what a child
+    // already saw, without two dead animation states per sticker.
     val shape = RoundedCornerShape(18.dp)
     val dashColor = PlayroomColors.StickerLockedBorder
 
     Box(
         modifier = modifier
-            .graphicsLayer(
-                scaleX = collectedScale,
-                scaleY = collectedScale,
-                transformOrigin = TransformOrigin(0.5f, 0.5f),
-            )
             .then(
                 if (badge.isCollected) {
                     Modifier
@@ -580,12 +563,38 @@ fun BadgeRevealScreen(
             Offset((Math.random() * 1000).toFloat(), (-Math.random() * 800).toFloat())
         }
     }
-    val confettiAnim = if (reduceMotion) {
-        0f
-    } else {
-        rememberInfiniteTransition(label = "confetti").animateFloat(
-            0f, 800f, infiniteRepeatable(tween(3000, easing = LinearEasing), RepeatMode.Restart), "fall"
-        ).value
+    // T32 / L37: confetti and the orbiting sparkles used to be
+    // rememberInfiniteTransition loops, so the reveal never settled — an already
+    // earned sticker kept recomposing at 60 fps. One Animatable now runs
+    // 0f -> 1f once over BADGE_REVEAL_BURST_MS and settles back to 0f.
+    val burst = remember { Animatable(0f) }
+    var burstPlaying by remember { mutableStateOf(false) }
+    LaunchedEffect(step, reduceMotion) {
+        if (reduceMotion || step != 2) {
+            burstPlaying = false
+            burst.snapTo(0f)
+        } else {
+            burstPlaying = true
+            burst.snapTo(0f)
+            burst.animateTo(1f, tween(BADGE_REVEAL_BURST_MS, easing = LinearEasing))
+            burstPlaying = false
+            burst.snapTo(0f)
+        }
+    }
+    val burstProgress = if (burstPlaying) burst.value else 0f
+    val confettiAnim = burstProgress * 800f
+    val confettiAlpha = 0.6f * (1f - burstProgress)
+    // Mystery step pulse: two 500 ms breaths, bounded by the step itself.
+    val pulseScale = remember { Animatable(1f) }
+    LaunchedEffect(step, reduceMotion) {
+        if (!reduceMotion && step == 1) {
+            pulseScale.snapTo(0.85f)
+            pulseScale.animateTo(1.15f, tween(500, easing = LinearEasing))
+            pulseScale.animateTo(0.85f, tween(500, easing = LinearEasing))
+            pulseScale.snapTo(1f)
+        } else {
+            pulseScale.snapTo(1f)
+        }
     }
     val popScale by animateFloatAsState(
         targetValue = if (step == 2) 1f else 0f,
@@ -595,13 +604,6 @@ fun BadgeRevealScreen(
         ),
         label = "stickerPop",
     )
-    val sparkleSpin = if (reduceMotion) {
-        0f
-    } else {
-        rememberInfiniteTransition(label = "sparkle").animateFloat(
-            0f, 360f, infiniteRepeatable(tween(4000, easing = LinearEasing), RepeatMode.Restart), "spin"
-        ).value
-    }
 
     val playroomBackdrop = Brush.verticalGradient(
         0f to PlayroomColors.GoldTop,
@@ -610,14 +612,15 @@ fun BadgeRevealScreen(
     )
 
     Box(Modifier.fillMaxSize().background(playroomBackdrop)) {
-            // Confetti rain behind everything during the reveal
-            if (!reduceMotion && step == 2) {
+            // Confetti rain behind everything, for the one-shot burst only:
+            // it used to be gated on `step == 2` alone and restarted forever.
+            if (!reduceMotion && burstPlaying) {
                 Canvas(Modifier.fillMaxSize()) {
                     particles.forEachIndexed { i, pos ->
                         val y = (pos.y + confettiAnim + (i * 37)) % size.height
                         val x = (pos.x + kotlin.math.sin(confettiAnim / 200 + i) * 50) % size.width
                         drawCircle(
-                            confettiColors[i % confettiColors.size].copy(alpha = 0.6f),
+                            confettiColors[i % confettiColors.size].copy(alpha = confettiAlpha),
                             radius = (4 + (i % 5)).toFloat(),
                             center = Offset(x.toFloat(), y)
                         )
@@ -645,16 +648,11 @@ fun BadgeRevealScreen(
                         }
                     }
                     1 -> {
-                        val pulse = if (reduceMotion) {
-                            1f
-                        } else {
-                            rememberInfiniteTransition(label = "mysteryPulse").animateFloat(
-                                0.85f,
-                                1.15f,
-                                animationSpec = infiniteRepeatable(tween(500), RepeatMode.Reverse),
-                                label = "pulse",
-                            ).value
-                        }
+                        // T32: this was a rememberInfiniteTransition(RepeatMode.Reverse)
+                        // pulse. Two bounded breaths now cover the whole 1 s
+                        // "Discovering..." step, so the motion still reads as a
+                        // breath but terminates when the step ends.
+                        val pulse = if (reduceMotion) 1f else pulseScale.value
                         Box(Modifier.size(150.dp).scale(pulse)) {
                             Canvas(Modifier.fillMaxSize()) {
                                 val r = size.minDimension / 2
