@@ -16,16 +16,19 @@ import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.DpRect
 import androidx.compose.ui.unit.dp
 import com.maxinesworld.coredesignsystem.theme.MaxinesWorldTheme
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -87,6 +90,7 @@ class HomeCompactHeightLayoutTest {
         width: Dp,
         height: Dp,
         state: PlayroomHomeUiState = contentState(),
+        onQuestTargetClick: (QuestTargetUi) -> Unit = {},
     ) {
         composeRule.setContent {
             CompositionLocalProvider(
@@ -99,7 +103,7 @@ class HomeCompactHeightLayoutTest {
                             state = state,
                             onSubjectClick = {},
                             onQuestAction = {},
-                            onQuestTargetClick = {},
+                            onQuestTargetClick = onQuestTargetClick,
                             onHomeClick = {},
                             onCollectionClick = {},
                             onParentsClick = {},
@@ -200,6 +204,117 @@ class HomeCompactHeightLayoutTest {
         assertInside(skeleton.getUnclippedBoundsInRoot(), bodyBounds(), "Initial loading card")
         composeRule.onNodeWithText("Loading your adventures…").assertIsDisplayed()
         composeRule.onNodeWithText("Getting your adventures ready.").assertIsDisplayed()
+    }
+
+    // R8: the mandatory 2x2 matrix — offline banner on/off x video-only/mixed
+    // target list. Every cell must keep the whole initial mission card, its CTA
+    // and a >=65 dp caregiver control inside the first fold, and the caregiver
+    // hold must advance exactly one paw without moving the card.
+    private fun assertCompactMissionCell(offline: Boolean, mixed: Boolean) {
+        val base = contentState()
+        val quest = if (mixed) {
+            base.quest.copy(targets = base.quest.targets.mapIndexed { i, target ->
+                if (i == 3) target.copy(type = QuestTargetType.HOME_PRACTICE) else target
+            })
+        } else {
+            base.quest
+        }
+        var confirmations = 0
+        setHome(
+            width = 731.dp,
+            height = 411.dp,
+            state = base.copy(offline = offline, quest = quest),
+            onQuestTargetClick = { confirmations++ },
+        )
+        val offlineChip = "You’re offline. Saved lessons still work"
+        if (offline) {
+            composeRule.onNodeWithText(offlineChip).assertIsDisplayed()
+        } else {
+            composeRule.onAllNodesWithText(offlineChip).assertCountEquals(0)
+        }
+        assertMissionAboveFold(if (mixed) "Grown-up: hold to confirm" else "Start quest")
+        if (mixed) {
+            val cardBefore = composeRule.onNodeWithTag(PlayroomHomeTestTags.TodayQuest)
+                .getUnclippedBoundsInRoot()
+            val hold = composeRule.onNodeWithText("Grown-up: hold to confirm")
+            val holdBounds = hold.getUnclippedBoundsInRoot()
+            assertTrue(
+                "caregiver control is ${holdBounds.bottom - holdBounds.top} dp tall, needs >= 65 dp",
+                holdBounds.bottom - holdBounds.top >= 65.dp,
+            )
+            // Hold long enough to confirm exactly once (main clock controls the
+            // 1500 ms safety interval, not wall time).
+            composeRule.mainClock.autoAdvance = false
+            hold.performTouchInput { down(center) }
+            composeRule.mainClock.advanceTimeBy(1_700)
+            hold.performTouchInput { up() }
+            composeRule.mainClock.advanceTimeBy(100)
+            composeRule.mainClock.autoAdvance = true
+            composeRule.waitForIdle()
+            assertEquals(1, confirmations)
+            // Release/cancel before the interval stays at zero further confirms.
+            hold.performTouchInput {
+                down(center)
+                advanceEventTime(400)
+                up()
+            }
+            composeRule.waitForIdle()
+            assertEquals("a cancelled hold must not confirm again", 1, confirmations)
+            val cardAfter = composeRule.onNodeWithTag(PlayroomHomeTestTags.TodayQuest)
+                .getUnclippedBoundsInRoot()
+            assertEquals("hold must not move the card", cardBefore, cardAfter)
+        }
+    }
+
+    @Test
+    fun compactOnlineVideoOnlyMissionFitsTheFirstFold() = assertCompactMissionCell(offline = false, mixed = false)
+
+    @Test
+    fun compactOnlineMixedMissionFitsTheFirstFold() = assertCompactMissionCell(offline = false, mixed = true)
+
+    @Test
+    fun compactOfflineVideoOnlyMissionFitsTheFirstFold() = assertCompactMissionCell(offline = true, mixed = false)
+
+    @Test
+    fun compactOfflineMixedMissionFitsTheFirstFold() = assertCompactMissionCell(offline = true, mixed = true)
+
+    @Test
+    fun compactOfflineRepresentativeHomePhraseFitsTheFirstFold() {
+        // Ron's representative structural fixture: a resolver-shaped
+        // home-phrase target with the Filipino greeting title. The caregiver
+        // column must carry the whole phrase and its hold control in the fold.
+        val base = contentState()
+        val quest = base.quest.copy(targets = base.quest.targets.mapIndexed { i, target ->
+            if (i == 3) target.copy(
+                type = QuestTargetType.HOME_PRACTICE,
+                title = "Misyong Pantahanan: Magandang umaga po",
+                subjectId = "filipino",
+                displaySubject = "Filipino",
+            ) else target
+        })
+        var confirmations = 0
+        setHome(
+            width = 731.dp,
+            height = 411.dp,
+            state = base.copy(offline = true, quest = quest),
+            onQuestTargetClick = { confirmations++ },
+        )
+        composeRule.onNodeWithText("You’re offline. Saved lessons still work").assertIsDisplayed()
+        assertMissionAboveFold("Grown-up: hold to confirm")
+        composeRule.onNodeWithText("Misyong Pantahanan: Magandang umaga po").assertIsDisplayed()
+        val hold = composeRule.onNodeWithText("Grown-up: hold to confirm").assertIsDisplayed()
+        assertTrue(
+            "representative caregiver control is not full size",
+            hold.getUnclippedBoundsInRoot().bottom - hold.getUnclippedBoundsInRoot().top >= 65.dp,
+        )
+        composeRule.mainClock.autoAdvance = false
+        hold.performTouchInput { down(center) }
+        composeRule.mainClock.advanceTimeBy(1_700)
+        hold.performTouchInput { up() }
+        composeRule.mainClock.advanceTimeBy(100)
+        composeRule.mainClock.autoAdvance = true
+        composeRule.waitForIdle()
+        assertEquals(1, confirmations)
     }
 
     private fun assertInside(inner: DpRect, outer: DpRect, label: String) {

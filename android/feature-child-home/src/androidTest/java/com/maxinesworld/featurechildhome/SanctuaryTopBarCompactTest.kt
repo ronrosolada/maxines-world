@@ -9,12 +9,14 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.SemanticsNodeInteraction
+import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.performClick
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.DpRect
@@ -113,6 +115,33 @@ class SanctuaryTopBarCompactTest {
 
     @Test
     fun compact411AllTopBarControlsFitAtLargeFont() = assertTopBarFits(411, 731, 1.3f)
+
+    @Test
+    fun treatShopTargetOnTheExistingSanctuaryScreenInvokesItsCallbackOnce() {
+        // Ron C: the wide rail opens the existing Sanctuary destination; the
+        // Treat Shop target there must stay visible, TalkBack-labelled and
+        // invoke its callback exactly once (component/route test, no graph edit).
+        var opens = 0
+        composeRule.setContent {
+            val base = LocalDensity.current
+            CompositionLocalProvider(LocalDensity provides Density(base.density, 1f)) {
+                MaxinesWorldTheme {
+                    Box(Modifier.requiredSize(731.dp, 411.dp)) {
+                        LivingSanctuaryScreen(
+                            scene = SanctuaryScene(emptyList()),
+                            onBack = {},
+                            onTreatShopClick = { opens++ },
+                        )
+                    }
+                }
+            }
+        }
+        composeRule.waitForIdle()
+        control(str(R.string.sanctuary_treat_shop))
+            .assertIsDisplayed()
+            .performClick()
+        composeRule.runOnIdle { assertEquals(1, opens) }
+    }
 
     @Test
     fun compactWidthPutsLanguageToggleOnSecondRow() {

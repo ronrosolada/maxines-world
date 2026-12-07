@@ -55,15 +55,31 @@ class QuestPrizeHomeCaptureTest {
         }
         compose.waitForIdle()
         val pending = args.getString("earned") != "true"
-        val badge = compose.onNodeWithContentDescription(
-            if (pending) "Tamaraw sticker: not yet earned" else "Tamaraw sticker: earned", useUnmergedTree = true,
-        )
-        badge.assertIsDisplayed()
-        badge.assertWidthIsEqualTo(if (pending) 48.dp else 38.dp)
-        badge.assertHeightIsEqualTo(if (pending) 48.dp else 38.dp)
+        val widthDp = InstrumentationRegistry.getInstrumentation()
+            .targetContext.resources.configuration.screenWidthDp
         val context = InstrumentationRegistry.getInstrumentation().targetContext
         val dir = java.io.File(context.getExternalFilesDir(null), "t28").apply { mkdirs() }
-        java.io.File(dir, "bounds.txt").writeText(badge.fetchSemanticsNode().boundsInRoot.toString())
+        if (widthDp >= 1100) {
+            // Ron A: normal-wide Home states the real quest entitlement (a
+            // sanctuary piece + five-minute break). The sticker badge is no
+            // longer a wide reward claim, so the capture asserts that row.
+            val reward = compose.onNodeWithContentDescription(
+                if (pending) {
+                    "Quest reward: one sanctuary piece and five minute play break"
+                } else {
+                    "Reward earned: sanctuary piece and five minute play break"
+                },
+                useUnmergedTree = true,
+            )
+            reward.assertIsDisplayed()
+            java.io.File(dir, "bounds.txt").writeText(reward.fetchSemanticsNode().boundsInRoot.toString())
+        } else {
+            // Compact/narrow frames keep the caregiver hold mission; the
+            // capture records its bounds for the layout evidence.
+            val hold = compose.onNodeWithText("Grown-up: hold to confirm")
+            hold.assertIsDisplayed()
+            java.io.File(dir, "bounds.txt").writeText(hold.fetchSemanticsNode().boundsInRoot.toString())
+        }
         // Semantics can settle before SurfaceFlinger presents the first frame.
         Thread.sleep(3_000)
         val automation = InstrumentationRegistry.getInstrumentation().uiAutomation

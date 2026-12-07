@@ -10,6 +10,7 @@ import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertIsNotSelected
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.hasAnyDescendant
+import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasScrollAction
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
@@ -55,6 +56,7 @@ class PlayroomHomeScreenTest {
         buttonAction: QuestAction = QuestAction.Continue,
         godModeEnabled: Boolean = false,
         playgroundUnlocked: Boolean = false,
+        sanctuaryComplete: Boolean = false,
         rangerDays: Set<java.time.DayOfWeek> = emptySet(),
         targets: List<QuestTargetUi> = emptyList(),
         subjects: List<SubjectCardUi> = canonicalSubjects,
@@ -72,6 +74,7 @@ class PlayroomHomeScreenTest {
                 buttonAction = buttonAction,
                 godModeEnabled = godModeEnabled,
                 playgroundUnlocked = playgroundUnlocked,
+                sanctuaryComplete = sanctuaryComplete,
                 targets = targets,
             ),
             wildlifeStickers = WildlifeStickersUi(collectedCount = 0, totalCount = 0),
@@ -110,6 +113,7 @@ class PlayroomHomeScreenTest {
         onTreatShopClick: () -> Unit = {},
         onQuestAction: (QuestAction) -> Unit = {},
         onParentsClick: () -> Unit = {},
+        onVisitSanctuary: () -> Unit = {},
     ) {
         Box(Modifier.requiredSize(width = window.width, height = window.height)) {
             PlayroomHomeScreen(
@@ -121,6 +125,7 @@ class PlayroomHomeScreenTest {
                 onCollectionClick = onCollectionClick,
                 onTreatShopClick = onTreatShopClick,
                 onParentsClick = onParentsClick,
+                onVisitSanctuary = onVisitSanctuary,
             )
         }
     }
@@ -133,6 +138,7 @@ class PlayroomHomeScreenTest {
         onTreatShopClick: () -> Unit = {},
         onQuestAction: (QuestAction) -> Unit = {},
         onParentsClick: () -> Unit = {},
+        onVisitSanctuary: () -> Unit = {},
     ) {
         composeRule.setContent {
             CompositionLocalProvider(
@@ -147,6 +153,7 @@ class PlayroomHomeScreenTest {
                     onTreatShopClick = onTreatShopClick,
                     onQuestAction = onQuestAction,
                     onParentsClick = onParentsClick,
+                    onVisitSanctuary = onVisitSanctuary,
                 )
             }
         }
@@ -229,6 +236,35 @@ class PlayroomHomeScreenTest {
                 SemanticsMatcher.expectValue(
                     SemanticsProperties.StateDescription,
                     "1 of 5 videos",
+                ),
+            )
+        // The wide card renders the bare lock reason; the prefixed sentence
+        // belongs to the narrow card and is covered separately below. The
+        // visible caption is the reason only — the video count is pinned above
+        // as the exact accessible stateDescription.
+        composeRule.onNodeWithText("Complete 3 videos").assertIsDisplayed()
+        composeRule.onNodeWithText("Why it’s locked: Complete 3 videos").assertDoesNotExist()
+    }
+
+    @Test
+    fun lockedSubjectExplainsWhyOnNarrowHome() {
+        val lockedSubject = canonicalSubjects.first().copy(
+            availability = SubjectAvailability.Locked,
+            lockReason = "Complete 3 videos",
+            completedVideos = 1,
+            totalVideos = 5,
+        )
+        setHome(
+            stateFor(subjects = listOf(lockedSubject) + canonicalSubjects.drop(1)),
+            window = HomeWindow.BottomNavNarrow,
+        )
+        scrollTo("Mathematics")
+        val lockedCard = composeRule.onNodeWithTag(PlayroomHomeTestTags.subject("mathematics"))
+        lockedCard.assertIsNotEnabled()
+            .assert(
+                SemanticsMatcher.expectValue(
+                    SemanticsProperties.ContentDescription,
+                    listOf("Mathematics, Number Fun. Locked. Complete 3 videos."),
                 ),
             )
         composeRule.onNodeWithText("Why it’s locked: Complete 3 videos").assertIsDisplayed()
@@ -340,16 +376,20 @@ class PlayroomHomeScreenTest {
         scrollTo("Today’s mission")
         composeRule.onNodeWithText("Today’s mission").assertIsDisplayed()
         composeRule.onNodeWithText("Complete 3 learning adventures today.").assertIsDisplayed()
-        composeRule.onNodeWithText("2 of 3").assertIsDisplayed()
+        composeRule.onNodeWithText("2 of 3 paws found").assertIsDisplayed()
         composeRule.onNodeWithContentDescription("Today's mission. 2 of 3 complete", useUnmergedTree = true)
             .assertHasClickAction()
-        composeRule.onNodeWithText("Wildlife Stickers").assertExists()
+        // Ron A: the wide reward row states the real entitlement — no
+        // quest-grants-sticker claim.
+        composeRule.onNodeWithText("Reward after all 3 adventures: a sanctuary piece + 5-minute play break")
+            .assertIsDisplayed()
+        composeRule.onNodeWithText("Wildlife stickers").assertExists()
         composeRule.onNodeWithText("Continue").assertIsDisplayed()
     }
 
     @Test
     fun dailyQuestShowsItsRewardBeforeCompletionAndSanctuaryProgress() {
-        setHome(stateFor())
+        setHome(stateFor(), window = HomeWindow.BottomNavNarrow)
         composeRule.onNodeWithText("Reward after all 3 adventures: a sanctuary piece + 5-minute play break").assertExists()
         composeRule.onNodeWithContentDescription("Quest reward: one sanctuary piece and five minute play break").assertExists()
         composeRule.onNodeWithText("Wildlife Sanctuary").assertExists()
@@ -361,8 +401,32 @@ class PlayroomHomeScreenTest {
     }
 
     @Test
+    fun wideHomeRewardsTruthfullyWithoutInlineSanctuaryPreview() {
+        var sanctuaryOpens = 0
+        setHome(stateFor(), window = HomeWindow.RailWide, onVisitSanctuary = { sanctuaryOpens++ })
+        // Ron A: the wide reward row states the real entitlement before completion.
+        composeRule.onNodeWithText("Reward after all 3 adventures: a sanctuary piece + 5-minute play break")
+            .assertExists()
+        composeRule.onNodeWithContentDescription(
+            "Quest reward: one sanctuary piece and five minute play break",
+        ).assertExists()
+        // Ron B: wide is route-only Sanctuary — no inline count, fraction or
+        // next-piece preview, and no preview earn hint.
+        composeRule.onAllNodesWithText("Wildlife Sanctuary").assertCountEquals(0)
+        composeRule.onAllNodesWithText("0 / 12 places added").assertCountEquals(0)
+        composeRule.onAllNodesWithText("Next place to add").assertCountEquals(0)
+        composeRule.onAllNodesWithText("Sunny Meadow").assertCountEquals(0)
+        composeRule.onAllNodesWithText("Build your sanctuary by finishing today’s 3 lessons.").assertCountEquals(0)
+        composeRule.onAllNodesWithText("Open Field Guide").assertCountEquals(0)
+        // The existing destination stays reachable from the wide rail.
+        composeRule.onNodeWithText("Sanctuary").assertHasClickAction().performClick()
+        composeRule.waitForIdle()
+        assertEquals(1, sanctuaryOpens)
+    }
+
+    @Test
     fun sanctuaryExplainsItsNextRewardInsteadOfRepeatingStickerSlots() {
-        setHome(stateFor())
+        setHome(stateFor(), window = HomeWindow.BottomNavNarrow)
         composeRule.onNodeWithText("Build your sanctuary by finishing today’s 3 lessons.").assertExists()
         composeRule.onAllNodesWithText("Complete today's learning adventures to grow it.").assertCountEquals(0)
         composeRule.onNodeWithText("Wildlife Stickers").assertExists()
@@ -383,11 +447,35 @@ class PlayroomHomeScreenTest {
                     nextPiece = null,
                     totalPieces = 12,
                 ),
-            )
+            ),
+            window = HomeWindow.BottomNavNarrow,
         )
         composeRule.onNodeWithText("12 / 12 places added").assertExists()
         composeRule.onNodeWithText("Your sanctuary is complete! You built every place.").assertExists()
         composeRule.onAllNodesWithText("Finish all 3 lessons in Today’s mission to add this place.").assertCountEquals(0)
+    }
+
+    @Test
+    fun wideCompleteSanctuaryStaysRouteOnly() {
+        var sanctuaryOpens = 0
+        setHome(
+            stateFor().copy(
+                sanctuary = SanctuaryUi(
+                    earnedPieces = 12,
+                    visiblePieces = emptyList(),
+                    nextPiece = null,
+                    totalPieces = 12,
+                ),
+            ),
+            window = HomeWindow.RailWide,
+            onVisitSanctuary = { sanctuaryOpens++ },
+        )
+        composeRule.onAllNodesWithText("12 / 12 places added").assertCountEquals(0)
+        composeRule.onAllNodesWithText("Next place to add").assertCountEquals(0)
+        composeRule.onAllNodesWithText("Finish all 3 lessons in Today’s mission to add this place.").assertCountEquals(0)
+        composeRule.onNodeWithText("Sanctuary").assertHasClickAction().performClick()
+        composeRule.waitForIdle()
+        assertEquals(1, sanctuaryOpens)
     }
 
     @Test
@@ -400,7 +488,9 @@ class PlayroomHomeScreenTest {
     @Test
     fun treatShopEntryPointInvokesCallback() {
         var opens = 0
-        setHome(stateFor(), onTreatShopClick = { opens++ })
+        // The Workshop entry lives on the Sanctuary preview, which is the
+        // narrow/stacked Home surface (Ron B keeps wide route-only).
+        setHome(stateFor(), window = HomeWindow.BottomNavNarrow, onTreatShopClick = { opens++ })
         // The sanctuary card sits below the fold and its children report no
         // bounds until scrolled into view. The workshop entry is the last
         // child of that card, so scroll the stickers section (just below it)
@@ -419,7 +509,25 @@ class PlayroomHomeScreenTest {
                 ownedKeepsakes = listOf(
                     KeepsakeUi(itemId = "fish-treat-basket", name = "Fish Treat Basket", iconKey = "basket"),
                 ),
-            )
+            ),
+            window = HomeWindow.BottomNavNarrow,
+        )
+        composeRule.onNodeWithText("Today’s decorations").assertIsDisplayed()
+        composeRule.onNodeWithText("Fish Treat Basket").assertIsDisplayed()
+        composeRule.onNodeWithContentDescription("Sanctuary keepsake: Fish Treat Basket").assertIsDisplayed()
+    }
+
+    @Test
+    fun wideOwnedKeepsakesUseTheSameStrip() {
+        // Ron C: the wide header renders the same owned-keepsakes strip the
+        // narrow header uses — no Sanctuary-shelf substitute.
+        setHome(
+            stateFor().copy(
+                ownedKeepsakes = listOf(
+                    KeepsakeUi(itemId = "fish-treat-basket", name = "Fish Treat Basket", iconKey = "basket"),
+                ),
+            ),
+            window = HomeWindow.RailWide,
         )
         composeRule.onNodeWithText("Today’s decorations").assertIsDisplayed()
         composeRule.onNodeWithText("Fish Treat Basket").assertIsDisplayed()
@@ -428,7 +536,13 @@ class PlayroomHomeScreenTest {
 
     @Test
     fun noKeepsakesMeansNoStrip() {
-        setHome(stateFor())
+        setHome(stateFor(), window = HomeWindow.BottomNavNarrow)
+        composeRule.onAllNodesWithText("Today’s decorations").assertCountEquals(0)
+    }
+
+    @Test
+    fun noKeepsakesMeansNoStripOnWideHome() {
+        setHome(stateFor(), window = HomeWindow.RailWide)
         composeRule.onAllNodesWithText("Today’s decorations").assertCountEquals(0)
     }
 
@@ -475,7 +589,12 @@ class PlayroomHomeScreenTest {
         composeRule.waitForIdle()
         composeRule.onNodeWithText("Today’s mission is complete — your sanctuary is growing!").assertExists()
         composeRule.onNodeWithText("Open Sanctuary").assertExists()
-        composeRule.onNodeWithText("3 of 3").assertExists()
+        // §4 completed row: the progress sentence stays truthful and complete;
+        // the reward row states the actual piece entitlement (Ron A).
+        composeRule.onNodeWithText("All 3 paws found!").assertExists()
+        composeRule.onNodeWithText("Reward earned: a sanctuary piece + 5-minute play break").assertExists()
+        composeRule.onNodeWithContentDescription("Reward earned: sanctuary piece and five minute play break")
+            .assertExists()
 
         composeRule.runOnIdle {
             state.value = stateFor(
@@ -503,14 +622,63 @@ class PlayroomHomeScreenTest {
         composeRule.waitForIdle()
         composeRule.onNodeWithText("Parent mode: the Playground and all rewards are unlocked!").assertExists()
         composeRule.onNodeWithText("Open Playground").assertExists()
+        // §3 row 1: parent mode never claims a sticker piece.
+        composeRule.onNodeWithText("Parent mode: Playground and all rewards are unlocked.").assertExists()
+        composeRule.onNodeWithContentDescription(
+            "Parent mode: Playground and all rewards are unlocked. No quest completion is required.",
+        ).assertExists()
+
+        // §3 row 2: unavailable keeps the honest reason and the retry action.
+        composeRule.runOnIdle {
+            state.value = stateFor(
+                task = QuestTaskCopy.Unavailable,
+                isComplete = false,
+                buttonLabel = QuestButtonLabel.Retry,
+                buttonAction = QuestAction.RetryMission,
+            )
+        }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText("Video mission reward details will appear when the video list is ready.").assertExists()
+        composeRule.onNodeWithContentDescription("Video mission unavailable until the video catalog is ready")
+            .assertExists()
+        composeRule.onNodeWithText("Try again").assertExists()
+
+        // §3 row 3: a complete sanctuary promises only the five-minute break,
+        // even when the quest itself is also complete (precedence).
+        composeRule.runOnIdle {
+            state.value = stateFor(
+                task = QuestTaskCopy.CompleteToday,
+                completed = 3,
+                isComplete = true,
+                sanctuaryComplete = true,
+            )
+        }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText("Reward: a 5-minute play break — your sanctuary is complete!").assertExists()
+        composeRule.onNodeWithContentDescription("Reward: five minute play break; your sanctuary is complete")
+            .assertExists()
+        composeRule.onAllNodesWithText("Reward earned: a sanctuary piece + 5-minute play break").assertCountEquals(0)
     }
 
     @Test
     fun primaryActionsHaveTalkBackLabels() {
-        setHome(stateFor())
+        setHome(stateFor(), window = HomeWindow.BottomNavNarrow)
         listOf("Sanctuary Workshop", "Collection", "Parents, locked").forEach { label ->
             composeRule.onNodeWithContentDescription(label, useUnmergedTree = true).assertHasClickAction()
         }
+    }
+
+    @Test
+    fun widePrimaryActionsHaveTalkBackLabels() {
+        setHome(stateFor(), window = HomeWindow.RailWide)
+        listOf("Collection", "Parents, locked").forEach { label ->
+            composeRule.onNodeWithContentDescription(label, useUnmergedTree = true).assertHasClickAction()
+        }
+        // Ron B: the rail is the only Sanctuary route on normal wide Home.
+        composeRule.onNodeWithText("Sanctuary").assertHasClickAction()
+        // The preview workshop entry is not part of normal wide Home.
+        composeRule.onAllNodes(hasContentDescription("Sanctuary Workshop"), useUnmergedTree = true)
+            .assertCountEquals(0)
     }
 
     @Test
