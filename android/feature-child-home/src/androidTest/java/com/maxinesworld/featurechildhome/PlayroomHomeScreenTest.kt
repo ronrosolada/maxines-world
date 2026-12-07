@@ -689,6 +689,151 @@ class PlayroomHomeScreenTest {
     }
 
     @Test
+    fun widePendingSanctuaryCompletePromisesOnlyTheFiveMinuteBreak() {
+        setHome(
+            stateFor(
+                task = QuestTaskCopy.IncompleteToday,
+                completed = 0,
+                isComplete = false,
+                sanctuaryComplete = true,
+            ),
+            window = HomeWindow.RailWide,
+        )
+        // §3 row 3 outranks the pending row: once the sanctuary is complete the
+        // only remaining promise is the five-minute break — no piece may be
+        // claimed in any form while the quest is still pending.
+        scrollTo("Reward: a 5-minute play break — your sanctuary is complete!")
+        composeRule.onNodeWithText("Reward: a 5-minute play break — your sanctuary is complete!")
+            .assertIsDisplayed()
+        composeRule.onNodeWithContentDescription(
+            "Reward: five minute play break; your sanctuary is complete",
+        ).assertExists()
+        composeRule.onAllNodesWithText(
+            "Reward after all 3 adventures: a sanctuary piece + 5-minute play break",
+        ).assertCountEquals(0)
+        composeRule.onAllNodesWithText(
+            "Reward earned: a sanctuary piece + 5-minute play break",
+        ).assertCountEquals(0)
+    }
+
+    @Test
+    fun wideParentSanctuaryCompleteShowsAccessNotAPiece() {
+        setHome(
+            stateFor(godModeEnabled = true, sanctuaryComplete = true),
+            window = HomeWindow.RailWide,
+        )
+        // §3 row 1 outranks every reward row: parent mode states access only —
+        // not even the sanctuary-complete line survives, and no piece promise
+        // may appear while parent mode is on.
+        scrollTo("Parent mode: Playground and all rewards are unlocked.")
+        composeRule.onNodeWithText("Parent mode: Playground and all rewards are unlocked.")
+            .assertIsDisplayed()
+        composeRule.onNodeWithContentDescription(
+            "Parent mode: Playground and all rewards are unlocked. No quest completion is required.",
+        ).assertExists()
+        composeRule.onAllNodesWithText(
+            "Reward after all 3 adventures: a sanctuary piece + 5-minute play break",
+        ).assertCountEquals(0)
+        composeRule.onAllNodesWithText(
+            "Reward earned: a sanctuary piece + 5-minute play break",
+        ).assertCountEquals(0)
+        composeRule.onAllNodesWithText(
+            "Reward: a 5-minute play break — your sanctuary is complete!",
+        ).assertCountEquals(0)
+    }
+
+    @Test
+    fun wideRewardRowRecomposesBetweenPieceSanctuaryAndParentStates() {
+        val state = mutableStateOf<PlayroomHomeUiState>(stateFor())
+        // §3/§4: the reward row must re-derive on every state transition — one
+        // composition, mutable state, and the exact §3 rows re-asserted at each
+        // step in both directions.
+        composeRule.setContent {
+            CompositionLocalProvider(
+                // Pin the configuration to the fixture window so the normal-wide
+                // reward copy is proven on every emulator (Cody badd3c7b).
+                LocalConfiguration provides windowConfiguration(HomeWindow.RailWide),
+                LocalDensity provides Density(density = 1f, fontScale = 1f),
+            ) {
+                Box(
+                    Modifier.requiredSize(
+                        width = HomeWindow.RailWide.width,
+                        height = HomeWindow.RailWide.height,
+                    ),
+                ) {
+                    PlayroomHomeScreen(
+                        state = state.value,
+                        onSubjectClick = {},
+                        onQuestAction = {},
+                        onQuestTargetClick = {},
+                        onHomeClick = {},
+                        onCollectionClick = {},
+                        onParentsClick = {},
+                    )
+                }
+            }
+        }
+
+        // Baseline: pending task with a piece available shows the piece promise.
+        scrollTo("Reward after all 3 adventures: a sanctuary piece + 5-minute play break")
+        composeRule.onNodeWithText(
+            "Reward after all 3 adventures: a sanctuary piece + 5-minute play break",
+        ).assertIsDisplayed()
+
+        // pending -> pending + sanctuaryComplete: §3 row 3 replaces the promise
+        // in place; the piece row must be gone from the same composition.
+        composeRule.runOnIdle { state.value = stateFor(sanctuaryComplete = true) }
+        composeRule.waitForIdle()
+        scrollTo("Reward: a 5-minute play break — your sanctuary is complete!")
+        composeRule.onNodeWithText(
+            "Reward: a 5-minute play break — your sanctuary is complete!",
+        ).assertIsDisplayed()
+        composeRule.onAllNodesWithText(
+            "Reward after all 3 adventures: a sanctuary piece + 5-minute play break",
+        ).assertCountEquals(0)
+
+        // pending + sanctuary -> completed + sanctuary: §3 row 3 persists across
+        // completion — the sanctuary-complete row outranks the earned row.
+        composeRule.runOnIdle {
+            state.value = stateFor(completed = 3, isComplete = true, sanctuaryComplete = true)
+        }
+        composeRule.waitForIdle()
+        scrollTo("Reward: a 5-minute play break — your sanctuary is complete!")
+        composeRule.onNodeWithText(
+            "Reward: a 5-minute play break — your sanctuary is complete!",
+        ).assertIsDisplayed()
+        composeRule.onAllNodesWithText(
+            "Reward earned: a sanctuary piece + 5-minute play break",
+        ).assertCountEquals(0)
+
+        // completed + sanctuary -> parent mode: §3 row 1 (access copy) replaces
+        // the reward row; no reward promise survives the transition.
+        composeRule.runOnIdle {
+            state.value = stateFor(godModeEnabled = true, sanctuaryComplete = true)
+        }
+        composeRule.waitForIdle()
+        scrollTo("Parent mode: Playground and all rewards are unlocked.")
+        composeRule.onNodeWithText(
+            "Parent mode: Playground and all rewards are unlocked.",
+        ).assertIsDisplayed()
+        composeRule.onNodeWithContentDescription(
+            "Parent mode: Playground and all rewards are unlocked. No quest completion is required.",
+        ).assertExists()
+        composeRule.onAllNodesWithText(
+            "Reward: a 5-minute play break — your sanctuary is complete!",
+        ).assertCountEquals(0)
+
+        // parent -> pending with a piece available: the promise returns, proving
+        // the row recomposes in both directions within one composition.
+        composeRule.runOnIdle { state.value = stateFor() }
+        composeRule.waitForIdle()
+        scrollTo("Reward after all 3 adventures: a sanctuary piece + 5-minute play break")
+        composeRule.onNodeWithText(
+            "Reward after all 3 adventures: a sanctuary piece + 5-minute play break",
+        ).assertIsDisplayed()
+    }
+
+    @Test
     fun primaryActionsHaveTalkBackLabels() {
         setHome(stateFor(), window = HomeWindow.BottomNavNarrow)
         listOf("Sanctuary Workshop", "Collection", "Parents, locked").forEach { label ->
