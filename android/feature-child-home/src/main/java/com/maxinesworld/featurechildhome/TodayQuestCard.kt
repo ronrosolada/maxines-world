@@ -232,162 +232,190 @@ internal fun WideTodayQuestCard(
             PlayType.Display.copy(fontSize = 32.sp, lineHeight = 36.sp)
         }
 
-        Column(
+        // Only normal-wide Home uses the spare horizontal space for caregiver work.
+        // Portrait, short windows and large-font callers retain their stacked contract.
+        val horizontalCaregiver = !compactHeight && !preservePortraitRewardCopy &&
+            androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp >= 1100 &&
+            LocalDensity.current.fontScale <= 1.3f && pendingHomePhrase != null
+        Row(
             modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(16.dp),
+            verticalAlignment = Alignment.CenterVertically,
         ) {
-            Text(
-                text = eyebrow,
-                style = PlayType.Eyebrow,
-                color = VillageTeal,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
+            Column(
+                modifier = Modifier.weight(1f),
+            ) {
+                Text(
+                    text = eyebrow,
+                    style = PlayType.Eyebrow,
+                    color = VillageTeal,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
 
-            Spacer(Modifier.height(4.dp))
-            Text(
-                text = questTitle,
-                style = titleStyle,
-                color = Ink,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis,
-            )
+                Spacer(Modifier.height(4.dp))
+                Text(
+                    text = questTitle,
+                    style = titleStyle,
+                    color = Ink,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                )
 
-            Spacer(Modifier.height(6.dp))
-            Text(
-                text = taskText,
-                style = PlayType.BodyL.copy(fontSize = 16.sp, lineHeight = 22.sp),
-                color = PlayroomColors.Muted,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis,
-            )
+                Spacer(Modifier.height(6.dp))
+                Text(
+                    text = taskText,
+                    style = PlayType.BodyL.copy(fontSize = 16.sp, lineHeight = 22.sp),
+                    color = PlayroomColors.Muted,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                )
 
-            Spacer(Modifier.height(12.dp))
-            val progress: @Composable (Modifier) -> Unit = { progressModifier ->
-                Row(
-                    modifier = progressModifier,
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    val totalPaws = quest.pawPrintTotal.coerceAtLeast(1)
-                    repeat(totalPaws) { index ->
-                        val isDone = index < quest.pawPrintsCompleted
-                        val isCurrent = index == quest.pawPrintsCompleted && !quest.isComplete
-                        val pawScale by animateFloatAsState(
-                            targetValue = if (isDone) 1f else 0.96f,
-                            animationSpec = if (reduceMotion) snap() else tween(240, easing = FastOutSlowInEasing),
-                            label = "widePawScale$index",
-                        )
-                        val fill = when {
-                            isDone -> SunshineGold
-                            isCurrent -> White
-                            else -> PlayroomColors.StickerLockedStart
-                        }
-                        val ring = when {
-                            isDone -> HeritageGold
-                            isCurrent -> VillageTeal
-                            else -> Color(0xFFE2DCCB)
-                        }
-                        val glyphTint = when {
-                            isDone -> PlayroomColors.KeepsakeHeading
-                            isCurrent -> VillageTeal
-                            else -> Color(0xFFCFC6B0)
-                        }
-                        Box(
-                            modifier = Modifier
-                                .size(34.dp)
-                                .graphicsLayer(scaleX = pawScale, scaleY = pawScale)
-                                .clip(CircleShape)
-                                .background(fill)
-                                .border(2.dp, ring, CircleShape),
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            PawGlyph(color = glyphTint, size = 20.dp)
-                        }
-                    }
-                    Spacer(Modifier.width(4.dp))
-                    Text(
-                        text = if (quest.isComplete && quest.pawPrintTotal > 0) {
-                            stringResource(R.string.home_quest_all_paws_found, quest.pawPrintTotal)
-                        } else {
-                            stringResource(
-                                R.string.home_quest_paws_found,
-                                quest.pawPrintsCompleted,
-                                quest.pawPrintTotal,
-                            )
-                        },
-                        style = PlayType.Label,
-                        color = Ink,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                }
-            }
-            if (compactHeight && quest.targets.isNotEmpty()) {
-                FlowRow(
-                    horizontalArrangement = Arrangement.spacedBy(MaxinesSpacing.Medium),
-                ) {
-                    progress(Modifier.align(Alignment.CenterVertically))
-                    stepsLink(Modifier.align(Alignment.CenterVertically))
-                }
-            } else {
-                progress(Modifier)
-            }
-
-            Spacer(Modifier.height(14.dp))
-            QuestActionAndRewardLayout(
-                modifier = Modifier.fillMaxWidth(),
-                action = {
-                    if (childTarget != null || pendingHomePhrase == null) {
-                        PlayPrimaryButton(
-                            text = buttonText,
-                            onClick = primaryAction,
-                        )
-                    } else {
-                        Spacer(Modifier.size(0.dp))
-                    }
-                },
-                reward = {
+                Spacer(Modifier.height(12.dp))
+                val progress: @Composable (Modifier) -> Unit = { progressModifier ->
                     Row(
-                        modifier = if (preservePortraitRewardCopy) Modifier.semantics {
-                            contentDescription = when {
-                                quest.godModeEnabled -> "Parent mode: Playground and all rewards unlocked"
-                                quest.sanctuaryComplete -> "Reward: five minute play break; your sanctuary is complete"
-                                quest.isComplete -> "Reward earned: sanctuary piece and five minute play break"
-                                quest.task == QuestTaskCopy.Unavailable -> "Video mission unavailable until the video catalog is ready"
-                                else -> "Quest reward: one sanctuary piece and five minute play break"
-                            }
-                        } else Modifier,
+                        modifier = progressModifier,
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
-                        QuestPrizeSticker(earned = rewardEarned)
+                        val totalPaws = quest.pawPrintTotal.coerceAtLeast(1)
+                        repeat(totalPaws) { index ->
+                            val isDone = index < quest.pawPrintsCompleted
+                            val isCurrent = index == quest.pawPrintsCompleted && !quest.isComplete
+                            val pawScale by animateFloatAsState(
+                                targetValue = if (isDone) 1f else 0.96f,
+                                animationSpec = if (reduceMotion) snap() else tween(240, easing = FastOutSlowInEasing),
+                                label = "widePawScale$index",
+                            )
+                            val fill = when {
+                                isDone -> SunshineGold
+                                isCurrent -> White
+                                else -> PlayroomColors.StickerLockedStart
+                            }
+                            val ring = when {
+                                isDone -> HeritageGold
+                                isCurrent -> VillageTeal
+                                else -> Color(0xFFE2DCCB)
+                            }
+                            val glyphTint = when {
+                                isDone -> PlayroomColors.KeepsakeHeading
+                                isCurrent -> VillageTeal
+                                else -> Color(0xFFCFC6B0)
+                            }
+                            Box(
+                                modifier = Modifier
+                                    .size(34.dp)
+                                    .graphicsLayer(scaleX = pawScale, scaleY = pawScale)
+                                    .clip(CircleShape)
+                                    .background(fill)
+                                    .border(2.dp, ring, CircleShape),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                PawGlyph(color = glyphTint, size = 20.dp)
+                            }
+                        }
+                        Spacer(Modifier.width(4.dp))
                         Text(
-                            text = rewardText,
-                            style = PlayType.LabelS.copy(lineHeight = 17.sp),
-                            color = PlayroomColors.Muted,
-                            modifier = Modifier.weight(1f, fill = false),
+                            text = if (quest.isComplete && quest.pawPrintTotal > 0) {
+                                stringResource(R.string.home_quest_all_paws_found, quest.pawPrintTotal)
+                            } else {
+                                stringResource(
+                                    R.string.home_quest_paws_found,
+                                    quest.pawPrintsCompleted,
+                                    quest.pawPrintTotal,
+                                )
+                            },
+                            style = PlayType.Label,
+                            color = Ink,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
                         )
                     }
-                },
-            )
+                }
+                if ((compactHeight || !preservePortraitRewardCopy) && quest.targets.isNotEmpty()) {
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(MaxinesSpacing.Medium),
+                    ) {
+                        progress(Modifier.align(Alignment.CenterVertically))
+                        stepsLink(Modifier.align(Alignment.CenterVertically))
+                    }
+                } else {
+                    progress(Modifier)
+                }
 
-            if (pendingHomePhrase != null) {
-                Spacer(Modifier.height(8.dp))
-                Text(
-                    text = pendingHomePhrase.title,
-                    style = PlayType.LabelS,
-                    color = PlayroomColors.Muted,
+                Spacer(Modifier.height(14.dp))
+                QuestActionAndRewardLayout(
+                    modifier = Modifier.fillMaxWidth(),
+                    action = {
+                        if (childTarget != null || pendingHomePhrase == null) {
+                            PlayPrimaryButton(
+                                text = buttonText,
+                                onClick = primaryAction,
+                            )
+                        } else {
+                            Spacer(Modifier.size(0.dp))
+                        }
+                    },
+                    reward = {
+                        Row(
+                            modifier = if (preservePortraitRewardCopy) Modifier.semantics {
+                                contentDescription = when {
+                                    quest.godModeEnabled -> "Parent mode: Playground and all rewards unlocked"
+                                    quest.sanctuaryComplete -> "Reward: five minute play break; your sanctuary is complete"
+                                    quest.isComplete -> "Reward earned: sanctuary piece and five minute play break"
+                                    quest.task == QuestTaskCopy.Unavailable -> "Video mission unavailable until the video catalog is ready"
+                                    else -> "Quest reward: one sanctuary piece and five minute play break"
+                                }
+                            } else Modifier,
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            QuestPrizeSticker(earned = rewardEarned)
+                            Text(
+                                text = rewardText,
+                                style = PlayType.LabelS.copy(lineHeight = 17.sp),
+                                color = PlayroomColors.Muted,
+                                modifier = Modifier.weight(1f, fill = false),
+                            )
+                        }
+                    },
                 )
-                HoldToConfirmButton(
-                    text = stringResource(R.string.home_phrase_hold_confirm),
-                    onConfirm = { onQuestTargetClick(pendingHomePhrase) },
-                    modifier = Modifier.widthIn(min = 180.dp),
-                )
+
+                if (pendingHomePhrase != null && !horizontalCaregiver) {
+                    Spacer(Modifier.height(8.dp))
+                    Text(
+                        text = pendingHomePhrase.title,
+                        style = PlayType.LabelS,
+                        color = PlayroomColors.Muted,
+                    )
+                    HoldToConfirmButton(
+                        text = stringResource(R.string.home_phrase_hold_confirm),
+                        onConfirm = { onQuestTargetClick(pendingHomePhrase) },
+                        modifier = Modifier.widthIn(min = 180.dp),
+                    )
+                }
+
+                if (!compactHeight && preservePortraitRewardCopy && quest.targets.isNotEmpty()) {
+                    Spacer(Modifier.height(8.dp))
+                    stepsLink(Modifier)
+                }
             }
-
-            if (!compactHeight && quest.targets.isNotEmpty()) {
-                Spacer(Modifier.height(8.dp))
-                stepsLink(Modifier)
+            if (horizontalCaregiver && pendingHomePhrase != null) {
+                Column(
+                    modifier = Modifier.width(200.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    Text(
+                        text = pendingHomePhrase.title,
+                        style = PlayType.LabelS,
+                        color = PlayroomColors.Muted,
+                    )
+                    HoldToConfirmButton(
+                        text = stringResource(R.string.home_phrase_hold_confirm),
+                        onConfirm = { onQuestTargetClick(pendingHomePhrase) },
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                }
             }
         }
     }

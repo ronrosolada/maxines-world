@@ -156,10 +156,15 @@ class HomeWideVerticalBudgetTest {
             Rect(it.left / density, it.top / density, it.right / density, it.bottom / density)
         }
 
-    private fun assertSixCardsClearTheTaskbar(window: Window) {
-        setHome(window)
+    private fun assertSixCardsClearTheTaskbar(
+        window: Window,
+        state: PlayroomHomeUiState.Content = contentState(),
+    ) {
+        setHome(window, state)
         val d = window.density
         val frame = composeRule.onNode(hasTestTag(WINDOW)).fetchSemanticsNode().unclippedDp(d)
+        assertEquals("exact test frame width", window.width.value, frame.width, 0.5f)
+        assertEquals("exact test frame height", window.height.value, frame.height, 0.5f)
         val taskbarTop = frame.bottom - taskbar.value
         val label = "${window.width.value.toInt()}x${window.height.value.toInt()} dp"
 
@@ -167,6 +172,7 @@ class HomeWideVerticalBudgetTest {
             subject.id to composeRule.onNode(hasTestTag("home_subject_${subject.id}"))
                 .fetchSemanticsNode().unclippedDp(d)
         }
+        android.util.Log.i("HomeWideBudget", "$label: frame=$frame taskbarTop=$taskbarTop cards=$cards")
         cards.forEach { (id, card) ->
             assertTrue(
                 "$label: $id card bottom ${card.bottom} dp is not above taskbarTop $taskbarTop dp " +
@@ -205,6 +211,29 @@ class HomeWideVerticalBudgetTest {
 
     @Test
     fun classCDevice1158x725_allSixCardsClearTheTaskbar() = assertSixCardsClearTheTaskbar(classCDevice)
+
+    private fun productionState(caregiver: Boolean): PlayroomHomeUiState.Content {
+        val state = contentState()
+        return state.copy(quest = state.quest.copy(targets = state.quest.targets.mapIndexed { index, target ->
+            target.copy(
+                title = if (index == 0 && caregiver) "Practise at home: Tell a grown-up three kind things you can do today"
+                    else "Mathematics: Comparing numbers up to 1,000",
+                type = if (index == 0 && caregiver) QuestTargetType.HOME_PRACTICE else QuestTargetType.VIDEO,
+            )
+        }))
+    }
+
+    @Test fun reference_productionMixedPending() =
+        assertSixCardsClearTheTaskbar(classCReference, productionState(true))
+
+    @Test fun device_productionMixedPending() =
+        assertSixCardsClearTheTaskbar(classCDevice, productionState(true))
+
+    @Test fun reference_noCaregiver() =
+        assertSixCardsClearTheTaskbar(classCReference, productionState(false))
+
+    @Test fun device_noCaregiver() =
+        assertSixCardsClearTheTaskbar(classCDevice, productionState(false))
 
     private companion object {
         const val WINDOW = "t10_window"
