@@ -11,16 +11,26 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.draw.alpha
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.unit.dp
 import com.maxinesworld.coredesignsystem.theme.LocalAnimationsDisabled
 import com.maxinesworld.coredesignsystem.theme.*
 import kotlin.math.*
 
 /**
+ * T32 / L37 (V14): how long the reveal celebration runs before it settles.
+ * One shot, not a loop — an already-earned sticker must stop recomposing.
+ */
+internal const val BADGE_REVEAL_BURST_MS = 1800
+
+/**
  * Neutral reward reveal celebration overlay (confetti, biome halo ring, and
  * 6 orbiting sparkles). Respects [LocalAnimationsDisabled] — snaps with no motion.
+ *
+ * The confetti and the sparkle orbit used to come from `rememberInfiniteTransition`,
+ * so the reveal never terminated. Both are now driven by one [Animatable] that
+ * runs 0f → 1f once over [BADGE_REVEAL_BURST_MS] and then settles back to `0f`:
+ * the confetti falls and fades out, the sparkles make one revolution and hold
+ * still, and the halo ring is a static draw at every value of the burst.
  *
  * Kept under the existing [MiloCelebration] symbol to avoid cross-module churn.
  */
@@ -32,34 +42,35 @@ fun MiloCelebration(
 ) {
     val reduceMotion = LocalAnimationsDisabled.current
 
-    // ── Bouncy entry ──
-    val entryScale by animateFloatAsState(
-        targetValue = 1f,
-        animationSpec = if (reduceMotion) snap()
-        else tween(durationMillis = 800, easing = EaseOutBack),
-        label = "celebrationEntry",
-    )
-    val entryAlpha by animateFloatAsState(
-        targetValue = 1f,
-        animationSpec = if (reduceMotion) snap() else tween(400, easing = LinearEasing),
-        label = "celebrationEntryAlpha",
-    )
+    // ── One-shot burst: 0f → 1f over 1.8 s, then settle back to 0f ──
+    val burst = remember { Animatable(0f) }
+    var bursting by remember { mutableStateOf(false) }
+    LaunchedEffect(reduceMotion) {
+        if (reduceMotion) {
+            bursting = false
+            burst.snapTo(0f)
+        } else {
+            bursting = true
+            burst.snapTo(0f)
+            burst.animateTo(1f, tween(BADGE_REVEAL_BURST_MS, easing = LinearEasing))
+            bursting = false
+            burst.snapTo(0f)
+        }
+    }
+    val progress = if (bursting) burst.value else 0f
 
-    // ── Sparkle orbit angle ──
-    val sparkleAngle by if (reduceMotion) remember { mutableStateOf(0f) } else rememberInfiniteTransition(label = "celebrationSparkle").let { t ->
-        t.animateFloat(0f, 360f, infiniteRepeatable(tween(4000, easing = LinearEasing), RepeatMode.Restart), "spin")
-    }.let { s -> s as State<Float>; s }
-
-    // Confetti fall (light — 8 particles for cheap draw)
-    val confettiFall by if (reduceMotion) remember { mutableStateOf(0f) } else rememberInfiniteTransition(label = "celebrationConfetti").let { t ->
-        t.animateFloat(0f, 800f, infiniteRepeatable(tween(3000, easing = LinearEasing), RepeatMode.Restart), "fall")
-    }.let { s -> s as State<Float>; s }
+    // Confetti falls over the burst and fades out as it lands.
+    val confettiFall = progress * 800f
+    val confettiAlpha = 0.62f * (1f - progress)
+    // One revolution during the burst; 360° is the same star layout as 0°, so
+    // the settled frame is visually identical to where the loop used to stop.
+    val sparkleAngle = 360f * progress
 
     val confettiColors = listOf(Coral, SunshineGold, SkyBlue, StoryPurple, LeafGreen, VillageTeal, Coral, SkyBlue)
 
     Box(modifier, contentAlignment = Alignment.Center) {
-        // Confetti behind (subtle)
-        if (!reduceMotion) {
+        // Confetti behind (subtle, until the burst lands)
+        if (!reduceMotion && bursting) {
             Canvas(Modifier.fillMaxSize()) {
                 val w = size.width
                 val h = size.height
@@ -69,21 +80,17 @@ fun MiloCelebration(
                     val x = (baseX + drift).coerceIn(0f, w)
                     val y = ((i * 90f + confettiFall) % (h + 60f)) - 30f
                     val r = 3.5f + (i % 3) * 1.2f
-                    drawCircle(confettiColors[i % confettiColors.size].copy(alpha = 0.62f), radius = r, center = Offset(x, y))
+                    drawCircle(confettiColors[i % confettiColors.size].copy(alpha = confettiAlpha), radius = r, center = Offset(x, y))
                 }
             }
         }
 
-        // Neutral celebration halo ring around the revealed sticker
-        Canvas(
-            Modifier
-                .fillMaxSize()
-                .alpha(entryAlpha)
-                .graphicsLayer {
-                    scaleX = entryScale
-                    scaleY = entryScale
-                }
-        ) {
+        // Neutral celebration halo ring around the revealed sticker.
+        // T32: the entry scale/alpha that used to wrap this draw were
+        // animateFloatAsState(targetValue = 1f) — a constant target that never
+        // animated. The ring is drawn at its settled size from the first frame,
+        // which is exactly what the child saw before.
+        Canvas(Modifier.fillMaxSize()) {
             val outerR = size.minDimension / 2f * 0.72f
             val innerR = size.minDimension / 2f * 0.60f
             drawCircle(
@@ -99,7 +106,7 @@ fun MiloCelebration(
             )
         }
 
-        // Orbiting sparkles as overlay (cheap — 6 small stars; static when reduced motion)
+        // Orbiting sparkles as overlay (cheap — 6 small stars; still at rest)
         Canvas(Modifier.fillMaxSize()) {
             val r = size.minDimension / 2f * 0.88f
             val cx = size.width / 2f
@@ -128,6 +135,3 @@ private fun DrawScope.drawStarStroked(x: Float, y: Float, outerR: Float, innerR:
     drawPath(path, fill)
     drawPath(path, stroke, style = Stroke(width = strokeWidth))
 }
-
-// easeOutBack matching the JS engine's easeFns.easeOutBack
-private val EaseOutBack = CubicBezierEasing(0.34f, 1.56f, 0.64f, 1.0f)

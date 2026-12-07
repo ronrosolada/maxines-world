@@ -56,4 +56,6 @@ dependencies {
     androidTestImplementation(libs.test.ext.junit)
     androidTestImplementation(libs.room.testing)
     androidTestImplementation(libs.compose.ui.test.junit4)
+    // createComposeRule() needs the test ComponentActivity manifest.
+    debugImplementation(libs.compose.ui.test.manifest)
 }
