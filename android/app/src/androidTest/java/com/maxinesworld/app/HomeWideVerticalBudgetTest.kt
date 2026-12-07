@@ -17,6 +17,12 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.SemanticsNode
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
+import androidx.compose.ui.test.assertHeightIsAtLeast
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.down
+import androidx.compose.ui.test.up
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.hasScrollAction
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
@@ -116,7 +122,11 @@ class HomeWideVerticalBudgetTest {
         starBalance = 0,
     )
 
-    private fun setHome(window: Window, state: PlayroomHomeUiState = contentState()) {
+    private fun setHome(
+        window: Window,
+        state: PlayroomHomeUiState = contentState(),
+        onTarget: (QuestTargetUi) -> Unit = {},
+    ) {
         composeRule.setContent {
             val config = Configuration(LocalConfiguration.current).apply {
                 screenWidthDp = window.width.value.toInt()
@@ -139,7 +149,7 @@ class HomeWideVerticalBudgetTest {
                             state = state,
                             onSubjectClick = {},
                             onQuestAction = {},
-                            onQuestTargetClick = {},
+                            onQuestTargetClick = onTarget,
                             onHomeClick = {},
                             onCollectionClick = {},
                             onParentsClick = {},
@@ -156,10 +166,15 @@ class HomeWideVerticalBudgetTest {
             Rect(it.left / density, it.top / density, it.right / density, it.bottom / density)
         }
 
-    private fun assertSixCardsClearTheTaskbar(window: Window) {
-        setHome(window)
+    private fun assertSixCardsClearTheTaskbar(
+        window: Window,
+        state: PlayroomHomeUiState.Content = contentState(),
+    ) {
+        setHome(window, state)
         val d = window.density
         val frame = composeRule.onNode(hasTestTag(WINDOW)).fetchSemanticsNode().unclippedDp(d)
+        assertEquals("exact test frame width", window.width.value, frame.width, 0.5f)
+        assertEquals("exact test frame height", window.height.value, frame.height, 0.5f)
         val taskbarTop = frame.bottom - taskbar.value
         val label = "${window.width.value.toInt()}x${window.height.value.toInt()} dp"
 
@@ -167,6 +182,7 @@ class HomeWideVerticalBudgetTest {
             subject.id to composeRule.onNode(hasTestTag("home_subject_${subject.id}"))
                 .fetchSemanticsNode().unclippedDp(d)
         }
+        android.util.Log.i("HomeWideBudget", "$label: frame=$frame taskbarTop=$taskbarTop cards=$cards")
         cards.forEach { (id, card) ->
             assertTrue(
                 "$label: $id card bottom ${card.bottom} dp is not above taskbarTop $taskbarTop dp " +
@@ -205,6 +221,57 @@ class HomeWideVerticalBudgetTest {
 
     @Test
     fun classCDevice1158x725_allSixCardsClearTheTaskbar() = assertSixCardsClearTheTaskbar(classCDevice)
+
+    private fun productionState(caregiver: Boolean): PlayroomHomeUiState.Content {
+        val state = contentState()
+        return state.copy(quest = state.quest.copy(targets = state.quest.targets.mapIndexed { index, target ->
+            target.copy(
+                title = if (index == 0 && caregiver) "Practise at home: Tell a grown-up three kind things you can do today"
+                    else "Mathematics: Comparing numbers up to 1,000",
+                type = if (index == 0 && caregiver) QuestTargetType.HOME_PRACTICE else QuestTargetType.VIDEO,
+            )
+        }))
+    }
+
+    @Test fun reference_productionMixedPending() =
+        assertSixCardsClearTheTaskbar(classCReference, productionState(true))
+
+    @Test fun device_productionMixedPending() =
+        assertSixCardsClearTheTaskbar(classCDevice, productionState(true))
+
+    @Test fun reference_noCaregiver() =
+        assertSixCardsClearTheTaskbar(classCReference, productionState(false))
+
+    @Test fun device_noCaregiver() =
+        assertSixCardsClearTheTaskbar(classCDevice, productionState(false))
+
+    private fun assertWideControls(window: Window) {
+        val state = productionState(true)
+        val clicked = mutableListOf<QuestTargetUi>()
+        setHome(window, state) { clicked += it }
+        composeRule.onNode(hasText("Start quest")).assertIsDisplayed().performClick()
+        composeRule.runOnIdle { assertEquals(listOf(state.quest.targets[1]), clicked) }
+        val steps = composeRule.onNode(hasText("See steps"))
+        steps.assertIsDisplayed().assertHeightIsAtLeast(48.dp).performClick()
+        composeRule.onNode(hasText("Close")).performClick()
+        val hold = composeRule.onNode(hasText("Grown-up: hold to confirm"))
+        hold.assertIsDisplayed().assertHeightIsAtLeast(65.dp)
+        hold.performTouchInput {
+            down(center)
+            advanceEventTime(400)
+            up()
+        }
+        composeRule.runOnIdle { assertEquals(1, clicked.size) }
+        composeRule.mainClock.autoAdvance = false
+        hold.performTouchInput { down(center) }
+        composeRule.mainClock.advanceTimeBy(1700)
+        hold.performTouchInput { up() }
+        composeRule.mainClock.advanceTimeBy(100)
+        composeRule.runOnIdle { assertEquals(listOf(state.quest.targets[1], state.quest.targets[0]), clicked) }
+    }
+
+    @Test fun reference_wideControlsRemainReachable() = assertWideControls(classCReference)
+    @Test fun device_wideControlsRemainReachable() = assertWideControls(classCDevice)
 
     private companion object {
         const val WINDOW = "t10_window"
