@@ -88,7 +88,7 @@ internal fun CompactLoadingPlaceholder() {
 
 @Composable
 internal fun LoadingPlaceholders(
-    @Suppress("UNUSED_PARAMETER") columns: Int,
+    columns: Int,
 ) {
     Column(
         modifier = Modifier.fillMaxWidth(),
@@ -131,7 +131,7 @@ internal fun LoadingPlaceholders(
                 }
             }
         }
-        PlayLoadingPanel(modifier = Modifier.fillMaxWidth())
+        PlayLoadingPanel(modifier = Modifier.fillMaxWidth(), columns = columns)
     }
 }
 

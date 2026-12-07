@@ -30,6 +30,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
@@ -50,7 +51,7 @@ import com.maxinesworld.coredesignsystem.theme.White
 // locked, saving and download rows. Copy is passed in; no strings here.
 
 @Composable
-fun PlayLoadingPanel(modifier: Modifier = Modifier) {
+fun PlayLoadingPanel(modifier: Modifier = Modifier, columns: Int = 3) {
     val animationsDisabled = LocalAnimationsDisabled.current
     val alpha = if (animationsDisabled) {
         1f
@@ -92,10 +93,11 @@ fun PlayLoadingPanel(modifier: Modifier = Modifier) {
                 .background(block),
         )
         Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            repeat(3) {
+            repeat(columns) {
                 Box(
                     modifier = Modifier
                         .weight(1f)
+                        .testTag("loading-placeholder-block")
                         .height(56.dp)
                         .clip(RoundedCornerShape(16.dp))
                         .background(block),
