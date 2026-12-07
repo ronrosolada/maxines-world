@@ -1,5 +1,6 @@
 package com.maxinesworld.featurechildhome
 
+import android.content.res.Configuration
 import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertAny
 import androidx.compose.ui.test.assertCountEquals
@@ -31,6 +32,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.requiredSize
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
@@ -103,6 +105,21 @@ class PlayroomHomeScreenTest {
         BottomNavNarrow(width = 411.dp, height = 891.dp),
     }
 
+    /**
+     * The device reports its own display, but production asks
+     * [LocalConfiguration] for the window width before it decides the
+     * wide-caregiver layout. Pin the configuration to the fixture window so the
+     * suite proves the profile it names on every emulator (a 1066 dp CI AVD and
+     * a 1524 dp tablet must agree), instead of inheriting the host display.
+     */
+    @Composable
+    private fun windowConfiguration(window: HomeWindow): Configuration =
+        Configuration(LocalConfiguration.current).apply {
+            screenWidthDp = window.width.value.toInt()
+            screenHeightDp = window.height.value.toInt()
+            densityDpi = 160
+        }
+
     /** One home screen inside an explicit, device-independent window. */
     @Composable
     private fun HomeSurface(
@@ -143,6 +160,7 @@ class PlayroomHomeScreenTest {
         composeRule.setContent {
             CompositionLocalProvider(
                 // 1 px per dp: the profile is the explicit window above, not the device.
+                LocalConfiguration provides windowConfiguration(window),
                 LocalDensity provides Density(density = 1f, fontScale = 1f),
             ) {
                 HomeSurface(
@@ -554,6 +572,7 @@ class PlayroomHomeScreenTest {
         // whatever display the device reported.
         composeRule.setContent {
             CompositionLocalProvider(
+                LocalConfiguration provides windowConfiguration(HomeWindow.RailWide),
                 LocalDensity provides Density(density = 1f, fontScale = 1f),
             ) {
                 Box(Modifier.requiredSize(HomeWindow.RailWide.width, HomeWindow.RailWide.height)) {
@@ -727,6 +746,7 @@ class PlayroomHomeScreenTest {
         )
         composeRule.setContent {
             CompositionLocalProvider(
+                LocalConfiguration provides windowConfiguration(HomeWindow.RailWide),
                 LocalDensity provides Density(density = 1f, fontScale = 1f),
             ) {
                 HomeSurface(
