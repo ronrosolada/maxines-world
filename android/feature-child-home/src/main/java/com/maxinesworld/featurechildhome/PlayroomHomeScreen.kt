@@ -323,6 +323,7 @@ fun PlayroomHomeScreen(
                                 columns = subjectGridColumns(railContentWidth, fontScale),
                                 twoColumnFeatureRow = shouldUseTwoColumnFeatureRow(railContentWidth, fontScale),
                                 compactRail = true,
+                                compactContentWidth = railContentWidth,
                                 sanctuaryBoardColumns = sanctuaryBoardColumnsFor(fullWidth),
                                 onSubjectClick = onSubjectClick,
                                 onQuestAction = onQuestAction,
@@ -547,6 +548,7 @@ private fun ContentLayout(
     onAssessmentsClick: () -> Unit = {},
     onQuickBitsClick: () -> Unit,
     compactRail: Boolean = false,
+    compactContentWidth: Dp = 0.dp,
     sanctuaryBoardColumns: Int = 3,
 ) {
     // “Choose a subject” moves focus to the first available card (§11.4)
@@ -584,6 +586,7 @@ private fun ContentLayout(
                 onQuestAction = questAction,
                 onQuestTargetClick = onQuestTargetClick,
                 compactHeight = true,
+                availableContentWidth = compactContentWidth,
             )
         } else {
             TodayQuestCard(

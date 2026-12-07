@@ -156,6 +156,7 @@ internal fun WideTodayQuestCard(
     modifier: Modifier = Modifier,
     compactHeight: Boolean = false,
     preservePortraitRewardCopy: Boolean = false,
+    availableContentWidth: Dp = 0.dp,
 ) {
     var showStepsDialog by rememberSaveable { mutableStateOf(false) }
     val childTarget = quest.targets.firstOrNull { !it.isCompleted && it.type != QuestTargetType.HOME_PRACTICE }
@@ -174,7 +175,30 @@ internal fun WideTodayQuestCard(
         ?: stringResource(R.string.home_today_quest)
     val taskText = questTaskCopy(quest)
     val buttonText = questButtonCopy(quest)
-    val rewardText = when {
+    // Only normal-wide Home uses the spare horizontal space for caregiver work.
+    // Portrait, short windows and large-font callers retain their stacked contract.
+    val normalWide = !compactHeight && !preservePortraitRewardCopy &&
+        androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp >= 1100 &&
+        LocalDensity.current.fontScale <= 1.3f
+    // R8: a 411 dp landscape window reflows the caregiver control beside the
+    // mission copy only when the measured content width leaves a >= 300 dp text
+    // column (the explicit "measure available text width" guard). Narrower
+    // compact windows keep the stacked contract.
+    val wideRewardText = when {
+        quest.godModeEnabled -> "Parent mode: Playground and all rewards are unlocked."
+        quest.task == QuestTaskCopy.Unavailable -> stringResource(R.string.home_quest_reward_unavailable)
+        quest.sanctuaryComplete -> stringResource(R.string.home_quest_reward_sanctuary_complete)
+        quest.isComplete -> stringResource(R.string.home_quest_reward_earned)
+        else -> stringResource(R.string.home_quest_reward_pending, quest.pawPrintTotal)
+    }
+    val wideRewardDescription = when {
+        quest.godModeEnabled -> "Parent mode: Playground and all rewards are unlocked. No quest completion is required."
+        quest.task == QuestTaskCopy.Unavailable -> "Video mission unavailable until the video catalog is ready"
+        quest.sanctuaryComplete -> "Reward: five minute play break; your sanctuary is complete"
+        quest.isComplete -> "Reward earned: sanctuary piece and five minute play break"
+        else -> "Quest reward: one sanctuary piece and five minute play break"
+    }
+    val rewardText = if (normalWide) wideRewardText else when {
         quest.godModeEnabled -> stringResource(R.string.home_quest_reward_parent)
         quest.sanctuaryComplete -> stringResource(R.string.home_quest_reward_sanctuary_complete)
         quest.isComplete && preservePortraitRewardCopy -> stringResource(R.string.home_quest_reward_earned)
@@ -182,6 +206,17 @@ internal fun WideTodayQuestCard(
         quest.task == QuestTaskCopy.Unavailable -> stringResource(R.string.home_quest_reward_unavailable)
         compactHeight || preservePortraitRewardCopy -> stringResource(R.string.home_quest_reward_pending, quest.pawPrintTotal)
         else -> stringResource(R.string.home_quest_reward_sticker_pending, "Tamaraw")
+    }
+    val rewardSemantics = when {
+        normalWide -> wideRewardDescription
+        preservePortraitRewardCopy -> when {
+            quest.godModeEnabled -> "Parent mode: Playground and all rewards unlocked"
+            quest.sanctuaryComplete -> "Reward: five minute play break; your sanctuary is complete"
+            quest.isComplete -> "Reward earned: sanctuary piece and five minute play break"
+            quest.task == QuestTaskCopy.Unavailable -> "Video mission unavailable until the video catalog is ready"
+            else -> "Quest reward: one sanctuary piece and five minute play break"
+        }
+        else -> null
     }
     val rewardEarned = quest.isComplete || quest.godModeEnabled
     val reduceMotion = LocalAnimationsDisabled.current
@@ -223,8 +258,8 @@ internal fun WideTodayQuestCard(
                 contentDescription = "Today's mission. ${quest.pawPrintsCompleted} of ${quest.pawPrintTotal} complete"
                 stateDescription = "${quest.pawPrintsCompleted} of ${quest.pawPrintTotal} complete"
             },
-        contentPadding = if (compactHeight) PaddingValues(MaxinesSpacing.Medium)
-        else PaddingValues(horizontal = 24.dp, vertical = 20.dp),
+        contentPadding = if (compactHeight) PaddingValues(horizontal = 12.dp, vertical = 10.dp)
+        else PaddingValues(horizontal = 24.dp, vertical = 10.dp),
     ) {
         val titleStyle = if (compactHeight) PlayType.CardTitle else if (questTitle.length > 24) {
             PlayType.CardTitleL.copy(fontSize = 26.sp, lineHeight = 31.sp)
@@ -232,12 +267,11 @@ internal fun WideTodayQuestCard(
             PlayType.Display.copy(fontSize = 32.sp, lineHeight = 36.sp)
         }
 
-        // Only normal-wide Home uses the spare horizontal space for caregiver work.
-        // Portrait, short windows and large-font callers retain their stacked contract.
-        val normalWide = !compactHeight && !preservePortraitRewardCopy &&
-            androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp >= 1100 &&
-            LocalDensity.current.fontScale <= 1.3f
-        val horizontalCaregiver = normalWide && pendingHomePhrase != null
+        // Only normal-wide Home (or a measured compact window) uses the spare
+        // horizontal space for caregiver work. Portrait, short windows and
+        // large-font callers retain their stacked contract.
+        val horizontalCaregiver = pendingHomePhrase != null &&
+            (normalWide || (compactHeight && availableContentWidth >= 600.dp))
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(16.dp),
@@ -272,7 +306,7 @@ internal fun WideTodayQuestCard(
                     overflow = TextOverflow.Ellipsis,
                 )
 
-                Spacer(Modifier.height(12.dp))
+                Spacer(Modifier.height(if (compactHeight) 8.dp else 12.dp))
                 val progress: @Composable (Modifier) -> Unit = { progressModifier ->
                     Row(
                         modifier = progressModifier,
@@ -344,43 +378,71 @@ internal fun WideTodayQuestCard(
                     progress(Modifier)
                 }
 
-                Spacer(Modifier.height(14.dp))
-                QuestActionAndRewardLayout(
-                    modifier = Modifier.fillMaxWidth(),
-                    action = {
-                        if (childTarget != null || pendingHomePhrase == null) {
-                            PlayPrimaryButton(
-                                text = buttonText,
-                                onClick = primaryAction,
-                            )
-                        } else {
-                            Spacer(Modifier.size(0.dp))
+                Spacer(Modifier.height(if (compactHeight) 10.dp else 14.dp))
+                val actionBlock: @Composable (Modifier) -> Unit = { actionModifier ->
+                    QuestActionAndRewardLayout(
+                        modifier = actionModifier,
+                        action = {
+                            if (childTarget != null || pendingHomePhrase == null) {
+                                PlayPrimaryButton(
+                                    text = buttonText,
+                                    onClick = primaryAction,
+                                )
+                            } else {
+                                Spacer(Modifier.size(0.dp))
+                            }
+                        },
+                        reward = {
+                            Row(
+                                modifier = if (rewardSemantics != null) Modifier.semantics {
+                                    contentDescription = rewardSemantics
+                                } else Modifier,
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            ) {
+                                // Ron A: normal wide never illustrates a sticker prize.
+                                if (!normalWide) QuestPrizeSticker(earned = rewardEarned)
+                                Text(
+                                    text = rewardText,
+                                    style = PlayType.LabelS.copy(lineHeight = 17.sp),
+                                    color = PlayroomColors.Muted,
+                                    modifier = Modifier.weight(1f, fill = false),
+                                )
+                            }
+                        },
+                    )
+                }
+                if (horizontalCaregiver && pendingHomePhrase != null) {
+                    // Measured compact reflow: the caregiver column sits beside
+                    // the action/reward block only, so the title, task copy,
+                    // progress and steps affordance keep the full card width.
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(16.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            actionBlock(Modifier.fillMaxWidth())
                         }
-                    },
-                    reward = {
-                        Row(
-                            modifier = if (preservePortraitRewardCopy) Modifier.semantics {
-                                contentDescription = when {
-                                    quest.godModeEnabled -> "Parent mode: Playground and all rewards unlocked"
-                                    quest.sanctuaryComplete -> "Reward: five minute play break; your sanctuary is complete"
-                                    quest.isComplete -> "Reward earned: sanctuary piece and five minute play break"
-                                    quest.task == QuestTaskCopy.Unavailable -> "Video mission unavailable until the video catalog is ready"
-                                    else -> "Quest reward: one sanctuary piece and five minute play break"
-                                }
-                            } else Modifier,
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        Column(
+                            modifier = Modifier.width(200.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp),
                         ) {
-                            QuestPrizeSticker(earned = rewardEarned)
                             Text(
-                                text = rewardText,
-                                style = PlayType.LabelS.copy(lineHeight = 17.sp),
+                                text = pendingHomePhrase.title,
+                                style = PlayType.LabelS,
                                 color = PlayroomColors.Muted,
-                                modifier = Modifier.weight(1f, fill = false),
+                            )
+                            HoldToConfirmButton(
+                                text = stringResource(R.string.home_phrase_hold_confirm),
+                                onConfirm = { onQuestTargetClick(pendingHomePhrase) },
+                                modifier = Modifier.fillMaxWidth(),
                             )
                         }
-                    },
-                )
+                    }
+                } else {
+                    actionBlock(Modifier.fillMaxWidth())
+                }
 
                 if (pendingHomePhrase != null && !horizontalCaregiver) {
                     Spacer(Modifier.height(8.dp))
@@ -399,23 +461,6 @@ internal fun WideTodayQuestCard(
                 if (!compactHeight && !normalWide && quest.targets.isNotEmpty()) {
                     Spacer(Modifier.height(8.dp))
                     stepsLink(Modifier)
-                }
-            }
-            if (horizontalCaregiver && pendingHomePhrase != null) {
-                Column(
-                    modifier = Modifier.width(200.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    Text(
-                        text = pendingHomePhrase.title,
-                        style = PlayType.LabelS,
-                        color = PlayroomColors.Muted,
-                    )
-                    HoldToConfirmButton(
-                        text = stringResource(R.string.home_phrase_hold_confirm),
-                        onConfirm = { onQuestTargetClick(pendingHomePhrase) },
-                        modifier = Modifier.fillMaxWidth(),
-                    )
                 }
             }
         }
