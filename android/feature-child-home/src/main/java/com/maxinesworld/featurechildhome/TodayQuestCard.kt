@@ -234,9 +234,10 @@ internal fun WideTodayQuestCard(
 
         // Only normal-wide Home uses the spare horizontal space for caregiver work.
         // Portrait, short windows and large-font callers retain their stacked contract.
-        val horizontalCaregiver = !compactHeight && !preservePortraitRewardCopy &&
+        val normalWide = !compactHeight && !preservePortraitRewardCopy &&
             androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp >= 1100 &&
-            LocalDensity.current.fontScale <= 1.3f && pendingHomePhrase != null
+            LocalDensity.current.fontScale <= 1.3f
+        val horizontalCaregiver = normalWide && pendingHomePhrase != null
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(16.dp),
@@ -332,7 +333,7 @@ internal fun WideTodayQuestCard(
                         )
                     }
                 }
-                if ((compactHeight || !preservePortraitRewardCopy) && quest.targets.isNotEmpty()) {
+                if ((compactHeight || normalWide) && quest.targets.isNotEmpty()) {
                     FlowRow(
                         horizontalArrangement = Arrangement.spacedBy(MaxinesSpacing.Medium),
                     ) {
@@ -395,7 +396,7 @@ internal fun WideTodayQuestCard(
                     )
                 }
 
-                if (!compactHeight && preservePortraitRewardCopy && quest.targets.isNotEmpty()) {
+                if (!compactHeight && !normalWide && quest.targets.isNotEmpty()) {
                     Spacer(Modifier.height(8.dp))
                     stepsLink(Modifier)
                 }
