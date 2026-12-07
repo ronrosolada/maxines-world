@@ -26,11 +26,9 @@ internal fun BadgeArtwork(
     val context = LocalContext.current
     @Suppress("DiscouragedApi")
     val resourceId = remember(badge.id, context.packageName) {
-        context.resources.getIdentifier(
-            badgeArtworkResourceName(badge.id),
-            "drawable",
-            context.packageName,
-        )
+        resolveBadgeArtwork(badge.id) { name ->
+            context.resources.getIdentifier(name, "drawable", context.packageName)
+        }
     }
 
     if (resourceId != 0) {
@@ -50,4 +48,9 @@ internal fun BadgeArtwork(
     }
 }
 
-internal fun badgeArtworkResourceName(badgeId: String): String = "animal_$badgeId"
+/** Zero means the existing neutral paw; lookup is invoked only for legacy art. */
+internal fun resolveBadgeArtwork(badgeId: String, legacyLookup: (String) -> Int): Int =
+    RewardStickerArt.resourceFor(badgeId) ?: legacyLookup("animal_$badgeId")
+
+internal fun badgeArtworkResourceName(badgeId: String): String =
+    if (RewardStickerArt.resourceFor(badgeId) != null) "reward_sticker_$badgeId" else "animal_$badgeId"
