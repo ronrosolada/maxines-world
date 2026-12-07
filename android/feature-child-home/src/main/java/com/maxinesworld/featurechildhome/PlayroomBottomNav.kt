@@ -123,6 +123,7 @@ internal fun PlayroomNavRail(
         modifier = modifier
             .width(104.dp)
             .fillMaxHeight()
+            .testTag(PlayroomHomeTestTags.NavRail)
             .background(Cream)
             .drawBehind {
                 val dividerWidth = 1.dp.toPx()
@@ -292,6 +293,7 @@ internal fun PlayroomBottomNav(
     Row(
         Modifier
             .fillMaxWidth()
+            .testTag(PlayroomHomeTestTags.BottomNav)
             .selectableGroup()
             .clip(RoundedCornerShape(32.dp))
             .background(Cream, RoundedCornerShape(32.dp))

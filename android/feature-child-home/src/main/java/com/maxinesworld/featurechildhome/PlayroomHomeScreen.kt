@@ -131,6 +131,12 @@ internal object PlayroomHomeTestTags {
     const val Sanctuary = "home_sanctuary"
     const val Parents = "home_parents"
     const val SelectedNavigation = "home_nav_selected"
+
+    /** Container for the wide-window navigation rail (not the bottom bar). */
+    const val NavRail = "home_nav_rail"
+
+    /** Container for the compact/medium bottom navigation bar (not the rail). */
+    const val BottomNav = "home_nav_bottom_bar"
     const val SubjectGrid = "home_subjects"
     const val SubjectsHeading = "home_subjects_heading"
     const val GodModeBanner = "home_god_mode_banner"
