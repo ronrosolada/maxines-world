@@ -17,6 +17,12 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.SemanticsNode
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
+import androidx.compose.ui.test.assertHeightIsAtLeast
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.down
+import androidx.compose.ui.test.up
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.hasScrollAction
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
@@ -116,7 +122,11 @@ class HomeWideVerticalBudgetTest {
         starBalance = 0,
     )
 
-    private fun setHome(window: Window, state: PlayroomHomeUiState = contentState()) {
+    private fun setHome(
+        window: Window,
+        state: PlayroomHomeUiState = contentState(),
+        onTarget: (QuestTargetUi) -> Unit = {},
+    ) {
         composeRule.setContent {
             val config = Configuration(LocalConfiguration.current).apply {
                 screenWidthDp = window.width.value.toInt()
@@ -139,7 +149,7 @@ class HomeWideVerticalBudgetTest {
                             state = state,
                             onSubjectClick = {},
                             onQuestAction = {},
-                            onQuestTargetClick = {},
+                            onQuestTargetClick = onTarget,
                             onHomeClick = {},
                             onCollectionClick = {},
                             onParentsClick = {},
@@ -234,6 +244,34 @@ class HomeWideVerticalBudgetTest {
 
     @Test fun device_noCaregiver() =
         assertSixCardsClearTheTaskbar(classCDevice, productionState(false))
+
+    private fun assertWideControls(window: Window) {
+        val state = productionState(true)
+        val clicked = mutableListOf<QuestTargetUi>()
+        setHome(window, state) { clicked += it }
+        composeRule.onNode(hasText("Start quest")).assertIsDisplayed().performClick()
+        composeRule.runOnIdle { assertEquals(listOf(state.quest.targets[1]), clicked) }
+        val steps = composeRule.onNode(hasText("See steps"))
+        steps.assertIsDisplayed().assertHeightIsAtLeast(48.dp).performClick()
+        composeRule.onNode(hasText("Close")).performClick()
+        val hold = composeRule.onNode(hasText("Grown-up: hold to confirm"))
+        hold.assertIsDisplayed().assertHeightIsAtLeast(65.dp)
+        hold.performTouchInput {
+            down(center)
+            advanceEventTime(400)
+            up()
+        }
+        composeRule.runOnIdle { assertEquals(1, clicked.size) }
+        composeRule.mainClock.autoAdvance = false
+        hold.performTouchInput { down(center) }
+        composeRule.mainClock.advanceTimeBy(1700)
+        hold.performTouchInput { up() }
+        composeRule.mainClock.advanceTimeBy(100)
+        composeRule.runOnIdle { assertEquals(listOf(state.quest.targets[1], state.quest.targets[0]), clicked) }
+    }
+
+    @Test fun reference_wideControlsRemainReachable() = assertWideControls(classCReference)
+    @Test fun device_wideControlsRemainReachable() = assertWideControls(classCDevice)
 
     private companion object {
         const val WINDOW = "t10_window"
