@@ -9,7 +9,9 @@ import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertIsNotSelected
 import androidx.compose.ui.test.assertIsSelected
+import androidx.compose.ui.test.hasAnyDescendant
 import androidx.compose.ui.test.hasScrollAction
+import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
@@ -20,16 +22,19 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToNode
+import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.Modifier
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.maxinesworld.coredesignsystem.theme.LocalAnimationsDisabled
 import org.junit.Assert.assertEquals
@@ -81,15 +86,32 @@ class PlayroomHomeScreenTest {
             ),
         )
 
-    private fun setHome(
+    /**
+     * Explicit windows for the two home profiles under test. Pinning the size
+     * keeps the layout contract independent of whatever display the emulator
+     * happens to report, so the rail and bottom-nav branches are exercised on
+     * purpose instead of one being inherited by accident.
+     */
+    private enum class HomeWindow(val width: Dp, val height: Dp) {
+        /** Wide (>= 1100 dp): the navigation rail, no bottom bar. */
+        RailWide(width = 1524.dp, height = 1016.dp),
+
+        /** Compact width: the bottom navigation bar, no rail. */
+        BottomNavNarrow(width = 411.dp, height = 891.dp),
+    }
+
+    /** One home screen inside an explicit, device-independent window. */
+    @Composable
+    private fun HomeSurface(
         state: PlayroomHomeUiState,
+        window: HomeWindow,
         onSubjectClick: (String) -> Unit = {},
         onCollectionClick: () -> Unit = {},
         onTreatShopClick: () -> Unit = {},
         onQuestAction: (QuestAction) -> Unit = {},
         onParentsClick: () -> Unit = {},
     ) {
-        composeRule.setContent {
+        Box(Modifier.requiredSize(width = window.width, height = window.height)) {
             PlayroomHomeScreen(
                 state = state,
                 onSubjectClick = onSubjectClick,
@@ -103,13 +125,54 @@ class PlayroomHomeScreenTest {
         }
     }
 
+    private fun setHome(
+        state: PlayroomHomeUiState,
+        window: HomeWindow = HomeWindow.RailWide,
+        onSubjectClick: (String) -> Unit = {},
+        onCollectionClick: () -> Unit = {},
+        onTreatShopClick: () -> Unit = {},
+        onQuestAction: (QuestAction) -> Unit = {},
+        onParentsClick: () -> Unit = {},
+    ) {
+        composeRule.setContent {
+            CompositionLocalProvider(
+                // 1 px per dp: the profile is the explicit window above, not the device.
+                LocalDensity provides Density(density = 1f, fontScale = 1f),
+            ) {
+                HomeSurface(
+                    state = state,
+                    window = window,
+                    onSubjectClick = onSubjectClick,
+                    onCollectionClick = onCollectionClick,
+                    onTreatShopClick = onTreatShopClick,
+                    onQuestAction = onQuestAction,
+                    onParentsClick = onParentsClick,
+                )
+            }
+        }
+    }
+
     /**
-     * The home is one scrollable column: on narrow layouts the quest card,
-     * sanctuary board, and subject grid sit below the fold. Scroll the
-     * container until [text] exists before visibility or click assertions.
+     * The home body: the one scrollable that owns the home content. The
+     * navigation rail also scrolls on wide windows, so "the scrollable node"
+     * is ambiguous there — identify the body by the content it contains,
+     * never by node order or `.first()`.
+     */
+    private fun homeBody() = composeRule.onNode(
+        hasScrollAction() and hasAnyDescendant(hasTestTag(PlayroomHomeTestTags.TodayQuest)),
+    )
+
+    /**
+     * The quest card, sanctuary board, and subject grid sit below the fold on
+     * several profiles. Scroll the body until [text] is reachable before
+     * visibility or click assertions.
      */
     private fun scrollTo(text: String) {
-        composeRule.onNode(hasScrollAction()).performScrollToNode(hasText(text))
+        homeBody().performScrollToNode(hasText(text))
+        // performScrollToNode only guarantees the node is inside the scroll
+        // container; finish by bringing it fully on screen so visibility and
+        // click assertions are not decided by a half-clipped card.
+        composeRule.onNodeWithText(text).performScrollTo()
     }
 
     @Test
@@ -129,7 +192,7 @@ class PlayroomHomeScreenTest {
 
     @Test
     fun gmrcIsDisplayedAndEnabledFromFirstSession() {
-        setHome(stateFor())
+        setHome(stateFor(), window = HomeWindow.RailWide)
         scrollTo("GMRC")
         composeRule.onNodeWithText("GMRC").assertIsDisplayed().assertIsEnabled()
     }
@@ -142,7 +205,7 @@ class PlayroomHomeScreenTest {
             completedVideos = 1,
             totalVideos = 5,
         )
-        setHome(stateFor(subjects = listOf(lockedSubject) + canonicalSubjects.drop(1)))
+        setHome(stateFor(subjects = listOf(lockedSubject) + canonicalSubjects.drop(1)), window = HomeWindow.RailWide)
         // Makabansa is the Matatag successor of Araling Panlipunan — legacy
         // AP lessons ship inside the Makabansa collection (2026-08-06 merge).
         // The grid is a plain Column: every card exists in the tree even when
@@ -273,7 +336,7 @@ class PlayroomHomeScreenTest {
 
     @Test
     fun todaysQuestCopyRenders() {
-        setHome(stateFor(2))
+        setHome(stateFor(2), window = HomeWindow.RailWide)
         scrollTo("Today’s mission")
         composeRule.onNodeWithText("Today’s mission").assertIsDisplayed()
         composeRule.onNodeWithText("Complete 3 learning adventures today.").assertIsDisplayed()
@@ -464,7 +527,7 @@ class PlayroomHomeScreenTest {
     @Test
     fun gmrcClickNavigates() {
         var clicks = 0
-        setHome(stateFor(), onSubjectClick = { clicks++ })
+        setHome(stateFor(), window = HomeWindow.BottomNavNarrow, onSubjectClick = { clicks++ })
         scrollTo("GMRC")
         composeRule.onNodeWithText("GMRC").performClick()
         composeRule.waitForIdle()
@@ -473,8 +536,37 @@ class PlayroomHomeScreenTest {
 
     @Test
     fun greetingUsesChildName() {
-        setHome(stateFor())
+        // Both profiles in one tree: the narrow header greets the child by name,
+        // the wide header uses its time-of-day copy. The wide copy is checked
+        // against the contract's three allowed greetings rather than by calling
+        // the production formatter, so no wall-clock boundary can flake it.
+        composeRule.setContent {
+            CompositionLocalProvider(
+                LocalDensity provides Density(density = 1f, fontScale = 1f),
+            ) {
+                Column {
+                    HomeSurface(stateFor(), HomeWindow.BottomNavNarrow)
+                    HomeSurface(stateFor(), HomeWindow.RailWide)
+                }
+            }
+        }
+
         composeRule.onNodeWithText("Hi, Maxine!").assertIsDisplayed()
+
+        val wideGreetings = listOf(
+            "Good morning, Maxine",
+            "Good afternoon, Maxine",
+            "Good evening, Maxine",
+        )
+        val rendered = wideGreetings.filter { greeting ->
+            composeRule.onAllNodesWithText(greeting).fetchSemanticsNodes().isNotEmpty()
+        }
+        assertEquals(
+            "Expected exactly one wide greeting carrying the child name; saw $rendered",
+            1,
+            rendered.size,
+        )
+        composeRule.onNodeWithText(rendered.single()).assertIsDisplayed()
     }
 
     @Test
@@ -486,7 +578,7 @@ class PlayroomHomeScreenTest {
             .assertHasClickAction()
         composeRule.onNodeWithText("No learning days yet.", useUnmergedTree = true).assertIsDisplayed()
         composeRule.onNodeWithContentDescription(
-            "No learning days yet.. Finish a daily quest to light up a paw.",
+            "No learning days yet. Finish a daily quest to light up a paw.",
             useUnmergedTree = true,
         ).assertIsDisplayed()
     }
