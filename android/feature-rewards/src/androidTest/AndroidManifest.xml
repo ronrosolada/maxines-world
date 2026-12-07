@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <!--
+      Host for createComposeRule() in this module's instrumented tests.
+
+      Declared here instead of pulling in androidx.compose.ui:ui-test-manifest as a
+      debugImplementation: that AAR rides along into the debug manifest of every
+      module that depends on :feature-rewards, and its ComponentActivity
+      (exported="true") then collides with a consumer's own test-host declaration
+      (e.g. :feature-lesson-player declares ComponentActivity exported="false"),
+      failing that module's processDebugAndroidTestManifest.
+
+      No theme attribute on purpose: the host keeps the application theme it had
+      under ui-test-manifest, so existing window measurements stay valid.
+    -->
+    <application>
+        <activity
+            android:name="androidx.activity.ComponentActivity"
+            android:exported="false" />
+    </application>
+</manifest>
