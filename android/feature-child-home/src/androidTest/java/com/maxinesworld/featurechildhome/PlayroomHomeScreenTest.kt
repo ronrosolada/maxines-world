@@ -779,6 +779,12 @@ class PlayroomHomeScreenTest {
         composeRule.onNodeWithText(
             "Reward after all 3 adventures: a sanctuary piece + 5-minute play break",
         ).assertIsDisplayed()
+        composeRule.onNodeWithContentDescription(
+            "Quest reward: one sanctuary piece and five minute play break",
+        ).assertExists()
+        composeRule.onAllNodes(
+            hasContentDescription("Reward: five minute play break; your sanctuary is complete"),
+        ).assertCountEquals(0)
 
         // pending -> pending + sanctuaryComplete: §3 row 3 replaces the promise
         // in place; the piece row must be gone from the same composition.
@@ -788,6 +794,12 @@ class PlayroomHomeScreenTest {
         composeRule.onNodeWithText(
             "Reward: a 5-minute play break — your sanctuary is complete!",
         ).assertIsDisplayed()
+        composeRule.onNodeWithContentDescription(
+            "Reward: five minute play break; your sanctuary is complete",
+        ).assertExists()
+        composeRule.onAllNodes(
+            hasContentDescription("Quest reward: one sanctuary piece and five minute play break"),
+        ).assertCountEquals(0)
         composeRule.onAllNodesWithText(
             "Reward after all 3 adventures: a sanctuary piece + 5-minute play break",
         ).assertCountEquals(0)
@@ -802,6 +814,9 @@ class PlayroomHomeScreenTest {
         composeRule.onNodeWithText(
             "Reward: a 5-minute play break — your sanctuary is complete!",
         ).assertIsDisplayed()
+        composeRule.onNodeWithContentDescription(
+            "Reward: five minute play break; your sanctuary is complete",
+        ).assertExists()
         composeRule.onAllNodesWithText(
             "Reward earned: a sanctuary piece + 5-minute play break",
         ).assertCountEquals(0)
@@ -819,6 +834,9 @@ class PlayroomHomeScreenTest {
         composeRule.onNodeWithContentDescription(
             "Parent mode: Playground and all rewards are unlocked. No quest completion is required.",
         ).assertExists()
+        composeRule.onAllNodes(
+            hasContentDescription("Reward: five minute play break; your sanctuary is complete"),
+        ).assertCountEquals(0)
         composeRule.onAllNodesWithText(
             "Reward: a 5-minute play break — your sanctuary is complete!",
         ).assertCountEquals(0)
@@ -831,6 +849,12 @@ class PlayroomHomeScreenTest {
         composeRule.onNodeWithText(
             "Reward after all 3 adventures: a sanctuary piece + 5-minute play break",
         ).assertIsDisplayed()
+        composeRule.onNodeWithContentDescription(
+            "Quest reward: one sanctuary piece and five minute play break",
+        ).assertExists()
+        composeRule.onAllNodes(
+            hasContentDescription("Reward: five minute play break; your sanctuary is complete"),
+        ).assertCountEquals(0)
     }
 
     @Test
