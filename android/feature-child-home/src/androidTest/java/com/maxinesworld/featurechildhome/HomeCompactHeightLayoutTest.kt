@@ -139,9 +139,12 @@ class HomeCompactHeightLayoutTest {
     fun shortLandscapeUsesNavRailWithoutPinnedHeaderOrBottomBar() {
         setHome(width = 731.dp, height = 411.dp)
 
-        // Home is tagged SelectedNavigation in both the rail and the bottom bar;
-        // only the rail includes the Sanctuary destination.
+        // The rail is the wide-window container; the bottom bar must be absent.
+        // (Both containers legitimately carry the Sanctuary destination, so
+        // destination presence alone cannot identify the rail.)
         composeRule.onNodeWithTag(PlayroomHomeTestTags.SelectedNavigation).assertIsDisplayed()
+        composeRule.onNodeWithTag(PlayroomHomeTestTags.NavRail).assertIsDisplayed()
+        composeRule.onAllNodesWithTag(PlayroomHomeTestTags.BottomNav).assertCountEquals(0)
         composeRule.onAllNodesWithTag(PlayroomHomeTestTags.Sanctuary).assertCountEquals(1)
 
         // Rail + inline header: the body spans the window minus the rail
@@ -212,9 +215,11 @@ class HomeCompactHeightLayoutTest {
     fun narrowShortWindowKeepsBottomNavAndScrollsTheHeaderInline() {
         setHome(width = 500.dp, height = 460.dp)
 
-        // No rail below 600 dp (the rail is the only Sanctuary destination), and
-        // the bottom nav still owns navigation.
-        composeRule.onAllNodesWithTag(PlayroomHomeTestTags.Sanctuary).assertCountEquals(0)
+        // No rail below 600 dp, and the bottom nav still owns navigation. Both
+        // containers carry the Sanctuary destination, so identify the container
+        // itself instead of inferring it from a destination's presence.
+        composeRule.onNodeWithTag(PlayroomHomeTestTags.BottomNav).assertIsDisplayed()
+        composeRule.onAllNodesWithTag(PlayroomHomeTestTags.NavRail).assertCountEquals(0)
         composeRule.onNodeWithTag(PlayroomHomeTestTags.Parents).assertIsDisplayed()
 
         val body = bodyBounds()
@@ -271,7 +276,10 @@ class HomeCompactHeightLayoutTest {
 
         // Portrait is Narrow (725 dp) and tall, so T03 must not touch it: the
         // nav stays a bottom bar and the header stays pinned above the body.
-        composeRule.onAllNodesWithTag(PlayroomHomeTestTags.Sanctuary).assertCountEquals(0)
+        // Assert the bottom-bar container, never the absence of a destination
+        // the rail and the bottom bar both legitimately own.
+        composeRule.onNodeWithTag(PlayroomHomeTestTags.BottomNav).assertIsDisplayed()
+        composeRule.onAllNodesWithTag(PlayroomHomeTestTags.NavRail).assertCountEquals(0)
         composeRule.onNodeWithTag(PlayroomHomeTestTags.Parents).assertIsDisplayed()
 
         val body = bodyBounds()
