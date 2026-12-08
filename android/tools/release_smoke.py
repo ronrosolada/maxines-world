@@ -69,16 +69,21 @@ class Smoke:
 
     def density(self) -> int:
         out = self.adb("shell", "wm", "density")
-        match = re.search(r"(\d+)", out.split("Physical density:")[-1])
-        return int(match.group(1)) if match else 160
+        for kind in ("Override", "Physical"):
+            match = re.search(rf"^{kind} density:[ \t]*([0-9]+)[ \t]*\r?$", out, re.MULTILINE)
+            if match and int(match[1]) > 0:
+                return int(match[1])
+        raise AssertionError(f"could not read display density from wm: {out.strip()!r}")
 
     def assert_touch_target(self, label, text=None, desc=None):
         size = self.node_bounds(text=text, desc=desc)
         if not size:
             raise AssertionError(f"touch target not on screen: {label}")
-        minimum = round(48 * self.density() / 160)
+        dpi = self.density()
+        minimum = (48 * dpi + 159) // 160
         if size[1] < minimum:
             raise AssertionError(f"{label} is {size[1]}px tall, below {minimum}px (48dp)")
+        print(f"stage: touch target {label} PASS (height={size[1]}px min={minimum}px density={dpi}dpi)")
 
     def wait(self, text=None, desc=None, prefix=False, timeout=25):
         deadline = time.time() + timeout
@@ -112,28 +117,32 @@ class Smoke:
                 return
         raise AssertionError("no child-name field")
 
+    def onboard(self):
+        self.wait(text="Welcome to Maxine's World!")
+        print("stage: onboarding welcome PASS")
+        self.wait(text="Choose a 6-digit PIN")
+        for digit in self.pin:
+            self.tap(text=digit)
+        self.wait(text="Re-enter your PIN")
+        for digit in self.pin:
+            self.tap(text=digit)
+        self.wait(text="Create Child Profile")
+        print("stage: onboarding pin PASS (confirmed)")
+        self.type_child_name(self.child_name)
+        self.tap(text="Start Learning!")
+        self.wait(text="Who's learning today?")
+        self.wait(text=self.child_name)
+        print("stage: onboarding create-child PASS (profile listed)")
+        self.tap(text=self.child_name)
+
     def run(self):
         self.adb("shell", "am", "force-stop", self.package)
-        self.adb("shell", "pm", "clear", self.package)
+        cleared = self.adb("shell", "pm", "clear", self.package).strip()
+        if cleared != "Success":
+            raise AssertionError(f"could not clear {self.package}: {cleared!r}")
         self.adb("logcat", "-c")
         self.adb("shell", "am", "start", "-W", "-n", f"{self.package}/com.maxinesworld.app.MainActivity")
-        self.wait_any(["Welcome to Maxine's World!", "Who's learning today?", "Hi, "])
-
-        if self.find(text="Choose a 6-digit PIN"):
-            for digit in self.pin:
-                self.tap(text=digit)
-            self.wait(text="Re-enter your PIN")
-            for digit in self.pin:
-                self.tap(text=digit)
-
-        if self.find(text="Create Child Profile"):
-            self.type_child_name(self.child_name)
-            self.tap(text="Start Learning!")
-            self.wait(text="Who's learning today?")
-        if self.find(text="Who's learning today?"):
-            profile = self.find(text=self.child_name)
-            if profile:
-                self.tap(text=self.child_name)
+        self.onboard()
 
         print("stage: home")
         self.wait(text="Assessment Arena")

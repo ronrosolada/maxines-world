@@ -14,7 +14,7 @@ set -u
 
 WM_SIZE="${WM_SIZE:-1600x2560}"
 WM_DENSITY="${WM_DENSITY:-240}"
-MODULES="${CI_MODULES:-:core-database:connectedDebugAndroidTest :app:connectedDebugAndroidTest :feature-auth:connectedDebugAndroidTest :feature-child-home:connectedDebugAndroidTest :feature-rewards:connectedDebugAndroidTest :feature-lesson-player:connectedDebugAndroidTest}"
+read -r -a modules <<< "${CI_MODULES:-:core-database:connectedDebugAndroidTest :app:connectedDebugAndroidTest :feature-auth:connectedDebugAndroidTest :feature-child-home:connectedDebugAndroidTest :feature-rewards:connectedDebugAndroidTest :feature-lesson-player:connectedDebugAndroidTest}"
 
 # The display size must be the emulator's physical LCD (-skin in
 # emulator-options), not a `wm size` override: the override is dropped when an
@@ -27,17 +27,19 @@ if [ "${size_line}" != "Physical size: ${WM_SIZE}" ]; then
   exit 1
 fi
 adb shell wm density "${WM_DENSITY}"
-density_line=$(adb shell wm density | tr -d '\r' | grep "Override density: ${WM_DENSITY}" || true)
-if [ -z "${density_line}" ]; then
+if ! adb shell wm density | tr -d '\r' | grep -Fx "Override density: ${WM_DENSITY}"; then
   echo "ci-connected: emulator density override is not ${WM_DENSITY} dpi"
   adb shell wm density
   exit 1
 fi
 
+python3 tools/connected_test_receipts.py clean "${modules[@]}" || exit 1
+
 gradle_status=0
-# shellcheck disable=SC2086 # MODULES is a deliberately space-separated task list
-./gradlew ${MODULES} \
+./gradlew "${modules[@]}" \
   --continue --stacktrace --no-daemon --max-workers=1 || gradle_status=$?
+receipts_status=0
+python3 tools/connected_test_receipts.py verify "${modules[@]}" || receipts_status=$?
 
 smoke_status=0
 if adb install -r app/build/outputs/apk/releaseSmoke/app-releaseSmoke.apk; then
@@ -46,8 +48,8 @@ else
   smoke_status=$?
 fi
 
-if [ "${gradle_status}" -ne 0 ] || [ "${smoke_status}" -ne 0 ]; then
-  echo "ci-connected: FAIL (gradle=${gradle_status} smoke=${smoke_status})"
+if [ "${gradle_status}" -ne 0 ] || [ "${receipts_status}" -ne 0 ] || [ "${smoke_status}" -ne 0 ]; then
+  echo "ci-connected: FAIL (gradle=${gradle_status} receipts=${receipts_status} smoke=${smoke_status})"
   exit 1
 fi
 

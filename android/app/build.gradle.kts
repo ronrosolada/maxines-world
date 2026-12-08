@@ -145,6 +145,19 @@ android {
     }
 }
 
+tasks.withType<Test>().configureEach {
+    // The Gradle launcher/daemon budget does not size the test JVM. Bound
+    // worker memory and recycle it by class to isolate instrumentation state.
+    maxHeapSize = "768m"
+    jvmArgs("-XX:MaxMetaspaceSize=256m")
+    maxParallelForks = 1
+    forkEvery = 1
+    testLogging {
+        // Keep this receipt even if a worker dies before writing JUnit XML.
+        events("started", "passed", "skipped", "failed")
+    }
+}
+
 dependencies {
     // All feature and engine modules
     implementation(project(":core-model"))

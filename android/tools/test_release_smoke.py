@@ -1,0 +1,72 @@
+import contextlib
+import io
+import unittest
+from unittest.mock import Mock, call
+import xml.etree.ElementTree as ET
+
+from release_smoke import Smoke
+
+
+class ReleaseSmokeTest(unittest.TestCase):
+    def setUp(self):
+        self.smoke = Smoke("test.package")
+        self.adb = Mock()
+        self.smoke.adb = self.adb
+
+    def test_density_from_wm(self):
+        for output, expected in (
+            ("Physical density: 160\r\n", 160),
+            ("Physical density: 160\nOverride density: 240\n", 240),
+            ("Override density: 240\n", 240),
+            ("Physical density: 160\nOverride density: unknown\n", 160),
+        ):
+            with self.subTest(output=output):
+                self.adb.return_value = output
+                self.assertEqual(self.smoke.density(), expected)
+
+    def test_unparseable_density_fails_closed(self):
+        for output in ("", "Error: display 0 not found", "Physical density: 0\n"):
+            with self.subTest(output=output), self.assertRaisesRegex(AssertionError, "density"):
+                self.adb.return_value = output
+                self.smoke.density()
+
+    def test_touch_height_at_effective_density(self):
+        self.adb.return_value = "Physical density: 160\nOverride density: 240\n"
+        self.smoke.dump = Mock(side_effect=[ET.fromstring(
+            f'<hierarchy><node clickable="true" bounds="[0,0][100,{height}]">'
+            '<node text="Take quiz" bounds="[2,2][90,40]" /></node></hierarchy>'
+        ) for height in (50, 72)])
+        with self.assertRaisesRegex(AssertionError, "50px tall, below 72px"):
+            self.smoke.assert_touch_target("Take quiz", text="Take quiz")
+        self.smoke.assert_touch_target("Take quiz", text="Take quiz")
+
+    def test_onboarding_requires_welcome_and_never_accepts_existing_home(self):
+        self.adb.return_value = "Success\n"
+        self.smoke.wait_any = Mock(return_value="Who's learning today?")
+        self.smoke.find = Mock(return_value=None)
+        wait = Mock(side_effect=AssertionError("welcome missing on existing home"))
+        self.smoke.wait = wait
+        tap = Mock()
+        self.smoke.tap = tap
+        with contextlib.redirect_stdout(io.StringIO()) as output:
+            with self.assertRaisesRegex(AssertionError, "welcome missing"):
+                self.smoke.run()
+        wait.assert_called_once_with(text="Welcome to Maxine's World!")
+        tap.assert_not_called()
+        self.assertEqual(output.getvalue(), "")
+
+    def test_onboarding_requires_pin_confirmation_and_child_selection(self):
+        self.smoke.wait = Mock()
+        self.smoke.tap = Mock()
+        self.smoke.type_child_name = Mock()
+        with contextlib.redirect_stdout(io.StringIO()) as output:
+            self.smoke.onboard()
+        self.assertEqual(self.smoke.wait.call_args_list, [call(text=text) for text in (
+            "Welcome to Maxine's World!", "Choose a 6-digit PIN", "Re-enter your PIN",
+            "Create Child Profile", "Who's learning today?", "Smoke",
+        )])
+        self.assertEqual(self.smoke.tap.call_args_list,
+                         [call(text="1")] * 12 + [call(text="Start Learning!"), call(text="Smoke")])
+        self.smoke.type_child_name.assert_called_once_with("Smoke")
+        for stage in ("welcome", "pin", "create-child"):
+            self.assertIn(f"stage: onboarding {stage} PASS", output.getvalue())
