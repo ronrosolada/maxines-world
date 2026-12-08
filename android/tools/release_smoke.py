@@ -136,46 +136,50 @@ class Smoke:
                 self.tap(text=self.child_name)
 
         print("stage: home")
-        self.wait(text="Enter arena")
+        self.wait(text="Assessment Arena")
         # Quick Bits (the video explorer).
         print("stage: quick bits")
         self.tap(desc="Quick Bits video explorer", prefix=True)
         self.wait_any(["Quick Bits", "All Shorts", "No videos yet"])
         self.adb("shell", "input", "keyevent", "4")
-        self.wait(text="Enter arena")
+        self.wait(text="Assessment Arena")
 
         # Assessment Arena: open a subject, start a pack, land on Q1.
         print("stage: arena")
-        self.tap(text="Enter arena")
-        self.wait(text="Assessment Arena")
-        # Makabansa's Philippine pack is Filipino; its arena copy must come from
-        # pack metadata, not from the pack id.
-        self.tap(text="Bayan at Kultura")
+        self.tap(desc="Grade 3 Assessment Arena", prefix=True)
+        # The arena opens on Mathematics; the smoke asserts the Filipino pack.
+        self.wait(desc="Filipino")
+        self.tap(desc="Filipino")
+        self.wait(text="Grade 3 Filipino", prefix=True)
         self.wait(text="Take quiz")
         self.assert_touch_target("Take quiz", text="Take quiz")
         self.tap(text="Take quiz")
-        self.wait(text="Q1 of 10")
+        self.wait(text="Tanong 1 sa 10")
         if not self.find(text="Tingnan ang Sagot"):
             raise AssertionError("Filipino pack did not render Filipino arena copy")
         if self.find(text="Check Answer"):
             raise AssertionError("Filipino pack fell back to English arena copy")
-        self.assert_touch_target("Listen chip", desc="Pakinggan")
-        self.assert_touch_target("Hint chip", desc="Pahiwatig")
+        self.assert_touch_target("Listen chip", text="Pakinggan")
+        self.assert_touch_target("Hint chip", text="Pahiwatig")
         # Submit an answer and require a non-colour correctness cue.
         self.tap(text="A")
         self.tap(text="Tingnan ang Sagot")
         self.wait(text="Susunod na tanong")
-        if not (self.find(desc="Tama! Napakagaling!") or self.find(desc="Muling subukan")):
-            raise AssertionError("answer feedback had no icon description, only colour")
+        # The Milo panel renders the localized correctness header as a text live
+        # region; it no longer draws a separate check/close icon, so the
+        # non-colour cue to require is that header string (correct vs clue).
+        # Colour-only feedback would show neither.
+        if not (self.find(text="Tama! Napakagaling!") or self.find(text="Pahiwatig:")):
+            raise AssertionError("answer feedback had no textual correctness cue, only colour")
         print("stage: arena q1")
 
         print("stage: relaunch home")
         self.adb("shell", "am", "force-stop", self.package)
         self.adb("shell", "am", "start", "-W", "-n", f"{self.package}/com.maxinesworld.app.MainActivity")
-        self.wait_any(["Who's learning today?", "Enter arena", "Hi, "])
+        self.wait_any(["Who's learning today?", "Assessment Arena", "Hi, "])
         if self.find(text="Who's learning today?"):
             self.tap(text=self.child_name)
-        self.wait(text="Enter arena")
+        self.wait(text="Assessment Arena")
 
         # Parent gate.
         point = self.find(desc="Parents, locked")

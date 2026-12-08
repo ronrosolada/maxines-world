@@ -12,6 +12,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
@@ -22,22 +23,36 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 
-/** Real 1158x725 dp edge-to-edge host, with explicit 24 dp top/bottom system insets. */
+/**
+ * 1158x725 dp edge-to-edge host, with explicit 24 dp top/bottom system insets.
+ * The density stays at the device value when the host can fit the full width;
+ * on a narrower host (the API 34 runner is 1600 px) it is scaled down just
+ * enough to keep all 1158 dp on screen, so the dp layout is measured rather
+ * than a clipped version of it.
+ */
 @RunWith(AndroidJUnit4::class)
 class VideoLibraryCtaAndRowsTest {
     @get:Rule val compose = createAndroidComposeRule<ComponentActivity>()
+
+    private var fixtureDensity = 1f
 
     private fun show(saved: Boolean = false, downloading: Boolean = false, locked: Boolean = false) {
         compose.activity.runOnUiThread {
             androidx.core.view.WindowCompat.setDecorFitsSystemWindows(compose.activity.window, false)
         }
+        val host = compose.activity.resources.displayMetrics
         compose.setContent {
             val density = LocalDensity.current
+            val fit = minOf(density.density, host.widthPixels / 1158f, host.heightPixels / 725f)
+            fixtureDensity = fit
             val window = Configuration(LocalConfiguration.current).apply {
                 screenWidthDp = 1158
                 screenHeightDp = 725
             }
-            CompositionLocalProvider(LocalConfiguration provides window) {
+            CompositionLocalProvider(
+                LocalConfiguration provides window,
+                LocalDensity provides Density(fit, density.fontScale),
+            ) {
                 MaxinesWorldTheme {
                     Box(Modifier.requiredSize(1158.dp, 725.dp)
                         .consumeWindowInsets(WindowInsets.safeDrawing)
@@ -70,7 +85,7 @@ class VideoLibraryCtaAndRowsTest {
         }
         compose.waitForIdle()
         val root = compose.onRoot().fetchSemanticsNode()
-        val d = compose.activity.resources.displayMetrics.density
+        val d = fixtureDensity
         assertTrue("fixture must fit the real host", root.size.width / d >= 1157 && root.size.height / d >= 724)
     }
 

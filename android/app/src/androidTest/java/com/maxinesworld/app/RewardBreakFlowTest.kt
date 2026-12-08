@@ -13,8 +13,7 @@ import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasScrollAction
-import androidx.compose.ui.test.onAllNodesWithContentDescription
-import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performScrollToNode
@@ -52,6 +51,7 @@ import java.util.UUID
  * composables. The test host only replaces the app's route state so the test
  * does not depend on authored activity ordering or animation-sensitive taps.
  */
+@OptIn(androidx.compose.ui.test.ExperimentalTestApi::class)
 @RunWith(AndroidJUnit4::class)
 class RewardBreakFlowTest {
     @get:Rule
@@ -214,16 +214,15 @@ class RewardBreakFlowTest {
     }
 
     private fun waitForText(text: String) {
-        composeRule.waitUntil(20_000) {
-            composeRule.onAllNodesWithText(text).fetchSemanticsNodes().isNotEmpty()
-        }
+        // waitUntilAtLeastOneExists observes through the test rule (main thread)
+        // instead of reading the semantics tree from the instrumentation thread;
+        // the raw fetchSemanticsNodes poll could race the first frame and trip
+        // SnapshotStateObserver's multithreaded-access guard on a cold CI start.
+        composeRule.waitUntilAtLeastOneExists(hasText(text), 20_000)
     }
 
     private fun waitForDescription(description: String) {
-        composeRule.waitUntil(20_000) {
-            composeRule.onAllNodesWithContentDescription(description)
-                .fetchSemanticsNodes().isNotEmpty()
-        }
+        composeRule.waitUntilAtLeastOneExists(hasContentDescription(description), 20_000)
     }
 
     private fun waitForConsumedBreak() {

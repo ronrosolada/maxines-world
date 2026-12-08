@@ -7,6 +7,7 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toPixelMap
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.captureToImage
@@ -18,12 +19,12 @@ import androidx.compose.ui.unit.dp
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.maxinesworld.coredesignsystem.theme.Cream
 import com.maxinesworld.coredesignsystem.theme.MaxinesWorldTheme
-import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import kotlin.math.abs
+import kotlin.math.floor
 import kotlin.math.roundToInt
 
 /**
@@ -33,8 +34,11 @@ import kotlin.math.roundToInt
  *
  * The window is reproduced at the real wide-tablet geometry: the audit's C-land
  * reference is 1158 x 725 dp (Y700 3040x1904 px @ 420 dpi, density 2.625), and
- * the rail is 104 dp wide there. Density is pinned to that real value rather
- * than the emulator's, so the pixel checks mean the same thing on any device.
+ * the rail is 104 dp wide there. The density is the real 2.625 whenever the host
+ * can fit the 1158 dp window at a whole-pixel density; on a narrower host (the
+ * API 34 runner is 1600 px wide) it is reduced to the largest whole-pixel
+ * density that still fits the same dp layout (1.0 there), so the 1 dp divider
+ * and lip stay exact colours instead of being antialiased across fractions.
  */
 @RunWith(AndroidJUnit4::class)
 class NavRailDepthTest {
@@ -43,10 +47,19 @@ class NavRailDepthTest {
     val composeRule = createComposeRule()
 
     private val density = 2.625f // 420 dpi, the C-land tablet density
+    private var fixtureDensity = density
 
     private fun setRail() {
         composeRule.setContent {
-            CompositionLocalProvider(LocalDensity provides Density(density = density, fontScale = 1f)) {
+            val base = LocalDensity.current.density
+            val config = LocalConfiguration.current
+            val fit = minOf(
+                density,
+                floor(base * config.screenWidthDp / 1158f),
+                floor(base * config.screenHeightDp / 725f),
+            ).coerceAtLeast(1f)
+            fixtureDensity = fit
+            CompositionLocalProvider(LocalDensity provides Density(density = fit, fontScale = 1f)) {
                 MaxinesWorldTheme {
                     Box(Modifier.requiredSize(1158.dp, 725.dp).background(Color(0xFFFD9C42))) {
                         PlayroomNavRail({}, {}, {}, {})
@@ -79,24 +92,25 @@ class NavRailDepthTest {
         val bounds = selected.fetchSemanticsNode().boundsInRoot
 
         // The rail is 104 dp wide: its last dp is the divider, not bare Cream.
-        val railPx = (104 * density).roundToInt()
-        assertEquals("C-land rail is 104 dp wide", 273, railPx)
+        val railPx = (104 * fixtureDensity).roundToInt()
+        assertTrue("effective density $fixtureDensity must not exceed the 2.625 class density", fixtureDensity <= density)
 
         val pixels = composeRule.onRoot().captureToImage().toPixelMap()
+        assertTrue("104 dp rail (${railPx}px) must fit the ${pixels.width}px host", railPx <= pixels.width)
         // Derive the rail's right edge from the selected item instead of absolute
         // coordinates, so ambient device rotation cannot shift the sample: items are
         // 76 dp centred in the 104 dp rail, so 14 dp of Cream sit inboard of them and
         // the last dp of the rail (item.left + 89..90 dp) is the divider.
         val itemLeft = bounds.left
-        val dividerX = (itemLeft + (104 - 14 - 0.5f) * density).roundToInt()
-        val bodyX = (itemLeft - 1 * density).roundToInt() // 1 dp inboard of the item: bare rail
+        val dividerX = (itemLeft + 90 * fixtureDensity).toInt() - 1 // last px inside the 104 dp rail
+        val bodyX = (itemLeft - 1 * fixtureDensity).toInt() // 1 dp inboard of the item: bare rail
         val sampleY = bounds.center.y.roundToInt()
         assertPixel(pixels, dividerX, sampleY, overCream(Color(0x185C2E00)), "1 dp right divider")
         assertPixel(pixels, bodyX, sampleY, Triple(255, 247, 232), "rail body stays Cream")
         assertTrue("divider sits inside the rail only", pixels.width > dividerX)
 
         // The selected pill carries a 2 dp teal lip hanging below it.
-        val lipPx = (2 * density).roundToInt()
+        val lipPx = (2 * fixtureDensity).roundToInt()
         val lipX = bounds.center.x.roundToInt()
         val lipTop = bounds.bottom.roundToInt()
         assertPixel(pixels, lipX, lipTop + lipPx / 2, overCream(Color(0x1A087F83)), "2 dp selected lip")
