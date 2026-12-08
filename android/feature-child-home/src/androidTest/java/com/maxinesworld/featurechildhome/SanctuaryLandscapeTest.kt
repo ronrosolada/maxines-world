@@ -14,6 +14,7 @@ import com.maxinesworld.featurerewards.HabitatAnchor
 import com.maxinesworld.featurerewards.SanctuaryResident
 import com.maxinesworld.featurerewards.SanctuaryScene
 import com.maxinesworld.featurerewards.SanctuarySpeciesCatalog
+import org.junit.After
 import org.junit.Rule
 import org.junit.Test
 
@@ -70,6 +71,19 @@ class SanctuaryLandscapeTest {
                 "${animal.badgeId} bottom ${bounds.bottom} overlaps the treat bar at $careBarTop",
                 bounds.bottom <= careBarTop,
             )
+        }
+    }
+
+    /**
+     * Leave the device in portrait so later classes do not inherit the rotated
+     * display. On the API 34 runner a `wm size` override did not survive this
+     * rotation, which made the following compact tests run at 640x320 px.
+     */
+    @After
+    fun resetOrientation() {
+        composeRule.activity.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
+        composeRule.waitUntil(timeoutMillis = 10_000) {
+            composeRule.activity.resources.configuration.orientation == Configuration.ORIENTATION_PORTRAIT
         }
     }
 }

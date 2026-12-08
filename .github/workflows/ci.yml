@@ -349,7 +349,7 @@ jobs:
           disk-size: 8G
           force-avd-creation: true
           emulator-boot-timeout: 900
-          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim -camera-back none
+          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim -camera-back none -skin 1600x2560
           disable-animations: true
           working-directory: android
           pre-emulator-launch-script: |
@@ -361,20 +361,17 @@ jobs:
           # Pad). The runner's default AVD is ~320x480dp, which is smaller than
           # anything the product ships on, and PlayroomHomeScreenTest is
           # viewport-dependent: 9 failures at 320x640dp, 3 at 411x731dp, 0 at
-          # the 667x1067dp that maps to this size. The device list on the
-          # runner has no `pixel_tablet` profile, so set the geometry directly
-          # instead of using `profile:`.
-          script: |
-            adb shell wm size 1600x2560
-            adb shell wm density 240
-            # --continue: one failing module must not hide the other five (D-07).
-            gradle_status=0
-            ./gradlew :core-database:connectedDebugAndroidTest :app:connectedDebugAndroidTest :feature-auth:connectedDebugAndroidTest :feature-child-home:connectedDebugAndroidTest :feature-rewards:connectedDebugAndroidTest :feature-lesson-player:connectedDebugAndroidTest --continue --stacktrace --no-daemon --max-workers=1 || gradle_status=$?
-            # The release smoke needs the emulator this action keeps alive, so it
-            # runs inside the script — and still runs after a module failed.
-            smoke_status=0
-            { adb install -r app/build/outputs/apk/releaseSmoke/app-releaseSmoke.apk && python3 tools/release_smoke.py; } || smoke_status=$?
-            exit $(( gradle_status != 0 || smoke_status != 0 ))
+          # the 1067x1707dp (1600x2560 px @ 240 dpi) tablet geometry that maps
+          # to this size. The device list on the runner has no `pixel_tablet`
+          # profile, so set the geometry directly instead of using `profile:`.
+          # `-skin` sets the physical LCD, so the size survives the landscape
+          # test's rotation; a `wm size` override is dropped when it rotates.
+          # android-emulator-runner runs each `script:` line in its own
+          # `sh -c`, so status variables from separate lines never reach a
+          # final exit. The whole gate lives in this checked-in script and is
+          # invoked as one line; it exits non-zero if Gradle or the release
+          # smoke fails.
+          script: bash tools/ci-connected.sh
 
       - name: Upload migration test report
         if: always()

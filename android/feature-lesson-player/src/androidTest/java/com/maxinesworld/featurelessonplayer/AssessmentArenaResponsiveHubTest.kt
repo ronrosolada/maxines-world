@@ -41,11 +41,13 @@ import org.junit.runner.RunWith
  * above the fold. T11 renders six equal compact tabs from 600 dp and a 2-column
  * pack grid there, and leaves the 3-column Wide layout at 1158 dp alone.
  *
- * Window honesty: the real Class-A density (420 dpi = 2.625 px/dp) is used, the
- * window is the class under test via LocalConfiguration, the emulator's own
- * safe-drawing insets are consumed and the real 24 dp status bar plus 24 dp
- * gesture bar are padded back explicitly. No `Density(1f)` and no inset space
- * bought back from a fake density.
+ * Window honesty: the 731x411 dp and 1158x725 dp windows are the classes under
+ * test. The density is the real Class-A 420 dpi when the host can fit the widest
+ * window, otherwise the largest density that still fits 1158 dp inside the host
+ * (the API 34 runner is 1600 px wide), so the dp layout is measured instead of
+ * a clipped or centred one. The emulator's own safe-drawing insets are consumed
+ * and the real 24 dp status bar plus 24 dp gesture bar are padded back
+ * explicitly. No fake-density inset space.
  */
 @RunWith(AndroidJUnit4::class)
 class AssessmentArenaResponsiveHubTest {
@@ -53,7 +55,14 @@ class AssessmentArenaResponsiveHubTest {
     @get:Rule
     val compose = createComposeRule()
 
-    private val realDensity = 420f / 160f
+    private val hostMetrics =
+        androidx.test.platform.app.InstrumentationRegistry.getInstrumentation()
+            .targetContext.resources.displayMetrics
+    private val realDensity = minOf(
+        420f / 160f,
+        hostMetrics.widthPixels / 1158f,
+        hostMetrics.heightPixels / 725f,
+    )
     private val statusBar = 24.dp
     private val gestureBar = 24.dp
 
