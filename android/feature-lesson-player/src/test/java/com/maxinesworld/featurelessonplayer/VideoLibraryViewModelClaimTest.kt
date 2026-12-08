@@ -28,7 +28,6 @@ import io.mockk.coEvery
 import io.mockk.coVerify
 import io.mockk.every
 import io.mockk.mockk
-import java.io.IOException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.cancel
@@ -111,7 +110,13 @@ class VideoLibraryViewModelClaimTest {
             generatedAt = "2026-12-04T00:00:00Z",
             media = listOf(asset),
         )
-        coEvery { mediaLibrary.refreshCatalog() } throws IOException("offline")
+        // The view model starts a catalog refresh in init: it hops to
+        // Dispatchers.IO and then resumes on Main. The test scheduler cannot
+        // wait for that real IO thread, so park the refresh instead of racing
+        // Dispatchers.resetMain() in tearDown. A late resume on the torn-down
+        // Main dispatcher is reported as an uncaught exception and fails
+        // whichever test starts next (CI: UncaughtExceptionsBeforeTest).
+        coEvery { mediaLibrary.refreshCatalog() } coAnswers { awaitCancellation() }
         every { ledgerDao.observePassedMediaIds("child_maxine") } returns flowOf(emptyList())
         coEvery { ledgerDao.getEntry("child_maxine", "m1") } returns null
     }
@@ -206,9 +211,6 @@ class VideoLibraryViewModelClaimTest {
 
     @Test
     fun `quiz progress and shuffle survive process death`() = runTest(testDispatcher) {
-        // Keep the background network sync suspended so the test never resumes
-        // on a torn-down Main dispatcher after resetMain().
-        coEvery { mediaLibrary.refreshCatalog() } coAnswers { awaitCancellation() }
         val handle = SavedStateHandle(mapOf("childId" to "child_maxine"))
         val first = createViewModel(handle)
         testDispatcher.scheduler.advanceUntilIdle()
