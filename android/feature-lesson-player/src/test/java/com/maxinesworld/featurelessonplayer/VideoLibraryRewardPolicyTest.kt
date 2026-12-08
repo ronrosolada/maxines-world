@@ -22,6 +22,7 @@ import io.mockk.every
 import io.mockk.mockk
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.resetMain
@@ -86,7 +87,13 @@ class VideoLibraryRewardPolicyTest {
     @Before
     fun setUp() {
         Dispatchers.setMain(testDispatcher)
-        coEvery { mediaLibrary.refreshCatalog() } returns MediaCatalog(catalogVersion = 1, generatedAt = "2026-08-23", media = listOf(testAsset))
+        // The view model starts a catalog refresh in init: it hops to
+        // Dispatchers.IO and then resumes on Main. The test scheduler cannot
+        // wait for that real IO thread, so park the refresh instead of racing
+        // Dispatchers.resetMain() in tearDown. A late resume on the torn-down
+        // Main dispatcher is reported as an uncaught exception and fails
+        // whichever test starts next (CI: UncaughtExceptionsBeforeTest).
+        coEvery { mediaLibrary.refreshCatalog() } coAnswers { awaitCancellation() }
         coEvery { mediaLibrary.getCatalog() } returns MediaCatalog(catalogVersion = 1, generatedAt = "2026-08-23", media = listOf(testAsset))
         every { mediaLibrary.getCachedCatalog() } returns MediaCatalog(catalogVersion = 1, generatedAt = "2026-08-23", media = listOf(testAsset))
         coEvery { collectedBadgeDao.insert(any()) } returns 1L
