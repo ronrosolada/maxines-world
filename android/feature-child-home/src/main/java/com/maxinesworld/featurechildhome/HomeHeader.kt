@@ -160,6 +160,15 @@ internal fun WidePlayroomHeader(
                     color = Ink,
                     modifier = Modifier.align(Alignment.CenterVertically),
                 )
+                // T03/R8: in compact height the offline chip shares the
+                // greeting line instead of adding a 46 dp block above the
+                // body, keeping the whole mission card in the first fold.
+                if (offline) {
+                    PlayOfflineChip(
+                        text = stringResource(R.string.state_offline_chip),
+                        modifier = Modifier.align(Alignment.CenterVertically),
+                    )
+                }
                 if (showPills) {
                     FlowRow(
                         modifier = Modifier.align(Alignment.CenterVertically),
@@ -203,9 +212,15 @@ internal fun WidePlayroomHeader(
                 }
             }
         }
-        if (offline) {
+        if (offline && !compactHeight) {
             Spacer(Modifier.height(12.dp))
             PlayOfflineChip(text = stringResource(R.string.state_offline_chip))
+        }
+        // Ron C / R4: the wide header owns the same owned-keepsakes strip the
+        // narrow header renders — not a Sanctuary-shelf substitute.
+        if (keepsakes.isNotEmpty()) {
+            Spacer(Modifier.height(8.dp))
+            KeepsakesStrip(keepsakes, inline = true)
         }
     }
 }
@@ -412,8 +427,31 @@ private fun BalanceChips(stars: Int, coins: Int, modifier: Modifier = Modifier) 
  * up on the home so the reward loop always ends in something to see.
  */
 @Composable
-private fun KeepsakesStrip(keepsakes: List<KeepsakeUi>) {
+private fun KeepsakesStrip(keepsakes: List<KeepsakeUi>, inline: Boolean = false) {
     if (keepsakes.isEmpty()) return
+    if (inline) {
+        // Normal-wide Home has horizontal room: heading and chips share one
+        // row so the restored R4 strip does not push the subject grid below
+        // the Class-C taskbar budget.
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Text(
+                stringResource(R.string.home_milo_decorations),
+                style = PlayType.LabelS.copy(fontSize = 15.sp),
+                color = PlayroomColors.KeepsakeHeading,
+            )
+            LazyRow(
+                modifier = Modifier.weight(1f),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                items(keepsakes, key = { it.itemId }) { keepsake -> KeepsakeChip(keepsake) }
+            }
+        }
+        return
+    }
     Column(Modifier.fillMaxWidth()) {
         Text(
             stringResource(R.string.home_milo_decorations),
@@ -422,35 +460,38 @@ private fun KeepsakesStrip(keepsakes: List<KeepsakeUi>) {
         )
         Spacer(Modifier.height(6.dp))
         LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            items(keepsakes, key = { it.itemId }) { keepsake ->
-                Surface(
-                    shape = RoundedCornerShape(99.dp),
-                    color = Color.White.copy(alpha = 0.85f),
-                    shadowElevation = 1.dp,
-                    modifier = Modifier.semantics(mergeDescendants = true) {
-                        contentDescription = "Sanctuary keepsake: ${keepsake.name}"
-                    },
-                ) {
-                    Row(
-                        Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    ) {
-                        Icon(
-                            imageVector = keepsakeIcon(keepsake.iconKey),
-                            contentDescription = null,
-                            tint = PlayTeal,
-                            modifier = Modifier.size(18.dp),
-                        )
-                        Text(
-                            keepsake.name,
-                            color = PlayInk,
-                            fontWeight = FontWeight.Bold,
-                            fontSize = 15.sp,
-                        )
-                    }
-                }
-            }
+            items(keepsakes, key = { it.itemId }) { keepsake -> KeepsakeChip(keepsake) }
+        }
+    }
+}
+
+@Composable
+private fun KeepsakeChip(keepsake: KeepsakeUi) {
+    Surface(
+        shape = RoundedCornerShape(99.dp),
+        color = Color.White.copy(alpha = 0.85f),
+        shadowElevation = 1.dp,
+        modifier = Modifier.semantics(mergeDescendants = true) {
+            contentDescription = "Sanctuary keepsake: ${keepsake.name}"
+        },
+    ) {
+        Row(
+            Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            Icon(
+                imageVector = keepsakeIcon(keepsake.iconKey),
+                contentDescription = null,
+                tint = PlayTeal,
+                modifier = Modifier.size(18.dp),
+            )
+            Text(
+                keepsake.name,
+                color = PlayInk,
+                fontWeight = FontWeight.Bold,
+                fontSize = 15.sp,
+            )
         }
     }
 }

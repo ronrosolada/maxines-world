@@ -131,6 +131,12 @@ internal object PlayroomHomeTestTags {
     const val Sanctuary = "home_sanctuary"
     const val Parents = "home_parents"
     const val SelectedNavigation = "home_nav_selected"
+
+    /** Container for the wide-window navigation rail (not the bottom bar). */
+    const val NavRail = "home_nav_rail"
+
+    /** Container for the compact/medium bottom navigation bar (not the rail). */
+    const val BottomNav = "home_nav_bottom_bar"
     const val SubjectGrid = "home_subjects"
     const val SubjectsHeading = "home_subjects_heading"
     const val GodModeBanner = "home_god_mode_banner"
@@ -317,6 +323,7 @@ fun PlayroomHomeScreen(
                                 columns = subjectGridColumns(railContentWidth, fontScale),
                                 twoColumnFeatureRow = shouldUseTwoColumnFeatureRow(railContentWidth, fontScale),
                                 compactRail = true,
+                                compactContentWidth = railContentWidth,
                                 sanctuaryBoardColumns = sanctuaryBoardColumnsFor(fullWidth),
                                 onSubjectClick = onSubjectClick,
                                 onQuestAction = onQuestAction,
@@ -541,6 +548,7 @@ private fun ContentLayout(
     onAssessmentsClick: () -> Unit = {},
     onQuickBitsClick: () -> Unit,
     compactRail: Boolean = false,
+    compactContentWidth: Dp = 0.dp,
     sanctuaryBoardColumns: Int = 3,
 ) {
     // “Choose a subject” moves focus to the first available card (§11.4)
@@ -578,6 +586,7 @@ private fun ContentLayout(
                 onQuestAction = questAction,
                 onQuestTargetClick = onQuestTargetClick,
                 compactHeight = true,
+                availableContentWidth = compactContentWidth,
             )
         } else {
             TodayQuestCard(
