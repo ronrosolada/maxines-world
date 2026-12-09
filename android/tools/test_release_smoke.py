@@ -1,10 +1,10 @@
 import contextlib
 import io
 import unittest
-from unittest.mock import Mock, call
+from unittest.mock import Mock, call, patch
 import xml.etree.ElementTree as ET
 
-from release_smoke import Smoke
+from release_smoke import Smoke, main
 
 
 class ReleaseSmokeTest(unittest.TestCase):
@@ -39,6 +39,35 @@ class ReleaseSmokeTest(unittest.TestCase):
         with self.assertRaisesRegex(AssertionError, "50px tall, below 72px"):
             self.smoke.assert_touch_target("Take quiz", text="Take quiz")
         self.smoke.assert_touch_target("Take quiz", text="Take quiz")
+
+    def test_expected_density_is_checked_before_launch(self):
+        def fake_adb(*args):
+            if args == ("shell", "wm", "density"):
+                return "Physical density: 160\n"
+            raise AssertionError(f"unexpected adb: {args}")
+
+        with (patch.dict("os.environ", {"SMOKE_EXPECT_DENSITY": "240"}),
+              patch("sys.argv", ["release_smoke.py"]),
+              patch.object(Smoke, "adb", side_effect=fake_adb) as adb,
+              contextlib.redirect_stdout(io.StringIO()) as stdout,
+              contextlib.redirect_stderr(io.StringIO()) as stderr):
+            self.assertEqual(main(), 1)
+        self.assertEqual(adb.call_args_list[0], call("shell", "wm", "density"))
+        self.assertNotIn("RELEASE SMOKE PASSED", stdout.getvalue())
+        self.assertIn("RELEASE SMOKE FAILED: display density is 160dpi, expected 240dpi", stderr.getvalue())
+
+    def test_wrong_density_cannot_produce_touch_receipt(self):
+        with patch.dict("os.environ", {"SMOKE_EXPECT_DENSITY": "240"}):
+            smoke = Smoke("test.package")
+        smoke.adb = Mock(side_effect=["Physical density: 160\nOverride density: 240\n",
+                                      "Physical density: 160\n"])
+        smoke.node_bounds = Mock(return_value=(100, 84))
+        with contextlib.redirect_stdout(io.StringIO()) as output:
+            smoke.assert_touch_target("Take quiz", text="Take quiz")
+            with self.assertRaisesRegex(AssertionError, "display density is 160dpi, expected 240dpi"):
+                smoke.assert_touch_target("Listen chip", text="Pakinggan")
+        self.assertIn("Take quiz PASS (height=84px min=72px density=240dpi)", output.getvalue())
+        self.assertNotIn("Listen chip PASS", output.getvalue())
 
     def test_onboarding_requires_welcome_and_never_accepts_existing_home(self):
         self.adb.return_value = "Success\n"

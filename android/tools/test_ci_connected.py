@@ -8,10 +8,11 @@ import unittest
 
 TOOLS = Path(__file__).resolve().parent
 TASKS = ':app:connectedDebugAndroidTest :feature-auth:connectedDebugAndroidTest'
+REPORT = '<testsuite tests="1" failures="0" skipped="0"/>'
 
 
 class ConnectedGateTest(unittest.TestCase):
-    def run_gate(self, second_report, gradle_status=0):
+    def run_gate(self, second_report, gradle_status=0, reject_reapply=False):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
             for file in ('ci-connected.sh', 'connected_test_receipts.py'):
@@ -19,19 +20,34 @@ class ConnectedGateTest(unittest.TestCase):
                 if source.exists():
                     (root / 'tools').mkdir(exist_ok=True)
                     shutil.copy(source, root / 'tools' / file)
-            (root / 'tools/release_smoke.py').write_text('print("fake smoke ran")\n')
+            (root / 'tools/release_smoke.py').write_text(
+                'import os\nfrom pathlib import Path\n'
+                'dpi = Path("override-density").read_text().strip() or "160"\n'
+                'print(f"fake smoke ran: density={dpi}, expected={os.getenv(\'SMOKE_EXPECT_DENSITY\')}")\n'
+            )
+            (root / 'override-density').write_text('')
             adb = root / 'adb'
             adb.write_text('#!/bin/sh\ncase "$*" in\n'
                            '"shell wm size") echo "Physical size: 1600x2560";;\n'
-                           '"shell wm density") echo "Override density: 240";;\nesac\n')
+                           '"shell wm density")\n'
+                           '  echo "Physical density: 160"\n'
+                           '  read -r dpi < override-density || :\n'
+                           '  if [ -n "$dpi" ]; then printf "Override density: %s\\r\\n" "$dpi"; fi;;\n'
+                           '"shell wm density "[0-9]*)\n'
+                           '  if [ ! -f refuse-density ]; then printf "%s\\n" "$4" > override-density; fi;;\n'
+                           '"install -r "*) :;;\n'
+                           '*) exit 97;;\nesac\n')
             adb.chmod(0o755)
             gradle = root / 'gradlew'
+            refuse_density = ': > refuse-density\n' if reject_reapply else ''
             gradle.write_text('#!/bin/sh\n'
                               'for module in app feature-auth; do\n'
                               '  dir="$module/build/outputs/androidTest-results/connected/debug"\n'
                               '  mkdir -p "$dir"\n'
                               '  if [ -f "$module.xml" ]; then cp "$module.xml" "$dir/TEST-emulator.xml"; fi\n'
                               'done\n'
+                              ': > override-density\n'  # An instrumentation test resets the override.
+                              f'{refuse_density}'
                               f'exit {gradle_status}\n')
             gradle.chmod(0o755)
             (root / 'app.xml').write_text('<testsuite tests="2" failures="0" errors="0" skipped="1"/>')
@@ -42,9 +58,24 @@ class ConnectedGateTest(unittest.TestCase):
             stale.parent.mkdir(parents=True)
             shutil.copy(root / 'app.xml', stale)
             return subprocess.run(['bash', 'tools/ci-connected.sh'], cwd=root,
-                                  env={**os.environ, 'CI_MODULES': TASKS,
+                                  env={**os.environ, 'CI_MODULES': TASKS, 'WM_SIZE': '1600x2560',
+                                       'WM_DENSITY': '240', 'SMOKE_EXPECT_DENSITY': '160',
                                        'PATH': f'{root}:{os.environ["PATH"]}'},
-                                  capture_output=True, text=True, check=False)
+                                  capture_output=True, text=True, check=False, timeout=10)
+
+    def test_gradle_density_reset_is_reapplied_before_smoke(self):
+        run = self.run_gate(REPORT)
+        self.assertEqual(run.returncode, 0, run.stdout + run.stderr)
+        self.assertIn('fake smoke ran: density=240, expected=240', run.stdout)
+        self.assertIn('ci-connected: PASS', run.stdout)
+
+    def test_silent_density_write_failure_cannot_run_smoke_or_pass(self):
+        run = self.run_gate(REPORT, reject_reapply=True)
+        self.assertNotEqual(run.returncode, 0, run.stdout + run.stderr)
+        self.assertIn('density override is not 240 dpi', run.stdout)
+        self.assertIn('module=feature-auth tests=1', run.stdout)
+        self.assertNotIn('fake smoke ran', run.stdout)
+        self.assertNotIn('ci-connected: PASS', run.stdout)
 
     def test_receipts_report_each_fresh_module(self):
         run = self.run_gate('<testsuite tests="3" failures="0" errors="0" skipped="0"/>')

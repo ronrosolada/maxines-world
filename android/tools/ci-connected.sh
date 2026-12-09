@@ -26,12 +26,21 @@ if [ "${size_line}" != "Physical size: ${WM_SIZE}" ]; then
   echo "ci-connected: launch the AVD with -skin ${WM_SIZE}; a wm size override is lost on rotation"
   exit 1
 fi
-adb shell wm density "${WM_DENSITY}"
-if ! adb shell wm density | tr -d '\r' | grep -Fx "Override density: ${WM_DENSITY}"; then
-  echo "ci-connected: emulator density override is not ${WM_DENSITY} dpi"
-  adb shell wm density
-  exit 1
-fi
+set_and_verify_density() {
+  local stage="$1" actual
+  if ! adb shell wm density "${WM_DENSITY}"; then
+    echo "ci-connected: ${stage}: could not set density override to ${WM_DENSITY} dpi"
+    return 1
+  fi
+  if ! actual=$(adb shell wm density) ||
+     ! grep -Fxq "Override density: ${WM_DENSITY}" <<< "${actual//$'\r'/}"; then
+    echo "ci-connected: ${stage}: emulator density override is not ${WM_DENSITY} dpi"
+    printf '%s\n' "${actual}"
+    return 1
+  fi
+  echo "ci-connected: ${stage}: Override density: ${WM_DENSITY}"
+}
+set_and_verify_density instrumentation || exit 1
 
 python3 tools/connected_test_receipts.py clean "${modules[@]}" || exit 1
 
@@ -42,8 +51,10 @@ receipts_status=0
 python3 tools/connected_test_receipts.py verify "${modules[@]}" || receipts_status=$?
 
 smoke_status=0
-if adb install -r app/build/outputs/apk/releaseSmoke/app-releaseSmoke.apk; then
-  python3 tools/release_smoke.py || smoke_status=$?
+if adb install -r app/build/outputs/apk/releaseSmoke/app-releaseSmoke.apk &&
+   set_and_verify_density release-smoke; then
+  # Instrumentation can reset the override; smoke also checks it at each receipt.
+  SMOKE_EXPECT_DENSITY="${WM_DENSITY}" python3 tools/release_smoke.py || smoke_status=$?
 else
   smoke_status=$?
 fi

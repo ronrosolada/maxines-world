@@ -3,8 +3,10 @@
 
 Runs against a freshly installed package with cleared data. Uses uiautomator
 rather than coordinates so it survives different emulator densities.
+Set SMOKE_EXPECT_DENSITY to require a specific effective density in dpi.
 """
 import argparse
+import os
 import re
 import subprocess
 import sys
@@ -19,6 +21,7 @@ class Smoke:
         self.package = package
         self.pin = pin
         self.child_name = child_name
+        self.expected_density = os.environ.get("SMOKE_EXPECT_DENSITY")
 
     def adb(self, *args: str) -> str:
         return subprocess.check_output(["adb", *args], text=True, stderr=subprocess.STDOUT, timeout=45)
@@ -75,11 +78,21 @@ class Smoke:
                 return int(match[1])
         raise AssertionError(f"could not read display density from wm: {out.strip()!r}")
 
+    def checked_density(self) -> int:
+        dpi = self.density()
+        expected = self.expected_density
+        if expected is not None:
+            if not re.fullmatch(r"[1-9][0-9]*", expected):
+                raise AssertionError(f"invalid SMOKE_EXPECT_DENSITY: {expected!r}")
+            if dpi != int(expected):
+                raise AssertionError(f"display density is {dpi}dpi, expected {expected}dpi")
+        return dpi
+
     def assert_touch_target(self, label, text=None, desc=None):
         size = self.node_bounds(text=text, desc=desc)
         if not size:
             raise AssertionError(f"touch target not on screen: {label}")
-        dpi = self.density()
+        dpi = self.checked_density()
         minimum = (48 * dpi + 159) // 160
         if size[1] < minimum:
             raise AssertionError(f"{label} is {size[1]}px tall, below {minimum}px (48dp)")
@@ -136,6 +149,9 @@ class Smoke:
         self.tap(text=self.child_name)
 
     def run(self):
+        if self.expected_density is not None:
+            dpi = self.checked_density()
+            print(f"stage: display density PASS (density={dpi}dpi expected={self.expected_density}dpi)")
         self.adb("shell", "am", "force-stop", self.package)
         cleared = self.adb("shell", "pm", "clear", self.package).strip()
         if cleared != "Success":
