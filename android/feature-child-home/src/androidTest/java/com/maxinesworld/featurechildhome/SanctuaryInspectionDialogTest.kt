@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.ViewRootForTest
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.getBoundsInRoot
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
@@ -114,7 +115,17 @@ class SanctuaryInspectionDialogTest {
             .performScrollTo()
             .performClick()
         composeRule.waitForIdle()
-        composeRule.onNode(isDialog()).assertIsDisplayed()
+        val dialog = composeRule.onNode(isDialog()).assertIsDisplayed()
+        val dialogView = (dialog.fetchSemanticsNode().root as ViewRootForTest).view
+        // DisplayManager's size check precedes activity launch; it does not
+        // guarantee that the separate dialog window has focus and final insets.
+        composeRule.waitUntil(timeoutMillis = 10_000) {
+            composeRule.runOnUiThread {
+                dialogView.hasWindowFocus() && dialogView.isLaidOut &&
+                    !dialogView.isLayoutRequested && dialogView.rootWindowInsets != null
+            }
+        }
+        composeRule.waitForIdle()
     }
 
     private fun assertInside(inner: DpRect, outer: DpRect, label: String) {
@@ -134,7 +145,9 @@ class SanctuaryInspectionDialogTest {
         assertInside(closeBounds, dialog, "Close button (unscrolled)")
 
         meadow.residentWildlife.forEach { animal ->
-            val chip = composeRule.onNodeWithText(animal).performScrollTo().assertIsDisplayed()
+            val chip = composeRule.onNodeWithText(animal).performScrollTo()
+            composeRule.waitForIdle()
+            chip.assertIsDisplayed()
             val bounds = chip.getUnclippedBoundsInRoot()
             assertInside(bounds, dialog, "Resident chip '$animal'")
             assertTrue(

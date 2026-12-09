@@ -9,14 +9,15 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.hasContentDescription
-import androidx.compose.ui.test.hasScrollAction
+import androidx.compose.ui.test.hasScrollToKeyAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
-import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performClick
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.test.core.app.ApplicationProvider
@@ -149,8 +150,8 @@ class RewardBreakFlowTest {
         waitForText("Maxine's World games")
         // The second section is below the fold on the CI 320x640 emulator;
         // scrolling to the game is the reliable readiness check.
-        scrollToGame("2048")
-        scrollToGame("Cat Café Dash")
+        scrollToGame("2048", key = "2048")
+        scrollToGame("Cat Café Dash", key = "built-in-cat-cafe")
         val created = getBreak()
         assertEquals(RewardBreakPolicy.CREATED, created?.state)
         game("Cat Café Dash").performClick()
@@ -186,7 +187,7 @@ class RewardBreakFlowTest {
         waitForText("Maxine's World games")
         // The second section is below the fold on the CI 320x640 emulator;
         // scrolling to the game is the reliable readiness check.
-        scrollToGame("2048")
+        scrollToGame("2048", key = "2048")
         assertEquals(RewardBreakPolicy.CREATED, getBreak()?.state)
 
         scenario.onActivity { it.onBackPressedDispatcher.onBackPressed() }
@@ -206,18 +207,24 @@ class RewardBreakFlowTest {
     private fun game(title: String) =
         composeRule.onNode(hasContentDescription(title, substring = true))
 
-    private fun scrollToGame(title: String) {
-        composeRule.onNode(hasScrollAction()).performScrollToNode(
-            hasContentDescription(title, substring = true),
-        )
+    private fun scrollToGame(title: String, key: String) {
+        val grid = composeRule.onNode(hasScrollToKeyAction(), useUnmergedTree = true)
+            .fetchSemanticsNode()
+        // Compose 1.7.6 performScrollToNode traverses live descendants on the
+        // instrumentation thread. Use the lazy grid's key semantics instead,
+        // and read/invoke those semantics on the same thread as layout/draw.
+        composeRule.runOnUiThread {
+            val config = grid.config
+            val index = config[SemanticsProperties.IndexForKey](key)
+            check(index >= 0) { "No game with key '$key' in the reward grid" }
+            check(config[SemanticsActions.ScrollToIndex].action?.invoke(index) == true) {
+                "The reward grid did not accept scrolling to '$key'"
+            }
+        }
         game(title).assertIsDisplayed()
     }
 
     private fun waitForText(text: String) {
-        // waitUntilAtLeastOneExists observes through the test rule (main thread)
-        // instead of reading the semantics tree from the instrumentation thread;
-        // the raw fetchSemanticsNodes poll could race the first frame and trip
-        // SnapshotStateObserver's multithreaded-access guard on a cold CI start.
         composeRule.waitUntilAtLeastOneExists(hasText(text), 20_000)
     }
 
