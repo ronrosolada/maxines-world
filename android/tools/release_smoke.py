@@ -11,9 +11,16 @@ import re
 import subprocess
 import sys
 import time
+import uuid
 import xml.etree.ElementTree as ET
 
 BOUNDS = re.compile(r"\[(\d+),(\d+)\]\[(\d+),(\d+)\]")
+DUMP_ATTEMPTS = 3
+UI_NOT_READY = ("ERROR: null root node", "ERROR: could not get idle state")
+
+
+class DumpNotReady(AssertionError):
+    """The automation bridge did not have a usable window yet."""
 
 
 class Smoke:
@@ -27,9 +34,55 @@ class Smoke:
         return subprocess.check_output(["adb", *args], text=True, stderr=subprocess.STDOUT, timeout=45)
 
     def dump(self) -> ET.Element:
-        self.adb("shell", "uiautomator", "dump", "/sdcard/window.xml")
-        self.adb("pull", "/sdcard/window.xml", "/tmp/release-smoke-window.xml")
-        return ET.parse("/tmp/release-smoke-window.xml").getroot()
+        for attempt in range(1, DUMP_ATTEMPTS + 1):
+            try:
+                return self.capture_hierarchy()
+            except DumpNotReady as error:
+                if attempt == DUMP_ATTEMPTS:
+                    raise AssertionError(f"UI dump readiness failed after {attempt} attempts: {error}") from error
+                print(f"UI dump not ready (attempt {attempt}/{DUMP_ATTEMPTS}): {error}", file=sys.stderr)
+                time.sleep(0.7)
+        raise AssertionError("unreachable UI dump retry state")
+
+    def dump_adb(self, stage, *args):
+        try:
+            return self.adb(*args)
+        except subprocess.CalledProcessError as error:
+            detail = (error.output or "").strip()
+            raise AssertionError(f"UI dump {stage} failed (adb exit {error.returncode}): {detail}") from error
+        except subprocess.TimeoutExpired as error:
+            raise AssertionError(f"UI dump {stage} timed out: {error}") from error
+
+    def capture_hierarchy(self) -> ET.Element:
+        # Keep the writer and reader in the shell context; no shared-storage
+        # mount, adb sync handoff, or reusable device/host dump file.
+        remote = f"/data/local/tmp/release-smoke-{uuid.uuid4().hex}.xml"
+        self.dump_adb("path preparation", "shell", "rm", "-f", remote)
+        try:
+            output = self.dump_adb("creation", "shell", "uiautomator", "dump", remote)
+            # AOSP can exit zero without writing on null-root / idle errors.
+            lines = [line.strip() for line in output.splitlines()]
+            if any(line.startswith(UI_NOT_READY) for line in lines):
+                raise DumpNotReady(output.strip())
+            if f"UI hierchary dumped to: {remote}" not in lines:
+                raise AssertionError(f"UI dump creation not confirmed: {output.strip()!r}")
+            # Even the success banner does not prove FileWriter wrote a file.
+            self.dump_adb("creation (missing or empty file)", "shell", "test", "-s", remote)
+            xml = self.dump_adb("transfer", "shell", "cat", remote)
+            try:
+                if "<!DOCTYPE" in xml:
+                    raise ET.ParseError("unexpected DOCTYPE")
+                root = ET.fromstring(xml)
+            except ET.ParseError as error:
+                raise AssertionError(f"UI dump transfer produced invalid hierarchy XML: {error}") from error
+            if root.tag != "hierarchy" or root.find("node") is None:
+                raise AssertionError("UI dump transfer did not contain a non-empty hierarchy")
+            return root
+        finally:
+            try:
+                self.dump_adb("cleanup", "shell", "rm", "-f", remote)
+            except AssertionError as error:
+                print(error, file=sys.stderr)
 
     def find(self, text=None, desc=None, prefix=False):
         for node in self.dump().iter("node"):
@@ -242,12 +295,14 @@ def main() -> int:
     except Exception as error:
         print(f"RELEASE SMOKE FAILED: {error}", file=sys.stderr)
         try:
-            smoke.adb("shell", "uiautomator", "dump", "/sdcard/failure.xml")
-            smoke.adb("pull", "/sdcard/failure.xml", "/tmp/release-smoke-failure.xml")
+            ET.ElementTree(smoke.dump()).write("/tmp/release-smoke-failure.xml", encoding="utf-8")
             print("UI dump: /tmp/release-smoke-failure.xml", file=sys.stderr)
+        except Exception as diagnostic_error:
+            print(f"Could not capture failure hierarchy: {diagnostic_error}", file=sys.stderr)
+        try:
             print(smoke.adb("logcat", "-d", "-t", "200"), file=sys.stderr)
-        except Exception:
-            pass
+        except Exception as diagnostic_error:
+            print(f"Could not read failure logcat: {diagnostic_error}", file=sys.stderr)
         return 1
     print("RELEASE SMOKE PASSED: onboarding, child home, Quick Bits, Arena Q1, parent gate")
     return 0
