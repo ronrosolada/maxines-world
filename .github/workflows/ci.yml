@@ -264,19 +264,14 @@ jobs:
         working-directory: android
 
       - name: Run all unit tests
-        # Private-repo runners have 7 GB. The global 4 GB daemon, the Kotlin
-        # daemon and parallel test workers do not fit together: the test worker
-        # JVM dies with "JPLISAgent.c line: 830 / can't create name string"
-        # (OutOfMemoryError thrown from an UncaughtExceptionHandler). Serialise
-        # the tasks and shrink the daemon heap for this step only.
-        #
-        # The JVM args must be one shell argument: `GRADLE_OPTS` is split on
-        # spaces, so a value like "-Xmx3g -XX:MaxMetaspaceSize=768m" became two
-        # JVM args and the metaspace flag landed on the launcher instead of the
-        # build daemon (D-01).
-        run: >-
-          ./gradlew testDebugUnitTest --stacktrace --no-daemon --no-parallel --max-workers=1
-          "-Dorg.gradle.jvmargs=-Xmx3g -XX:MaxMetaspaceSize=768m -Dorg.gradle.daemon=false"
+        id: unit-tests
+        # Keep the build daemon and app test worker independently bounded.
+        # Clear the test tasks' outputs and bypass the build cache: a restored
+        # result is not proof that tests ran on this runner and revision.
+        run: |
+          ./gradlew cleanTestDebugUnitTest testDebugUnitTest --stacktrace --no-daemon --no-parallel --max-workers=1 --no-build-cache \
+            "-Dorg.gradle.jvmargs=-Xmx3g -XX:MaxMetaspaceSize=768m -Dorg.gradle.daemon=false"
+          test -s app/build/reports/tests/testDebugUnitTest/index.html
         working-directory: android
 
       - name: Upload unit test reports
@@ -285,7 +280,7 @@ jobs:
         with:
           name: unit-test-reports
           path: '**/build/reports/tests/testDebugUnitTest/'
-          if-no-files-found: ignore
+          if-no-files-found: ${{ steps.unit-tests.outcome == 'success' && 'error' || 'warn' }}
 
   migration-tests:
     name: Connected tests (emulator, API ${{ matrix.api-level }})
@@ -369,11 +364,10 @@ jobs:
           # android-emulator-runner runs each `script:` line in its own
           # `sh -c`, so status variables from separate lines never reach a
           # final exit. The whole gate lives in this checked-in script and is
-          # invoked as one line; it exits non-zero if Gradle or the release
-          # smoke fails.
+          # invoked as one line; Gradle, module receipts and smoke must all pass.
           script: bash tools/ci-connected.sh
 
-      - name: Upload migration test report
+      - name: Upload connected test reports
         if: always()
         uses: actions/upload-artifact@v4
         with:
@@ -385,4 +379,5 @@ jobs:
             android/feature-child-home/build/reports/androidTests/
             android/feature-rewards/build/reports/androidTests/
             android/feature-lesson-player/build/reports/androidTests/
+            android/**/build/outputs/androidTest-results/connected/**/TEST-*.xml
           if-no-files-found: ignore

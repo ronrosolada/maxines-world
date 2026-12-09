@@ -14,7 +14,7 @@ set -u
 
 WM_SIZE="${WM_SIZE:-1600x2560}"
 WM_DENSITY="${WM_DENSITY:-240}"
-MODULES="${CI_MODULES:-:core-database:connectedDebugAndroidTest :app:connectedDebugAndroidTest :feature-auth:connectedDebugAndroidTest :feature-child-home:connectedDebugAndroidTest :feature-rewards:connectedDebugAndroidTest :feature-lesson-player:connectedDebugAndroidTest}"
+read -r -a modules <<< "${CI_MODULES:-:core-database:connectedDebugAndroidTest :app:connectedDebugAndroidTest :feature-auth:connectedDebugAndroidTest :feature-child-home:connectedDebugAndroidTest :feature-rewards:connectedDebugAndroidTest :feature-lesson-player:connectedDebugAndroidTest}"
 
 # The display size must be the emulator's physical LCD (-skin in
 # emulator-options), not a `wm size` override: the override is dropped when an
@@ -26,28 +26,41 @@ if [ "${size_line}" != "Physical size: ${WM_SIZE}" ]; then
   echo "ci-connected: launch the AVD with -skin ${WM_SIZE}; a wm size override is lost on rotation"
   exit 1
 fi
-adb shell wm density "${WM_DENSITY}"
-density_line=$(adb shell wm density | tr -d '\r' | grep "Override density: ${WM_DENSITY}" || true)
-if [ -z "${density_line}" ]; then
-  echo "ci-connected: emulator density override is not ${WM_DENSITY} dpi"
-  adb shell wm density
-  exit 1
-fi
+set_and_verify_density() {
+  local stage="$1" actual
+  if ! adb shell wm density "${WM_DENSITY}"; then
+    echo "ci-connected: ${stage}: could not set density override to ${WM_DENSITY} dpi"
+    return 1
+  fi
+  if ! actual=$(adb shell wm density) ||
+     ! grep -Fxq "Override density: ${WM_DENSITY}" <<< "${actual//$'\r'/}"; then
+    echo "ci-connected: ${stage}: emulator density override is not ${WM_DENSITY} dpi"
+    printf '%s\n' "${actual}"
+    return 1
+  fi
+  echo "ci-connected: ${stage}: Override density: ${WM_DENSITY}"
+}
+set_and_verify_density instrumentation || exit 1
+
+python3 tools/connected_test_receipts.py clean "${modules[@]}" || exit 1
 
 gradle_status=0
-# shellcheck disable=SC2086 # MODULES is a deliberately space-separated task list
-./gradlew ${MODULES} \
+./gradlew "${modules[@]}" \
   --continue --stacktrace --no-daemon --max-workers=1 || gradle_status=$?
+receipts_status=0
+python3 tools/connected_test_receipts.py verify "${modules[@]}" || receipts_status=$?
 
 smoke_status=0
-if adb install -r app/build/outputs/apk/releaseSmoke/app-releaseSmoke.apk; then
-  python3 tools/release_smoke.py || smoke_status=$?
+if adb install -r app/build/outputs/apk/releaseSmoke/app-releaseSmoke.apk &&
+   set_and_verify_density release-smoke; then
+  # Instrumentation can reset the override; smoke also checks it at each receipt.
+  SMOKE_EXPECT_DENSITY="${WM_DENSITY}" python3 tools/release_smoke.py || smoke_status=$?
 else
   smoke_status=$?
 fi
 
-if [ "${gradle_status}" -ne 0 ] || [ "${smoke_status}" -ne 0 ]; then
-  echo "ci-connected: FAIL (gradle=${gradle_status} smoke=${smoke_status})"
+if [ "${gradle_status}" -ne 0 ] || [ "${receipts_status}" -ne 0 ] || [ "${smoke_status}" -ne 0 ]; then
+  echo "ci-connected: FAIL (gradle=${gradle_status} receipts=${receipts_status} smoke=${smoke_status})"
   exit 1
 fi
 

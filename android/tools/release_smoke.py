@@ -3,15 +3,24 @@
 
 Runs against a freshly installed package with cleared data. Uses uiautomator
 rather than coordinates so it survives different emulator densities.
+Set SMOKE_EXPECT_DENSITY to require a specific effective density in dpi.
 """
 import argparse
+import os
 import re
 import subprocess
 import sys
 import time
+import uuid
 import xml.etree.ElementTree as ET
 
 BOUNDS = re.compile(r"\[(\d+),(\d+)\]\[(\d+),(\d+)\]")
+DUMP_ATTEMPTS = 3
+UI_NOT_READY = ("ERROR: null root node", "ERROR: could not get idle state")
+
+
+class DumpNotReady(AssertionError):
+    """The automation bridge did not have a usable window yet."""
 
 
 class Smoke:
@@ -19,14 +28,61 @@ class Smoke:
         self.package = package
         self.pin = pin
         self.child_name = child_name
+        self.expected_density = os.environ.get("SMOKE_EXPECT_DENSITY")
 
     def adb(self, *args: str) -> str:
         return subprocess.check_output(["adb", *args], text=True, stderr=subprocess.STDOUT, timeout=45)
 
     def dump(self) -> ET.Element:
-        self.adb("shell", "uiautomator", "dump", "/sdcard/window.xml")
-        self.adb("pull", "/sdcard/window.xml", "/tmp/release-smoke-window.xml")
-        return ET.parse("/tmp/release-smoke-window.xml").getroot()
+        for attempt in range(1, DUMP_ATTEMPTS + 1):
+            try:
+                return self.capture_hierarchy()
+            except DumpNotReady as error:
+                if attempt == DUMP_ATTEMPTS:
+                    raise AssertionError(f"UI dump readiness failed after {attempt} attempts: {error}") from error
+                print(f"UI dump not ready (attempt {attempt}/{DUMP_ATTEMPTS}): {error}", file=sys.stderr)
+                time.sleep(0.7)
+        raise AssertionError("unreachable UI dump retry state")
+
+    def dump_adb(self, stage, *args):
+        try:
+            return self.adb(*args)
+        except subprocess.CalledProcessError as error:
+            detail = (error.output or "").strip()
+            raise AssertionError(f"UI dump {stage} failed (adb exit {error.returncode}): {detail}") from error
+        except subprocess.TimeoutExpired as error:
+            raise AssertionError(f"UI dump {stage} timed out: {error}") from error
+
+    def capture_hierarchy(self) -> ET.Element:
+        # Keep the writer and reader in the shell context; no shared-storage
+        # mount, adb sync handoff, or reusable device/host dump file.
+        remote = f"/data/local/tmp/release-smoke-{uuid.uuid4().hex}.xml"
+        self.dump_adb("path preparation", "shell", "rm", "-f", remote)
+        try:
+            output = self.dump_adb("creation", "shell", "uiautomator", "dump", remote)
+            # AOSP can exit zero without writing on null-root / idle errors.
+            lines = [line.strip() for line in output.splitlines()]
+            if any(line.startswith(UI_NOT_READY) for line in lines):
+                raise DumpNotReady(output.strip())
+            if f"UI hierchary dumped to: {remote}" not in lines:
+                raise AssertionError(f"UI dump creation not confirmed: {output.strip()!r}")
+            # Even the success banner does not prove FileWriter wrote a file.
+            self.dump_adb("creation (missing or empty file)", "shell", "test", "-s", remote)
+            xml = self.dump_adb("transfer", "shell", "cat", remote)
+            try:
+                if "<!DOCTYPE" in xml:
+                    raise ET.ParseError("unexpected DOCTYPE")
+                root = ET.fromstring(xml)
+            except ET.ParseError as error:
+                raise AssertionError(f"UI dump transfer produced invalid hierarchy XML: {error}") from error
+            if root.tag != "hierarchy" or root.find("node") is None:
+                raise AssertionError("UI dump transfer did not contain a non-empty hierarchy")
+            return root
+        finally:
+            try:
+                self.dump_adb("cleanup", "shell", "rm", "-f", remote)
+            except AssertionError as error:
+                print(error, file=sys.stderr)
 
     def find(self, text=None, desc=None, prefix=False):
         for node in self.dump().iter("node"):
@@ -69,16 +125,31 @@ class Smoke:
 
     def density(self) -> int:
         out = self.adb("shell", "wm", "density")
-        match = re.search(r"(\d+)", out.split("Physical density:")[-1])
-        return int(match.group(1)) if match else 160
+        for kind in ("Override", "Physical"):
+            match = re.search(rf"^{kind} density:[ \t]*([0-9]+)[ \t]*\r?$", out, re.MULTILINE)
+            if match and int(match[1]) > 0:
+                return int(match[1])
+        raise AssertionError(f"could not read display density from wm: {out.strip()!r}")
+
+    def checked_density(self) -> int:
+        dpi = self.density()
+        expected = self.expected_density
+        if expected is not None:
+            if not re.fullmatch(r"[1-9][0-9]*", expected):
+                raise AssertionError(f"invalid SMOKE_EXPECT_DENSITY: {expected!r}")
+            if dpi != int(expected):
+                raise AssertionError(f"display density is {dpi}dpi, expected {expected}dpi")
+        return dpi
 
     def assert_touch_target(self, label, text=None, desc=None):
         size = self.node_bounds(text=text, desc=desc)
         if not size:
             raise AssertionError(f"touch target not on screen: {label}")
-        minimum = round(48 * self.density() / 160)
+        dpi = self.checked_density()
+        minimum = (48 * dpi + 159) // 160
         if size[1] < minimum:
             raise AssertionError(f"{label} is {size[1]}px tall, below {minimum}px (48dp)")
+        print(f"stage: touch target {label} PASS (height={size[1]}px min={minimum}px density={dpi}dpi)")
 
     def wait(self, text=None, desc=None, prefix=False, timeout=25):
         deadline = time.time() + timeout
@@ -112,28 +183,35 @@ class Smoke:
                 return
         raise AssertionError("no child-name field")
 
+    def onboard(self):
+        self.wait(text="Welcome to Maxine's World!")
+        print("stage: onboarding welcome PASS")
+        self.wait(text="Choose a 6-digit PIN")
+        for digit in self.pin:
+            self.tap(text=digit)
+        self.wait(text="Re-enter your PIN")
+        for digit in self.pin:
+            self.tap(text=digit)
+        self.wait(text="Create Child Profile")
+        print("stage: onboarding pin PASS (confirmed)")
+        self.type_child_name(self.child_name)
+        self.tap(text="Start Learning!")
+        self.wait(text="Who's learning today?")
+        self.wait(text=self.child_name)
+        print("stage: onboarding create-child PASS (profile listed)")
+        self.tap(text=self.child_name)
+
     def run(self):
+        if self.expected_density is not None:
+            dpi = self.checked_density()
+            print(f"stage: display density PASS (density={dpi}dpi expected={self.expected_density}dpi)")
         self.adb("shell", "am", "force-stop", self.package)
-        self.adb("shell", "pm", "clear", self.package)
+        cleared = self.adb("shell", "pm", "clear", self.package).strip()
+        if cleared != "Success":
+            raise AssertionError(f"could not clear {self.package}: {cleared!r}")
         self.adb("logcat", "-c")
         self.adb("shell", "am", "start", "-W", "-n", f"{self.package}/com.maxinesworld.app.MainActivity")
-        self.wait_any(["Welcome to Maxine's World!", "Who's learning today?", "Hi, "])
-
-        if self.find(text="Choose a 6-digit PIN"):
-            for digit in self.pin:
-                self.tap(text=digit)
-            self.wait(text="Re-enter your PIN")
-            for digit in self.pin:
-                self.tap(text=digit)
-
-        if self.find(text="Create Child Profile"):
-            self.type_child_name(self.child_name)
-            self.tap(text="Start Learning!")
-            self.wait(text="Who's learning today?")
-        if self.find(text="Who's learning today?"):
-            profile = self.find(text=self.child_name)
-            if profile:
-                self.tap(text=self.child_name)
+        self.onboard()
 
         print("stage: home")
         self.wait(text="Assessment Arena")
@@ -217,12 +295,14 @@ def main() -> int:
     except Exception as error:
         print(f"RELEASE SMOKE FAILED: {error}", file=sys.stderr)
         try:
-            smoke.adb("shell", "uiautomator", "dump", "/sdcard/failure.xml")
-            smoke.adb("pull", "/sdcard/failure.xml", "/tmp/release-smoke-failure.xml")
+            ET.ElementTree(smoke.dump()).write("/tmp/release-smoke-failure.xml", encoding="utf-8")
             print("UI dump: /tmp/release-smoke-failure.xml", file=sys.stderr)
+        except Exception as diagnostic_error:
+            print(f"Could not capture failure hierarchy: {diagnostic_error}", file=sys.stderr)
+        try:
             print(smoke.adb("logcat", "-d", "-t", "200"), file=sys.stderr)
-        except Exception:
-            pass
+        except Exception as diagnostic_error:
+            print(f"Could not read failure logcat: {diagnostic_error}", file=sys.stderr)
         return 1
     print("RELEASE SMOKE PASSED: onboarding, child home, Quick Bits, Arena Q1, parent gate")
     return 0
