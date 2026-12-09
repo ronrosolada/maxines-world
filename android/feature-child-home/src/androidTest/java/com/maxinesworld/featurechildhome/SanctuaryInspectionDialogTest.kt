@@ -1,14 +1,19 @@
 package com.maxinesworld.featurechildhome
 
 import android.graphics.Bitmap
+import android.graphics.Rect
 import android.os.ParcelFileDescriptor
+import android.view.Choreographer
+import android.view.WindowInsets
 import androidx.activity.ComponentActivity
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Rect as ComposeRect
 import androidx.compose.ui.platform.ViewRootForTest
+import androidx.compose.ui.test.ComposeTimeoutException
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.getBoundsInRoot
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
@@ -48,6 +53,14 @@ import java.io.File
  * strands the compose rule on the destroyed instance.
  */
 class SanctuaryInspectionDialogTest {
+
+    private data class DialogGeometry(
+        val window: Rect,
+        val visibleFrame: Rect,
+        val insets: WindowInsets,
+        val dialog: ComposeRect,
+        val close: ComposeRect,
+    )
 
     private val displayOverride = object : TestRule {
         override fun apply(base: Statement, description: Description) = object : Statement() {
@@ -115,17 +128,50 @@ class SanctuaryInspectionDialogTest {
             .performScrollTo()
             .performClick()
         composeRule.waitForIdle()
-        val dialog = composeRule.onNode(isDialog()).assertIsDisplayed()
-        val dialogView = (dialog.fetchSemanticsNode().root as ViewRootForTest).view
-        // DisplayManager's size check precedes activity launch; it does not
-        // guarantee that the separate dialog window has focus and final insets.
-        composeRule.waitUntil(timeoutMillis = 10_000) {
-            composeRule.runOnUiThread {
-                dialogView.hasWindowFocus() && dialogView.isLaidOut &&
-                    !dialogView.isLayoutRequested && dialogView.rootWindowInsets != null
+        val dialog = composeRule.onNode(isDialog()).assertIsDisplayed().fetchSemanticsNode()
+        val close = composeRule.onNode(hasText("Close") and hasClickAction()).fetchSemanticsNode()
+        val view = (dialog.root as ViewRootForTest).view
+        // Keyboard focus is unrelated to measuring the Compose dialog. Require
+        // matching window and unscrolled Close geometry across Android frames.
+        var frame = 0
+        val tick = object : Choreographer.FrameCallback {
+            override fun doFrame(frameTimeNanos: Long) {
+                frame++
+                Choreographer.getInstance().postFrameCallback(this)
             }
         }
-        composeRule.waitForIdle()
+        var previousFrame = -1
+        var previous: DialogGeometry? = null
+        var lastLayout = "not sampled"
+        composeRule.runOnUiThread { Choreographer.getInstance().postFrameCallback(tick) }
+        try {
+            composeRule.waitUntil(timeoutMillis = 10_000) {
+                composeRule.runOnUiThread {
+                    val insets = view.rootWindowInsets
+                    lastLayout = "attached=${view.isAttachedToWindow}, shown=${view.isShown}, " +
+                        "laidOut=${view.isLaidOut}, pending=${view.isLayoutRequested}, " +
+                        "size=${view.width}x${view.height}, insets=$insets, lastGeometry=$previous"
+                    val current = if (view.isAttachedToWindow && view.isShown && view.isLaidOut &&
+                        !view.isLayoutRequested && view.width > 0 && view.height > 0 && insets != null
+                    ) {
+                        val (x, y) = IntArray(2).also(view::getLocationOnScreen)
+                        DialogGeometry(
+                            Rect(x, y, x + view.width, y + view.height),
+                            Rect().also(view::getWindowVisibleDisplayFrame),
+                            insets, dialog.boundsInRoot, close.boundsInRoot,
+                        ).takeUnless { it.visibleFrame.isEmpty || it.dialog.isEmpty || it.close.isEmpty }
+                    } else null
+                    val stable = current != null && current == previous && frame != previousFrame
+                    previousFrame = frame
+                    previous = current
+                    stable
+                }
+            }
+        } catch (timeout: ComposeTimeoutException) {
+            throw AssertionError("Sanctuary dialog geometry never settled ($lastLayout)", timeout)
+        } finally {
+            composeRule.runOnUiThread { Choreographer.getInstance().removeFrameCallback(tick) }
+        }
     }
 
     private fun assertInside(inner: DpRect, outer: DpRect, label: String) {

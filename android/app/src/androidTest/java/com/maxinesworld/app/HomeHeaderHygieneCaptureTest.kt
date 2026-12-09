@@ -1,6 +1,9 @@
 package com.maxinesworld.app
 
+import android.accessibilityservice.AccessibilityServiceInfo
+import android.view.accessibility.AccessibilityNodeInfo
 import androidx.activity.ComponentActivity
+import androidx.compose.ui.test.ComposeTimeoutException
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.test.platform.app.InstrumentationRegistry
 import com.maxinesworld.app.ui.theme.Baloo2
@@ -35,24 +38,45 @@ class HomeHeaderHygieneCaptureTest {
         compose.waitForIdle()
         val instrumentation = InstrumentationRegistry.getInstrumentation()
         val automation = instrumentation.uiAutomation
-        // Android may show its legacy-target warning for the test host. Dismiss
-        // only that system dialog, never navigate the app under test.
-        fun dismissWarning(node: android.view.accessibility.AccessibilityNodeInfo): Boolean {
-            if (node.text?.toString() == "OK" && node.packageName?.toString() == "android") {
-                return node.performAction(android.view.accessibility.AccessibilityNodeInfo.ACTION_CLICK)
-            }
-            return (0 until node.childCount).any { i ->
-                node.getChild(i)?.let(::dismissWarning) == true
-            }
-        }
         val host = compose.activity
-        var warningDismissed = false
-        compose.waitUntil(timeoutMillis = 10_000) {
-            val focused = compose.runOnUiThread { host.hasWindowFocus() }
-            if (!focused && !warningDismissed) {
-                warningDismissed = automation.rootInActiveWindow?.let(::dismissWarning) == true
+        val expectedPackage = host.packageName
+        var lastWindow = "not sampled"
+        fun isHomeWindow(root: AccessibilityNodeInfo?): Boolean {
+            val hostWindowId = compose.runOnUiThread {
+                host.window.decorView.createAccessibilityNodeInfo().windowId
             }
-            focused
+            lastWindow = "active=${root?.packageName}/${root?.windowId}, host=$expectedPackage/$hostWindowId"
+            return root != null && root.packageName?.toString() == expectedPackage && root.windowId == hostWindowId
+        }
+        val serviceInfo = automation.serviceInfo
+        val originalFlags = serviceInfo.flags
+        var warningDismissed = false
+        try {
+            serviceInfo.flags = originalFlags or AccessibilityServiceInfo.FLAG_REPORT_VIEW_IDS
+            automation.serviceInfo = serviceInfo
+            compose.waitUntil(timeoutMillis = 10_000) {
+                val root = automation.rootInActiveWindow
+                if (isHomeWindow(root)) {
+                    true
+                } else {
+                    // Match the specific Android legacy-target warning, not any system OK button.
+                    val warning = root
+                    if (!warningDismissed && warning?.packageName?.toString() == "android" &&
+                        warning.findAccessibilityNodeInfosByViewId("android:id/message").any {
+                            it.text?.contains("built for an older version of Android", ignoreCase = true) == true
+                        }
+                    ) {
+                        warningDismissed = warning.findAccessibilityNodeInfosByViewId("android:id/button1")
+                            .singleOrNull()?.performAction(AccessibilityNodeInfo.ACTION_CLICK) == true
+                    }
+                    false
+                }
+            }
+        } catch (timeout: ComposeTimeoutException) {
+            throw AssertionError("Home host never owned the active accessibility window ($lastWindow)", timeout)
+        } finally {
+            serviceInfo.flags = originalFlags
+            automation.serviceInfo = serviceInfo
         }
         compose.waitForIdle()
         // Compose idle does not imply that the accessibility window switch has
@@ -68,7 +92,9 @@ class HomeHeaderHygieneCaptureTest {
             lines += "${node.text} | ${node.contentDescription} | $bounds"
             for (i in 0 until node.childCount) node.getChild(i)?.let { visit(it) }
         }
-        automation.rootInActiveWindow?.let { visit(it) }
+        val homeWindow = automation.rootInActiveWindow
+        check(isHomeWindow(homeWindow)) { "Home lost the active accessibility window before capture ($lastWindow)" }
+        visit(checkNotNull(homeWindow))
         java.io.File(dir, "bounds.txt").writeText(lines.joinToString("\n"))
         org.junit.Assert.assertTrue("Home header must be in the active window", lines.any { it.contains("No learning days yet. Finish") })
     }
