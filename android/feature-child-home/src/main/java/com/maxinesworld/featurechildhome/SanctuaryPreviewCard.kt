@@ -72,6 +72,7 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
@@ -686,7 +687,18 @@ private fun StickerSlot(sticker: StickerUi) {
         contentAlignment = Alignment.Center,
     ) {
         if (sticker.won) {
-            Icon(Icons.Default.Pets, contentDescription = null, tint = PlayTeal, modifier = Modifier.size(24.dp))
+            val context = LocalContext.current
+            val art = remember(context, sticker) { resolveStickerDrawable(context, sticker) }
+            if (art != null) {
+                Image(
+                    painter = painterResource(art),
+                    contentDescription = null,
+                    contentScale = ContentScale.Fit,
+                    modifier = Modifier.fillMaxSize(0.86f),
+                )
+            } else {
+                Icon(Icons.Default.Pets, contentDescription = null, tint = PlayTeal, modifier = Modifier.size(24.dp))
+            }
         } else {
             Text("?", color = PlayroomColors.StickerLockedText, fontWeight = FontWeight.Bold, fontSize = 16.sp)
         }

@@ -19,6 +19,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CardGiftcard
+import androidx.compose.material.icons.filled.Pets
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.PlayCircle
 import androidx.compose.material.icons.rounded.ChevronRight
@@ -65,6 +66,7 @@ import com.maxinesworld.coredesignsystem.components.StatusChip
 import com.maxinesworld.coredesignsystem.components.StatusChipKind
 import com.maxinesworld.coredesignsystem.theme.LocalAnimationsDisabled
 import com.maxinesworld.coredesignsystem.theme.*
+import com.maxinesworld.featurerewards.badgeArtworkDrawable
 
 // ─── Wide 1a Side-column cards (DESIGN.md §4.2) ──────────────────────
 
@@ -351,7 +353,7 @@ internal fun WideWildlifeStickersCard(
                     isNextToEarn = isNextSlot,
                     questComplete = questComplete,
                     drawableRes = when {
-                        earned != null -> resolveStickerDrawable(context, earned, index)
+                        earned != null -> remember(context, earned) { resolveStickerDrawable(context, earned) }
                         isNextSlot -> R.drawable.animal_tamaraw
                         else -> null
                     },
@@ -421,6 +423,9 @@ private fun WideStickerSlot(
                     modifier = Modifier.fillMaxSize(0.86f),
                 )
             }
+            earned != null -> {
+                Icon(Icons.Default.Pets, contentDescription = null, tint = VillageTeal, modifier = Modifier.size(24.dp))
+            }
             isNextToEarn && drawableRes != null -> {
                 Image(
                     painter = painterResource(drawableRes),
@@ -445,22 +450,7 @@ private fun WideStickerSlot(
 internal fun resolveStickerDrawable(
     context: android.content.Context,
     sticker: StickerUi,
-    fallbackIndex: Int = 0,
-): Int {
-    sticker.iconRes?.let { return it }
-    val normalized = sticker.id.lowercase().replace('-', '_')
-    val directId = context.resources.getIdentifier("animal_$normalized", "drawable", context.packageName)
-    if (directId != 0) return directId
-    val fallbackPool = listOf(
-        R.drawable.animal_philippine_tarsier,
-        R.drawable.animal_philippine_eagle,
-        R.drawable.animal_pangolin,
-        R.drawable.animal_tamaraw,
-        R.drawable.animal_cebu_flowerpecker,
-        R.drawable.animal_flying_fox,
-    )
-    return fallbackPool[fallbackIndex % fallbackPool.size]
-}
+): Int? = badgeArtworkDrawable(context, sticker.id) ?: sticker.iconRes
 
 @Composable
 internal fun QuickBitsHomeCard(
