@@ -329,13 +329,18 @@ private fun NextAnimalProgressCard(badge: CollectibleBadge, remainingSeconds: In
         contentPadding = PaddingValues(16.dp),
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            IconTile(
-                background = PlayroomColors.TealTile,
-                tint = VillageTeal,
-                icon = Icons.Default.Pets,
-                contentDescription = null,
-                size = 44.dp,
-            )
+            Box(
+                modifier = Modifier.size(44.dp).clip(RoundedCornerShape(14.dp))
+                    .background(PlayroomColors.TealTile),
+                contentAlignment = Alignment.Center,
+            ) {
+                BadgeArtwork(
+                    badge = badge,
+                    modifier = Modifier.size(38.dp),
+                    fallbackTint = VillageTeal,
+                    contentDescription = null,
+                )
+            }
             Spacer(Modifier.width(12.dp))
             Column(Modifier.weight(1f)) {
                 Text("Next animal: ${badge.name}", style = PlayType.CardTitleS, color = Ink)
